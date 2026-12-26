@@ -328,7 +328,7 @@ pub struct Desktop {
 }
 impl Default for Desktop {
     fn default() -> Self {
-        Self { tiles: false, clock: false, adopted: false, folders: true, folders_clear: 8 }
+        Self { tiles: false, clock: false, adopted: false, folders: true, folders_clear: 4 }
     }
 }
 

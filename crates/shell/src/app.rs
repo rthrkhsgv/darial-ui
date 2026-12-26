@@ -1198,7 +1198,8 @@ impl App {
             dark: p.dark,
             title: c(p.solid),
             text: c(p.text),
-            edge: c(p.solid.mix(p.accent, 0.45)),
+            // What Explorer paints behind its files: the edge should not be seen as a line of its own.
+            edge: if p.dark { 0x191919 } else { 0xf9f9f9 },
             clear: d.folders_clear,
         });
         folders::dress(dress);

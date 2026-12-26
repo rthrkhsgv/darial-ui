@@ -245,7 +245,7 @@ fn rows(l: &mut List, p: Page) {
                 l.pick(
                     tr("See-through"),
                     tr("The whole window, text included"),
-                    picks!(cfg.desktop.folders_clear, desktop.folders_clear; tr("Off") => 0, tr("Slight") => 8, tr("Medium") => 15, tr("Strong") => 25),
+                    picks!(cfg.desktop.folders_clear, desktop.folders_clear; tr("Off") => 0, tr("Slight") => 4, tr("Medium") => 12, tr("Strong") => 25),
                 );
                 if !st.look.apps_dark {
                     l.note(tr("Windows shows apps in light colours. Dark ones: Settings, Personalisation, Colours."));
