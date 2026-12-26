@@ -110,7 +110,6 @@ pub fn sun(unix: i64) -> V {
 pub struct Paints {
     pub line: Color,
     pub accent: Color,
-    pub dark: bool,
 }
 
 /// Ночная сторона темнее.

@@ -61,3 +61,12 @@ pub(crate) fn clock(h: u32, m: u32) -> String {
 pub(crate) fn quote(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
+pub(crate) fn month_year(y: i32, m: u8) -> String {
+    from().map_or_else(|| format!("{m:02}.{y}"), |h| (h.month_year)(y, m))
+}
+pub(crate) fn long_date(y: i32, m: u8, d: u8) -> String {
+    from().map_or_else(|| format!("{d:02}.{m:02}.{y}"), |h| (h.long_date)(y, m, d))
+}
+pub(crate) fn weekday_short(n: usize) -> &'static str {
+    from().map_or(["mo", "tu", "we", "th", "fr", "sa", "su"][n % 7], |h| (h.weekday_short)(n))
+}

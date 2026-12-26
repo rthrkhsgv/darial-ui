@@ -149,9 +149,6 @@ fn lines(p: &mut Pixmap, x: f32, y: f32, k: f32, w: f32, c: Color, all: &[&[(f32
 pub enum Sign {
     Left,
     Right,
-    Up,
-    Down,
-    Plus,
     Close,
     Check,
     Search,
@@ -161,8 +158,6 @@ pub enum Sign {
     Flag,
     Globe,
     Repeat,
-    Dots,
-    Pencil,
 }
 /// Значок со стороной `side`.
 pub fn sign(p: &mut Pixmap, s: Sign, x: f32, y: f32, side: f32, c: Color) {
@@ -172,9 +167,6 @@ pub fn sign(p: &mut Pixmap, s: Sign, x: f32, y: f32, side: f32, c: Color) {
     match s {
         Sign::Left => lines(p, x, y, k, w, c, &[&[(14.5, 6.0), (8.5, 12.0), (14.5, 18.0)]]),
         Sign::Right => lines(p, x, y, k, w, c, &[&[(9.5, 6.0), (15.5, 12.0), (9.5, 18.0)]]),
-        Sign::Up => lines(p, x, y, k, w, c, &[&[(6.0, 14.5), (12.0, 8.5), (18.0, 14.5)]]),
-        Sign::Down => lines(p, x, y, k, w, c, &[&[(6.0, 9.5), (12.0, 15.5), (18.0, 9.5)]]),
-        Sign::Plus => lines(p, x, y, k, w, c, &[&[(12.0, 5.0), (12.0, 19.0)], &[(5.0, 12.0), (19.0, 12.0)]]),
         Sign::Close => lines(p, x, y, k, w, c, &[&[(6.5, 6.5), (17.5, 17.5)], &[(17.5, 6.5), (6.5, 17.5)]]),
         Sign::Check => lines(p, x, y, k, 2.6, c, &[&[(5.5, 12.5), (10.0, 17.0), (18.5, 7.5)]]),
         Sign::Search => {
@@ -233,13 +225,6 @@ pub fn sign(p: &mut Pixmap, s: Sign, x: f32, y: f32, side: f32, c: Color) {
             lines(p, x, y, k, 1.4, c, &[&[(4.0, 12.0), (20.0, 12.0)]]);
         }
         Sign::Repeat => lines(p, x, y, k, 1.9, c, &[&[(6.0, 11.0), (6.0, 8.0), (17.5, 8.0)], &[(14.8, 5.2), (17.8, 8.0), (14.8, 10.8)], &[(18.0, 13.0), (18.0, 16.0), (6.5, 16.0)], &[(9.2, 13.2), (6.2, 16.0), (9.2, 18.8)]]),
-        Sign::Dots => {
-            for d in [6.0, 12.0, 18.0] {
-                let (a, o) = at(d, 12.0);
-                dot(p, a, o, 1.6 * k, c);
-            }
-        }
-        Sign::Pencil => lines(p, x, y, k, 1.8, c, &[&[(5.0, 19.0), (6.0, 14.8), (15.8, 5.0), (19.0, 8.2), (9.2, 18.0), (5.0, 19.0)]]),
     }
 }
 

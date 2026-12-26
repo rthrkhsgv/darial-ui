@@ -412,7 +412,7 @@ impl Widget for World {
         let mut p = still.clone();
         self.still = Some(still);
         let (k, b) = (f.k, self.ball(f.k));
-        let c = Paints { line: if f.palette.dark { Color::WHITE } else { f.palette.text }, accent: f.palette.accent.mix(Color::WHITE, if f.palette.dark { 0.25 } else { 0.0 }), dark: f.palette.dark };
+        let c = Paints { line: if f.palette.dark { Color::WHITE } else { f.palette.text }, accent: f.palette.accent.mix(Color::WHITE, if f.palette.dark { 0.25 } else { 0.0 }) };
         globe::draw(&mut p, &b, self.skin, self.night.then(|| globe::sun(self.now())), &c, k);
         for v in self.favs.iter().filter(|v| !v.same(&self.chosen)) {
             globe::mark(&mut p, &b, vec(v.lon, v.lat), false, &c, k);

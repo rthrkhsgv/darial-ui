@@ -21,7 +21,7 @@ use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETSEL, WM_MOUSELEAVE};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const BYE: u32 = WM_APP + 1;
@@ -77,11 +77,8 @@ enum Wish {
     Resize,
     Timer(usize, Option<u32>),
     Field(Option<Field>),
-    Text(String),
     Job(Job),
-    Menu,
     Open(Spec),
-    Do(Box<dyn FnOnce()>),
     Close,
 }
 /// Чего виджет хочет от окна. Всё исполняется, когда он закончил отвечать.
@@ -100,21 +97,12 @@ impl Cx {
     pub fn field(&mut self, f: Option<Field>) {
         self.0.push(Wish::Field(f));
     }
-    pub fn text(&mut self, s: &str) {
-        self.0.push(Wish::Text(s.into()));
-    }
     /// Сделать в стороне; ответ придёт в `got`.
     pub fn job<T: Any + Send>(&mut self, f: impl FnOnce() -> T + Send + 'static) {
         self.0.push(Wish::Job(Box::new(move || Box::new(f()))));
     }
-    pub fn menu(&mut self) {
-        self.0.push(Wish::Menu);
-    }
     pub fn open(&mut self, s: Spec) {
         self.0.push(Wish::Open(s));
-    }
-    pub fn act(&mut self, f: impl FnOnce() + 'static) {
-        self.0.push(Wish::Do(Box::new(f)));
     }
     pub fn close(&mut self) {
         self.0.push(Wish::Close);
@@ -242,12 +230,6 @@ fn obey(h: HWND, cx: Cx) {
                 }
                 Wish::Field(Some(f)) => field(h, f),
                 Wish::Field(None) => close_field(),
-                Wish::Text(s) => {
-                    if let Some((_, e, _)) = ENTRY.get() {
-                        let _ = SetWindowTextW(hwnd(e), &HSTRING::from(s.as_str()));
-                        SendMessageW(hwnd(e), EM_SETSEL, Some(WPARAM(s.encode_utf16().count())), Some(LPARAM(s.encode_utf16().count() as isize)));
-                    }
-                }
                 Wish::Job(j) => {
                     let to = id(h);
                     std::thread::spawn(move || {
@@ -257,15 +239,9 @@ fn obey(h: HWND, cx: Cx) {
                         }
                     });
                 }
-                Wish::Menu => {
-                    let mut p = POINT::default();
-                    let _ = GetCursorPos(&mut p);
-                    menu(h, p);
-                }
                 Wish::Open(s) => {
                     stand(s);
                 }
-                Wish::Do(f) => f(),
                 Wish::Close => {
                     let _ = PostMessageW(Some(h), BYE, WPARAM(0), LPARAM(0));
                 }
@@ -740,12 +716,6 @@ fn stand(s: Spec) -> Option<HWND> {
         Some(h)
     }
 }
-pub fn browse(url: &str) {
-    unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
-    }
-}
-
 pub fn run(s: Spec) {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

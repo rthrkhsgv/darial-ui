@@ -44,6 +44,10 @@ impl Frost {
         }
         Frost { glass, sharp, palette, k, clear }
     }
+    /// Почти непрозрачное.
+    pub fn thick(self) -> Frost {
+        Frost { clear: 0.03, ..self }
+    }
     fn shadow(&self, p: &mut Pixmap, shape: &Path, deep: f32) {
         let mut s = Pixmap::new(p.width(), p.height()).expect("размер больше нуля");
         s.fill_path(shape, &paint(Color::BLACK.alpha(deep)), FillRule::Winding, Transform::from_translate(0.0, 4.0 * self.k), None);
