@@ -312,8 +312,8 @@ pub struct Feeds {
     pub clipboard: bool,
 }
 
-/// What lies on the desktop itself, under all windows.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// What lies on the desktop itself, under all windows, and the windows of folders.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Desktop {
     /// Glass tiles instead of the icons.
@@ -321,6 +321,15 @@ pub struct Desktop {
     pub clock: bool,
     /// They used to be programs of their own. Whoever had them keeps them, once.
     pub adopted: bool,
+    /// Explorer's windows in our colours.
+    pub folders: bool,
+    /// How much shows through them, in percent.
+    pub folders_clear: u8,
+}
+impl Default for Desktop {
+    fn default() -> Self {
+        Self { tiles: false, clock: false, adopted: false, folders: true, folders_clear: 8 }
+    }
 }
 
 /// Posts of Telegram channels.

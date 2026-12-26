@@ -140,6 +140,8 @@ pub fn short_path(p: &std::path::Path) -> String {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SystemLook {
     pub dark: bool,
+    /// The theme of windows, which may differ from that of the taskbar.
+    pub apps_dark: bool,
     pub transparency: bool,
     pub animations: bool,
     pub h24: bool,
@@ -157,6 +159,7 @@ pub fn system_look() -> SystemLook {
         let h24 = reg_text(HKEY_CURRENT_USER, r"Control Panel\International", "sShortTime").is_none_or(|f| f.contains('H'));
         SystemLook {
             dark: reg_u32(HKEY_CURRENT_USER, P, "SystemUsesLightTheme") != Some(1),
+            apps_dark: reg_u32(HKEY_CURRENT_USER, P, "AppsUseLightTheme") == Some(0),
             transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
             animations: anim.as_bool(),
             h24,

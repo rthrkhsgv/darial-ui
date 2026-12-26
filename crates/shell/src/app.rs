@@ -23,7 +23,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, folders, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -244,7 +244,7 @@ impl App {
         let mut cfg = Config::load(&file("config.toml"));
         cfg.place_news();
         if !cfg.desktop.adopted {
-            cfg.desktop = smooth_core::config::Desktop { tiles: Part::Tiles.known(), clock: Part::Clock.known(), adopted: true };
+            cfg.desktop = smooth_core::config::Desktop { tiles: Part::Tiles.known(), clock: Part::Clock.known(), adopted: true, ..cfg.desktop.clone() };
         }
         let look = util::system_look();
         win::register()?;
@@ -573,6 +573,7 @@ impl App {
             Tick::Level => self.level(),
             Tick::Windows => {
                 self.windows();
+                self.folders();
                 self.look_around();
             }
             Tick::Passing => {
@@ -940,7 +941,10 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
-            Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
+            Msg::Windows(wins::Change::Foreground) => {
+                self.folders();
+                self.tray_foreground(false)
+            }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
@@ -1180,6 +1184,24 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.folders();
+    }
+    /// Explorer's windows wear our colours. Their inside follows Windows' theme, so the title does too.
+    fn folders(&self) {
+        if self.run.trial || self.run.hands_off {
+            return;
+        }
+        let d = &self.st.cfg.desktop;
+        let p = Palette::new(self.st.look.apps_dark, self.st.pal.accent, self.st.cfg.look.tint);
+        let c = |c: Color| u32::from_str_radix(c.hex().trim_start_matches('#'), 16).unwrap_or(0);
+        let dress = d.folders.then(|| folders::Dress {
+            dark: p.dark,
+            title: c(p.solid),
+            text: c(p.text),
+            edge: c(p.solid.mix(p.accent, 0.45)),
+            clear: d.folders_clear,
+        });
+        folders::dress(dress);
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -2122,6 +2144,9 @@ impl App {
         if now.general.updates && !was.general.updates {
             self.look_for_update();
         }
+        if (was.desktop.folders, was.desktop.folders_clear) != (now.desktop.folders, now.desktop.folders_clear) {
+            self.folders();
+        }
         if was.desktop != now.desktop {
             self.running.iter_mut().for_each(|r| r.1 = 0);
             self.later(Tick::Parts, 0);
@@ -2187,6 +2212,7 @@ impl App {
         tray::stop();
         self.screens.clear();
         if !self.run.trial {
+            folders::undress();
             taskbar::give_back(Duration::from_secs(2));
         }
     }

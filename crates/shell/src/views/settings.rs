@@ -239,6 +239,18 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Clock"));
             l.toggle(tr("Clock on the desktop"), tr("Right-click it to choose a face and a size"), cfg.desktop.clock, |c| c.desktop.clock ^= true);
+            l.section(tr("Folder windows"));
+            l.toggle(tr("Explorer in the colours of the bar"), tr("Title, edge and corners; the files inside keep the theme of Windows"), cfg.desktop.folders, |c| c.desktop.folders ^= true);
+            if cfg.desktop.folders {
+                l.pick(
+                    tr("See-through"),
+                    tr("The whole window, text included"),
+                    picks!(cfg.desktop.folders_clear, desktop.folders_clear; tr("Off") => 0, tr("Slight") => 8, tr("Medium") => 15, tr("Strong") => 25),
+                );
+                if !st.look.apps_dark {
+                    l.note(tr("Windows shows apps in light colours. Dark ones: Settings, Personalisation, Colours."));
+                }
+            }
         }
         Page::Bar => {
             l.section(tr("Position"));
