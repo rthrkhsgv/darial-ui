@@ -39,6 +39,8 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
+    /// Pressed on an island where there is nothing to click: it can only be moved.
+    Bare(Island, f32, f32),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -133,14 +135,12 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
+                    (Slot::Bar(i), None) if far > ISLAND_DRAG && self.movable(n, *i) => {
                         let i = *i;
                         let place = *place;
-                        self.hide_tip();
                         self.squeeze(n, Slot::Bar(i), false);
                         self.feel(n, Slot::Bar(i), place, None);
-                        self.grab = Grab::Island(i);
-                        self.drag_island(n, i, x);
+                        self.lift_island(n, i, x);
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
@@ -170,6 +170,12 @@ impl App {
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
+            }
+            Grab::Bare(i, px, py) => {
+                let i = *i;
+                if (x - px).hypot(y - py) > ISLAND_DRAG && self.movable(n, i) {
+                    self.lift_island(n, i, x);
+                }
             }
             Grab::Window => {}
         }
@@ -355,6 +361,10 @@ impl App {
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
             } else {
                 self.set_field(self.home_field());
+                if let (Slot::Bar(i), Button::Left, true) = (slot, button, self.is_island(n, slot)) {
+                    win::capture(Some(h));
+                    self.grab = Grab::Bare(i, x, y);
+                }
             }
             return;
         };
@@ -502,7 +512,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Bare(..) => {}
         }
     }
 
@@ -580,18 +590,25 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
+    /// Not while a panel has grown out of it, nor while the pill is all there is of the bar.
+    fn movable(&self, n: usize, i: Island) -> bool {
+        self.is_island(n, Slot::Bar(i)) && self.screens[n].side == Side::Here
+    }
+    fn lift_island(&mut self, n: usize, i: Island, x: f32) {
+        self.hide_tip();
+        // The settings say that islands can be moved, so they stay to be read.
+        if !matches!(self.panel(), None | Some(What::Settings(_))) {
+            self.close(false);
+        }
+        self.grab = Grab::Island(i);
+        self.drag_island(n, i, x);
+    }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
         self.dirty |= topic::VIEW;
         // The first island to the right of the pointer comes after it.
         let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
-        let mut order = self.st.cfg.bar.order.clone();
-        order.retain(|o| *o != i);
-        let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
-        order.insert(at, i);
-        if order != self.st.cfg.bar.order {
-            self.set(|c| c.bar.order = order);
-        }
+        self.set(|c| c.bar.put_before(i, next));
     }
 
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {

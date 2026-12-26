@@ -224,6 +224,32 @@ impl Bar {
 }
 
 impl Bar {
+    /// Moves an island in front of another one, or to the end.
+    pub fn put_before(&mut self, i: Island, next: Option<Island>) {
+        if next == Some(i) || !self.order.contains(&i) {
+            return;
+        }
+        self.order.retain(|o| *o != i);
+        let at = next.and_then(|k| self.order.iter().position(|o| *o == k)).unwrap_or(self.order.len());
+        self.order.insert(at, i);
+    }
+    /// The islands somebody can see, from left to right. The one for tray icons is not there without any.
+    pub fn visible(&self) -> Vec<Island> {
+        self.order.iter().copied().filter(|i| *i != Island::Tray || !self.tray_pins.is_empty()).collect()
+    }
+    /// One place to the left or to the right among those that are seen.
+    pub fn step(&mut self, i: Island, right: bool) {
+        let seen = self.visible();
+        let Some(at) = seen.iter().position(|o| *o == i) else { return };
+        match right {
+            true if at + 1 < seen.len() => self.put_before(i, seen.get(at + 2).copied()),
+            false if at > 0 => self.put_before(i, Some(seen[at - 1])),
+            _ => {}
+        }
+    }
+}
+
+impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
 }
@@ -583,5 +609,27 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn islands_change_places() {
+        use Island::*;
+        let mut b = Bar { order: vec![Tray, Status, Pill, Apps, News], tray_pins: vec![], ..Default::default() };
+        b.step(News, false);
+        assert_eq!(b.visible(), [Status, Pill, News, Apps]);
+        b.step(Status, true);
+        assert_eq!(b.visible(), [Pill, Status, News, Apps]);
+        b.step(News, true);
+        assert_eq!(b.visible(), [Pill, Status, Apps, News]);
+        let same = b.order.clone();
+        // At the ends, and for one that is not there, nothing happens.
+        b.step(News, true);
+        b.step(Pill, false);
+        b.step(Cpu, true);
+        b.put_before(Cpu, Some(Pill));
+        b.put_before(Pill, Some(Pill));
+        assert_eq!(b.order, same);
+        b.put_before(Pill, None);
+        assert_eq!(b.order.last(), Some(&Pill));
+        assert_eq!(b.order.len(), 5);
     }
 }

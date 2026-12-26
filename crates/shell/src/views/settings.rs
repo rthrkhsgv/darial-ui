@@ -253,6 +253,20 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
+            l.section(tr("Order on the bar"));
+            let seen = cfg.bar.visible();
+            for (n, i) in seen.iter().copied().enumerate() {
+                let Some(q) = l.row(island_name(i), "", 76.0) else { continue };
+                for (right, x) in [(false, q.right() - 70.0), (true, q.right() - 32.0)] {
+                    let r = rect(x, q.cy() - 16.0, 32.0, 32.0);
+                    let (glyph, label) = if right { (g::RIGHT, tr("Move right")) } else { (g::LEFT, tr("Move left")) };
+                    if if right { n + 1 < seen.len() } else { n > 0 } {
+                        l.ui.icon_button(r, glyph, label, Act::Set(Rc::new(move |c| c.bar.step(i, right)))).detail = island_name(i).into();
+                    } else {
+                        l.ui.p.icon(glyph, r, 15.0, l.ui.c.faint.alpha(0.35));
+                    }
+                }
+            }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }

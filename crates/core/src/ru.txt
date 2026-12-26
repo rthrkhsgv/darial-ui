@@ -273,6 +273,9 @@ The bar leaves while a window reaches it. The pill still comes out for notificat
 The pill still comes out for notifications, codes and the volume. = Капсула всё равно появляется при уведомлениях, кодах и смене громкости.
 Islands = Островки
 Drag islands along the bar to arrange them. = Перетаскивайте островки вдоль панели, чтобы расставить их.
+Order on the bar = Порядок на панели
+Move left = Сдвинуть влево
+Move right = Сдвинуть вправо
 Magnify icons = Увеличивать значки
 Middle-click to close an app = Закрывать приложение средней кнопкой мыши
 Closes all its windows instead of opening a new one = Закрывает все его окна вместо открытия нового
