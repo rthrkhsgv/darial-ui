@@ -291,6 +291,10 @@ impl App {
                 let _ = self.to.audio.send(audio::Cmd::Watch(self.st.mixer));
                 self.dirty |= topic::SOUND;
             }
+            Act::Layout => {
+                smooth_platform::layout::next();
+                self.after(Tick::Layout, 80);
+            }
             Act::Mute => {
                 self.st.sound.muted ^= true;
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);

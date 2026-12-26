@@ -37,6 +37,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     Minute,
+    /// Which keyboard layout is it now?
+    Layout,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -518,6 +520,7 @@ impl App {
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
+            Tick::Layout => self.layout(),
             Tick::Second => {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
@@ -564,6 +567,7 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
+                self.layout();
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover(),
@@ -719,6 +723,11 @@ impl App {
                 self.dirty |= topic::CLOCK;
             }
             Ev::Power => self.power(),
+            Ev::Bright => {
+                if matches!(self.panel(), Some(What::Quick(_))) {
+                    let _ = self.to.light.send(power::Cmd::Refresh);
+                }
+            }
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
@@ -746,6 +755,10 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        const LANGUAGE: u32 = 8;
+        if code == LANGUAGE {
+            return self.after(Tick::Layout, 30);
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
@@ -760,6 +773,7 @@ impl App {
         }
         if ACTIVATED.contains(&code) {
             self.activated();
+            self.after(Tick::Layout, 60);
             for s in &self.screens {
                 // A tray app's own popup must be free to appear over Quick settings.
                 if !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
@@ -1426,7 +1440,26 @@ impl App {
     fn power(&mut self) {
         let b = power::battery();
         if b != self.st.battery {
-            self.st.battery = b;
+            let was = std::mem::replace(&mut self.st.battery, b);
+            self.dirty |= topic::POWER;
+            if let (Some(was), Some(b)) = (was, b) {
+                self.running_low(was.percent, b);
+            }
+        }
+    }
+    /// The first word can wait while it is to be quiet; the last ones cannot.
+    fn running_low(&mut self, was: u8, b: power::Battery) {
+        let Some(level) = smooth_core::charge::passed(was, b.percent).filter(|_| !b.plugged) else { return };
+        if level <= 10 || !self.quiet() {
+            let left = b.minutes.map(|m| format!(" · {} {}", smooth_core::date::span(m as i64 * 60), tr("left"))).unwrap_or_default();
+            let what = if level <= 10 { tr("Connect the charger") } else { tr("The battery is running low") };
+            self.say(what, &format!("{}%{left}", b.percent));
+        }
+    }
+    fn layout(&mut self) {
+        let now = os::layout::current();
+        if now != self.st.layout {
+            self.st.layout = now;
             self.dirty |= topic::POWER;
         }
     }

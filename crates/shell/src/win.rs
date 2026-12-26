@@ -43,6 +43,8 @@ pub enum Ev {
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
     Power,
+    /// The brightness of the built-in screen changed, maybe by its own keys.
+    Bright,
     Explorer,
     /// The session ends; keep what must be kept.
     Ending,
@@ -184,6 +186,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     let s = &*(l.0 as *const POWERBROADCAST_SETTING);
                     if s.PowerSetting == windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE {
                         push(Ev::Visible(s.Data[0] != 0));
+                    } else if s.PowerSetting == BRIGHTNESS {
+                        push(Ev::Bright);
                     }
                 }
                 _ => push(Ev::Power),
@@ -236,6 +240,9 @@ pub fn register() -> Result<()> {
 fn home() -> HSTRING {
     smooth_platform::util::data_dir().as_os_str().into()
 }
+/// `GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS`
+const BRIGHTNESS: windows::core::GUID = windows::core::GUID::from_u128(0xaded5e82_b909_4619_9949_f5d71dac0bcb);
+
 /// The window that hears about the system. Never shown.
 pub fn host() -> Result<isize> {
     unsafe {
@@ -243,6 +250,7 @@ pub fn host() -> Result<isize> {
         let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, HOST, &home(), WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None)?;
         let _ = RegisterShellHookWindow(h);
         let _ = RegisterPowerSettingNotification(h.into(), &windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
+        let _ = RegisterPowerSettingNotification(h.into(), &BRIGHTNESS, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
         // Another instance may run without our rights, or with more.
         let _ = ChangeWindowMessageFilterEx(h, call_message(), MSGFLT_ALLOW, None);

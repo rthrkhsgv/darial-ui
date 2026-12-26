@@ -225,6 +225,8 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
     if b.plugged {
         g::CHARGING[i.min(10)]
+    } else if b.saver {
+        g::SAVING[i.min(10)]
     } else {
         g::BATTERY[i.min(10)]
     }
@@ -282,6 +284,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                });
+            }
+            if let Some(l) = &st.layout {
+                chunk(f, tr("Keyboard layout"), l.clone(), Act::Layout, &mut |f| {
+                    f.text(l, 12.5, 600, c.text);
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));

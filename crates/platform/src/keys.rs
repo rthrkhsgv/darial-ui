@@ -26,6 +26,8 @@ pub enum Key {
     SwitchDone,
     /// A key pressed while the switcher is open.
     SwitchKey(u16),
+    /// Keys that may have changed the keyboard layout were released.
+    Layout,
     VolumeUp,
     VolumeDown,
     Mute,
@@ -268,6 +270,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                             SWITCHING.store(true, Relaxed);
                         }
                         p(key);
+                    }
+                    let modifier = matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LSHIFT | VK_RSHIFT | VK_LCONTROL | VK_RCONTROL | VK_LMENU | VK_RMENU | VK_LWIN | VK_RWIN | VK_CAPITAL);
+                    if let (false, true, Some(p)) = (down, modifier, post.as_ref()) {
+                        p(Key::Layout);
                     }
                     v
                 });

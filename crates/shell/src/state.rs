@@ -200,6 +200,8 @@ pub enum Act {
     Output(String),
     Mixer,
     Mute,
+    /// The next keyboard layout.
+    Layout,
     MuteApp(String, bool),
     Mode(os::power::Mode),
     Plan(u128),
@@ -365,6 +367,8 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    /// The keyboard layout of the program in front, if there are several.
+    pub layout: Option<String>,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -455,6 +459,7 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            layout: None,
             screens: vec![],
             mode: None,
             plans: vec![],

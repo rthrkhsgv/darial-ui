@@ -967,6 +967,8 @@ impl App {
             }
         };
         match k {
+            // The program in front needs a moment to take the new one.
+            Key::Layout => self.after(Tick::Layout, 60),
             Key::Win => {
                 if self.shown.panel.is_some() && !self.soft && self.panel() != Some(&What::Start) {
                     self.close(true)
