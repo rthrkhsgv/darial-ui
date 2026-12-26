@@ -32,7 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
-            Island::News => (440.0, 680.0f32.min(max)),
+            Island::News => (600.0f32.min(ctx.w - 40.0), 720.0f32.min(max)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -452,7 +452,7 @@ fn news_list(ui: &mut Ui, mut a: Rect) {
         ui.card(r);
         let mut q = r.inset(14.0, 10.0);
         if let Some(url) = &p.picture {
-            let pic = q.cut_right(76.0);
+            let pic = q.cut_right(112.0);
             q.cut_right(12.0);
             match st.icon(&format!("{}{}/{} {url}", crate::jobs::NEWS, p.channel, p.id)) {
                 Some(b) => ui.p.image(&b, pic, 10.0, 1.0),
@@ -481,7 +481,7 @@ fn news_list(ui: &mut Ui, mut a: Rect) {
 /// As many words as there is room for.
 fn fitted(ui: &Ui, s: &str, r: Rect) -> String {
     // More than this never fits, and long posts take long to measure.
-    let s: String = s.replace('\n', " ").chars().take(260).collect();
+    let s: String = s.replace('\n', " ").chars().take(360).collect();
     let fits = |s: &str| ui.p.shared().measure(s, 13.0, 400, Some(r.w)).1 <= r.h + 1.0;
     if fits(&s) {
         return s;

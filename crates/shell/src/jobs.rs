@@ -381,7 +381,7 @@ fn news_picture(key: &str) -> Option<Pixels> {
         std::fs::create_dir_all(news_dir()).ok()?;
         std::fs::write(&file, b).ok()?;
     }
-    os::image::load(&file.to_string_lossy(), 176).ok()
+    os::image::load(&file.to_string_lossy(), 256).ok()
 }
 /// The pages of the channels, one after the other.
 pub fn news(link: &Link, channels: Vec<String>) {
