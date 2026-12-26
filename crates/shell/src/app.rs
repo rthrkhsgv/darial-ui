@@ -64,6 +64,8 @@ pub enum Tick {
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
+    /// Whether a click on its icon brought an app back.
+    Waking,
     Apps,
     Files,
     Towns,
@@ -162,6 +164,7 @@ pub struct App {
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
+    pub waking: Option<String>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
@@ -277,6 +280,7 @@ impl App {
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
+            waking: None,
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
@@ -590,6 +594,7 @@ impl App {
             }
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::Waking => self.woken(),
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();

@@ -437,7 +437,7 @@ impl App {
         let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {
-            return self.launch(id.to_string(), false);
+            return self.wake(id);
         };
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
@@ -463,11 +463,47 @@ impl App {
         // On whatever screen it is.
         let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.hwnd).collect();
         let Some(w) = smooth_core::tasks::to_show(&all, self.st.active) else {
-            return self.launch(id.to_string(), false);
+            return self.wake(id);
         };
         self.close(false);
         self.poke(id, Poke::Hop(STEP));
         wins::activate(w);
+    }
+    /// The icon in the notification area of an app that is running without a window. Starting such a
+    /// program once more may give a second one that knows nothing of the first.
+    fn hiding(&self, id: &str) -> Option<tray::Icon> {
+        let apps: Vec<(&str, &str)> = self.st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+        let mine = |t: &&tray::Icon| {
+            let pid = tray::owner_pid(t);
+            if pid == 0 || wins::is_shell(pid) {
+                return false;
+            }
+            let Some(exe) = util::process_path(pid) else { return false };
+            exe.eq_ignore_ascii_case(id) || smooth_core::tasks::match_app("", &exe, &apps).is_some_and(|i| apps[i].0 == id)
+        };
+        self.st.tray.iter().filter(|t| !t.of_windows()).find(mine).cloned()
+    }
+    /// Bring back what is hiding, or start it.
+    fn wake(&mut self, id: &str) {
+        let Some(icon) = self.hiding(id) else { return self.launch(id.to_string(), false) };
+        self.expect();
+        self.close(false);
+        self.starts(id);
+        let (x, y) = self.last;
+        tray::click(&icon, tray::Click::Left, x, y);
+        // Not every icon opens a window when it is clicked.
+        self.waking = Some(id.to_string());
+        self.later(Tick::Waking, 1500);
+    }
+    /// The icon had its time to answer.
+    pub fn woken(&mut self) {
+        let Some(id) = self.waking.take() else { return };
+        self.windows();
+        if !self.st.owner.values().any(|o| *o == id) {
+            util::thread("launch", move || {
+                apps::launch(&id, false);
+            });
+        }
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();
