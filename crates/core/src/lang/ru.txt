@@ -721,3 +721,6 @@ tomorrow = завтра
 week {} = неделя {}
 yesterday = вчера
 {} ago = {} назад
+Created by = Создатели
+rthrkhsgv and Claude, the AI by Anthropic = rthrkhsgv и Claude, ИИ от Anthropic
+Weather and cities: Open-Meteo. Holidays: Nager.Date and isdayoff.ru. Map: Natural Earth. Names of cities: Unicode CLDR. = Погода и города: Open-Meteo. Праздники: Nager.Date и isdayoff.ru. Карта: Natural Earth. Названия городов: Unicode CLDR.

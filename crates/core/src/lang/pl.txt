@@ -721,3 +721,6 @@ tomorrow = jutro
 week {} = tydzień {}
 yesterday = wczoraj
 {} ago = {} temu
+Created by = Twórcy
+rthrkhsgv and Claude, the AI by Anthropic = rthrkhsgv i Claude, SI firmy Anthropic
+Weather and cities: Open-Meteo. Holidays: Nager.Date and isdayoff.ru. Map: Natural Earth. Names of cities: Unicode CLDR. = Pogoda i miasta: Open-Meteo. Święta: Nager.Date i isdayoff.ru. Mapa: Natural Earth. Nazwy miast: Unicode CLDR.

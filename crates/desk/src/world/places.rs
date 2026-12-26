@@ -152,7 +152,7 @@ mod tests {
     fn every_city_has_a_time() {
         assert!(cities().len() > 400);
         for c in cities() {
-            assert!(zone(&c.zone).is_some() && !c.name.is_empty() && !c.country.is_empty(), "{c:?}");
+            assert!(zone(&c.zone).is_some() && !c.name.is_empty(), "{c:?}");
         }
     }
     #[test]

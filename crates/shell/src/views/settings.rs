@@ -574,7 +574,9 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             }
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
+            let _ = l.row(tr("Created by"), tr("rthrkhsgv and Claude, the AI by Anthropic"), 0.0);
             l.button(tr("Based on Smooth"), tr("By fursonek and contributors, GPL 3.0 licence"), tr("Open page"), Act::Url("https://github.com/fursonek/smooth".into()));
+            l.note(tr("Weather and cities: Open-Meteo. Holidays: Nager.Date and isdayoff.ru. Map: Natural Earth. Names of cities: Unicode CLDR."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
