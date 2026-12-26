@@ -77,6 +77,13 @@ pub enum Tick {
     Calendars,
     Github,
     News,
+    Rates,
+    /// The table of the day may have changed.
+    Table,
+    Games,
+    /// How it stands.
+    Board,
+    Teams,
     Limits,
     Agents,
     /// Is there a new version?
@@ -243,6 +250,7 @@ impl App {
         let _ = std::fs::create_dir_all(util::data_dir());
         let mut cfg = Config::load(&file("config.toml"));
         cfg.place_news();
+        cfg.place_more();
         if !cfg.desktop.adopted {
             cfg.desktop = smooth_core::config::Desktop { tiles: Part::Tiles.known(), clock: Part::Clock.known(), adopted: true, ..cfg.desktop.clone() };
         }
@@ -259,6 +267,8 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.news = store::load(&file("news.json"));
+        st.rates = store::load(&file("rates.json"));
+        st.games = store::load(&file("games.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -344,7 +354,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Table, Tick::Rates, Tick::Games, Tick::Board, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.at(Tick::Parts, now);
@@ -626,6 +636,27 @@ impl App {
                     jobs::towns(&self.link, &q);
                 }
             }
+            Tick::Teams => {
+                let q = self.st.draft(Field::Team).trim().to_string();
+                if q.chars().count() >= 3 {
+                    jobs::teams(&self.link, &q);
+                }
+            }
+            Tick::Table | Tick::Rates => {
+                let c = &self.st.cfg;
+                if c.bar.order.contains(&Island::Rates) {
+                    jobs::rates(&self.link, c.rates.codes.clone(), (t == Tick::Table).then(|| self.st.rates.day.clone()));
+                    self.after(t, if t == Tick::Table { 3 * 60 * 60_000 } else { 5 * 60_000 });
+                }
+            }
+            Tick::Games => {
+                let c = &self.st.cfg;
+                if c.bar.order.contains(&Island::Matches) && !c.matches.teams.is_empty() {
+                    jobs::games(&self.link, c.matches.teams.iter().map(|t| t.id.clone()).collect());
+                    self.after(Tick::Games, 3 * 60 * 60_000);
+                }
+            }
+            Tick::Board => self.board(),
             Tick::Rescan => {
                 if matches!(self.panel(), Some(What::Quick(Quick::Wifi | Quick::Bluetooth))) {
                     let _ = self.to.net.send(net::Cmd::Scan);
@@ -741,7 +772,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::News] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Table, Tick::Rates, Tick::Games, Tick::Board] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1054,6 +1085,50 @@ impl App {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
             }
+            Msg::Teams(v) => {
+                st.teams_found = v;
+                self.dirty |= topic::VIEW;
+            }
+            Msg::Rates(f) => {
+                let r = &mut st.rates;
+                let new = f.day.is_some();
+                if let Some((day, table)) = f.day {
+                    (r.day, r.table) = (day, table);
+                    r.before = f.before.map(|b| b.1).unwrap_or_default();
+                }
+                r.live.extend(f.live);
+                self.dirty |= topic::RATES;
+                if new {
+                    let _ = store::save(&file("rates.json"), &self.st.rates);
+                } else if r.table.is_empty() {
+                    // Perhaps there is no network yet.
+                    self.later(Tick::Table, 60_000);
+                }
+            }
+            Msg::Games(all) => {
+                st.games_failed = all.is_none();
+                match all {
+                    Some(all) => {
+                        st.games = smooth_core::matches::merge(&st.games, all, &st.cfg.matches.teams, util::now());
+                        let _ = store::save(&file("games.json"), &st.games);
+                        self.later(Tick::Board, 0);
+                    }
+                    None => self.later(Tick::Games, 5 * 60_000),
+                }
+                self.dirty |= topic::GAMES;
+            }
+            Msg::Board(now) => {
+                let news = smooth_core::matches::update(&mut st.games, &now);
+                self.dirty |= topic::GAMES;
+                if !now.is_empty() {
+                    let _ = store::save(&file("games.json"), &self.st.games);
+                }
+                if let Some(g) = news.first().filter(|_| self.st.cfg.matches.tell) {
+                    let what = if g.stage == smooth_core::matches::Stage::Over { tr("Full time").to_string() } else { format!("{} · {}", tr("Goal"), g.clock) };
+                    let (h, a) = g.score().unwrap_or_default();
+                    self.say(&format!("{} {h} : {a} {}", g.home.name, g.away.name), &what);
+                }
+            }
             Msg::Events(v) => {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
@@ -1364,6 +1439,22 @@ impl App {
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
+    /// Ask how it stands while a chosen team plays, and otherwise wait until one does.
+    fn board(&mut self) {
+        let c = &self.st.cfg;
+        if !c.bar.order.contains(&Island::Matches) {
+            return;
+        }
+        let now = util::now();
+        let near: std::collections::BTreeSet<_> = self.st.games.iter().filter(|g| g.near(now)).filter_map(smooth_core::matches::board_url).collect();
+        if !near.is_empty() {
+            jobs::board(&self.link, near.into_iter().collect());
+            return self.later(Tick::Board, 40_000);
+        }
+        // Six hours at most: a sleeping computer does not count.
+        let next = self.st.games.iter().filter(|g| g.at > now && g.timed).map(|g| g.at - 240 - now).min().unwrap_or(6 * 3600);
+        self.later(Tick::Board, next.clamp(60, 6 * 3600) as u64 * 1000);
+    }
     /// Start and end what lies on the desktop.
     fn parts(&mut self) {
         if self.run.trial || self.run.hands_off {
@@ -1723,6 +1814,11 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::Rates) => self.at(Tick::Rates, Instant::now()),
+            What::Widget(Island::Matches) => {
+                self.st.played = false;
+                self.at(Tick::Board, Instant::now());
+            }
             What::Widget(Island::News) => {
                 self.st.news_before = self.st.news.seen;
                 self.st.news.seen = util::now();
@@ -2151,6 +2247,19 @@ impl App {
         if was.desktop != now.desktop {
             self.running.iter_mut().for_each(|r| r.1 = 0);
             self.later(Tick::Parts, 0);
+        }
+        if was.rates != now.rates || was.bar.order != now.bar.order {
+            self.dirty |= topic::RATES;
+            self.at(Tick::Rates, Instant::now());
+            if self.st.rates.table.is_empty() {
+                self.at(Tick::Table, Instant::now());
+            }
+        }
+        if was.matches.teams != now.matches.teams || was.bar.order != now.bar.order {
+            let teams = &now.matches.teams;
+            self.st.games.retain(|g| teams.iter().any(|t| g.has(&t.id)));
+            self.dirty |= topic::GAMES;
+            self.at(Tick::Games, Instant::now());
         }
         if was.news.channels != now.news.channels || was.bar.order != now.bar.order {
             let names = &now.news.channels;

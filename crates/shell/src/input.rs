@@ -740,6 +740,7 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
+            Field::Team => self.later(Tick::Teams, 350),
             Field::Filter if self.panel() == Some(&What::Overview) => {
                 self.show_focus(None);
                 self.dirty |= topic::VIEW;

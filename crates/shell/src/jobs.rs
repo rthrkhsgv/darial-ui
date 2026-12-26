@@ -1,4 +1,5 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
+use smooth_core::matches::Game;
 use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
@@ -60,6 +61,12 @@ pub enum Msg {
     Part(smooth_desk::Part, i32),
     /// What a window looks like.
     Snap(isize, Pixels),
+    Rates(Fresh),
+    /// All matches of the chosen teams; none when nothing could be read.
+    Games(Option<Vec<Game>>),
+    /// How it stands right now.
+    Board(Vec<Game>),
+    Teams(Vec<smooth_core::matches::Found>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -129,14 +136,14 @@ impl Loader {
             let (rx, link) = (rx.clone(), link.clone());
             thread("news pictures", move || loop {
                 let Ok(key) = rx.lock().unwrap().recv() else { return };
-                let p = news_picture(&key);
+                let p = if key.starts_with(CREST) { crest(&key) } else { news_picture(&key) };
                 link.send(Msg::Icon(key, p));
             });
         }
         Loader(tx, far)
     }
     pub fn load(&self, key: String) {
-        let _ = if key.starts_with(NEWS) { &self.1 } else { &self.0 }.send(key);
+        let _ = if key.starts_with(NEWS) || key.starts_with(CREST) { &self.1 } else { &self.0 }.send(key);
     }
 }
 
@@ -434,6 +441,64 @@ fn news_picture(key: &str) -> Option<Pixels> {
         std::fs::write(&file, b).ok()?;
     }
     os::image::load(&file.to_string_lossy(), 256).ok()
+}
+/// The sign of a team: `crest:363`.
+pub const CREST: &str = "crest:";
+fn crest(key: &str) -> Option<Pixels> {
+    let team = key.strip_prefix(CREST)?;
+    let url = smooth_core::matches::crest_url(team)?;
+    let file = data_dir().join("teams").join(format!("{team}.png"));
+    if !file.exists() {
+        let b = os::web::fetch(&url, 1 << 20, |_| {}).ok()?;
+        std::fs::create_dir_all(file.parent()?).ok()?;
+        std::fs::write(&file, b).ok()?;
+    }
+    os::image::load(&file.to_string_lossy(), 96).ok()
+}
+
+/// What came in about rates. Each part may be missing.
+#[derive(Default)]
+pub struct Fresh {
+    pub day: Option<Table>,
+    pub before: Option<Table>,
+    pub live: std::collections::BTreeMap<String, smooth_core::rates::Live>,
+}
+type Table = (String, std::collections::BTreeMap<String, f64>);
+/// Coins as they trade; with `have` also the table of the day, unless it is that one.
+pub fn rates(link: &Link, codes: Vec<String>, have: Option<String>) {
+    use smooth_core::rates as r;
+    let link = link.clone();
+    thread("rates", move || {
+        let mut f = Fresh::default();
+        if let Some(u) = r::live_url(&codes) {
+            f.live = os::web::get(&u).map(|j| r::live(&j)).unwrap_or_default();
+        }
+        if let Some(have) = have {
+            f.day = os::web::get(&r::table_url("latest")).ok().and_then(|j| r::table(&j)).filter(|t| t.0 != have);
+            if let Some(d) = f.day.as_ref().and_then(|t| Date::parse(&t.0)) {
+                f.before = os::web::get(&r::table_url(&d.add(-1).key())).ok().and_then(|j| r::table(&j));
+            }
+        }
+        link.send(Msg::Rates(f));
+    });
+}
+pub fn games(link: &Link, teams: Vec<String>) {
+    use smooth_core::matches as m;
+    let link = link.clone();
+    thread("matches", move || {
+        let read: Vec<_> = teams.iter().flat_map(|t| m::schedule_urls(t)).filter_map(|u| os::web::get(&u).ok()).collect();
+        link.send(Msg::Games((!read.is_empty()).then(|| read.iter().flat_map(|j| m::games(j)).collect())));
+    });
+}
+pub fn board(link: &Link, urls: Vec<String>) {
+    let link = link.clone();
+    thread("scores", move || {
+        link.send(Msg::Board(urls.iter().filter_map(|u| os::web::get(u).ok()).flat_map(|j| smooth_core::matches::games(&j)).collect()));
+    });
+}
+pub fn teams(link: &Link, name: &str) {
+    let (link, url) = (link.clone(), smooth_core::matches::search_url(name));
+    thread("teams", move || link.send(Msg::Teams(os::web::get(&url).map(|j| smooth_core::matches::teams(&j)).unwrap_or_default())));
 }
 /// The pages of the channels, one after the other.
 pub fn news(link: &Link, channels: Vec<String>) {

@@ -106,6 +106,8 @@ pub enum Island {
     Wallpaper,
     Tray,
     News,
+    Rates,
+    Matches,
 }
 
 impl Island {
@@ -123,6 +125,8 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::News,
+        Island::Rates,
+        Island::Matches,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -144,6 +148,8 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub news: News,
+    pub rates: Rates,
+    pub matches: Matches,
     pub desktop: Desktop,
 }
 
@@ -332,6 +338,49 @@ impl Default for Desktop {
     }
 }
 
+/// Currencies and coins.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rates {
+    /// What the currencies are counted in. Empty: by the language.
+    pub base: String,
+    pub codes: Vec<String>,
+    /// Those on the bar itself.
+    pub bar: Vec<String>,
+    /// The island has been given its place on the bar once.
+    pub placed: bool,
+}
+impl Default for Rates {
+    fn default() -> Self {
+        let of = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        Self { base: String::new(), codes: of(&["USD", "EUR", "CNY", "BTC", "ETH", "TON"]), bar: of(&["USD", "BTC"]), placed: false }
+    }
+}
+impl Rates {
+    pub fn base(&self) -> &str {
+        if self.base.is_empty() {
+            crate::rates::home(crate::i18n::tongue())
+        } else {
+            &self.base
+        }
+    }
+}
+
+/// Football.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Matches {
+    pub teams: Vec<crate::matches::Team>,
+    /// Say when there is a goal.
+    pub tell: bool,
+    pub placed: bool,
+}
+impl Default for Matches {
+    fn default() -> Self {
+        Self { teams: vec![], tell: true, placed: false }
+    }
+}
+
 /// Posts of Telegram channels.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -506,6 +555,8 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             news: section(&t, "news"),
+            rates: section(&t, "rates"),
+            matches: section(&t, "matches"),
             desktop: section(&t, "desktop"),
         };
         c.repair();
@@ -543,6 +594,23 @@ impl Config {
         match self.bar.order.iter().position(|i| *i == Island::Ai) {
             Some(i) => self.bar.order[i] = Island::News,
             None => self.bar.order.push(Island::News),
+        }
+    }
+    /// Once, the new islands go beside the news. Who reads about a club wants to know when it plays.
+    pub fn place_more(&mut self) {
+        if !std::mem::replace(&mut self.rates.placed, true) && !self.bar.order.contains(&Island::Rates) {
+            self.bar.order.push(Island::Rates);
+        }
+        if std::mem::replace(&mut self.matches.placed, true) {
+            return;
+        }
+        for (channel, id, name) in [("tg_chelsea_news", "363", "Chelsea"), ("amfans", "1068", "Atlético Madrid")] {
+            if self.news.channels.iter().any(|c| c.name == channel) && !self.matches.teams.iter().any(|t| t.id == id) {
+                self.matches.teams.push(crate::matches::Team { id: id.into(), name: name.into() });
+            }
+        }
+        if !self.matches.teams.is_empty() && !self.bar.order.contains(&Island::Matches) {
+            self.bar.order.push(Island::Matches);
         }
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {

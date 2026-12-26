@@ -44,6 +44,8 @@ pub mod topic {
     pub const UPDATE: u32 = 1 << 23;
     pub const PLAYERS: u32 = 1 << 24;
     pub const NEWS: u32 = 1 << 25;
+    pub const RATES: u32 = 1 << 26;
+    pub const GAMES: u32 = 1 << 27;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -83,6 +85,9 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
         What::Island(I::News) => NEWS,
+        What::Island(I::Rates) | What::Widget(I::Rates) => RATES,
+        What::Island(I::Matches) => GAMES | ICONS | CLOCK,
+        What::Widget(I::Matches) => GAMES | ICONS | CLOCK | VIEW,
         What::Widget(I::News) => NEWS | ICONS | CLOCK | VIEW,
         What::Island(I::Ai) | What::Widget(I::Ai) => LIMITS | CLOCK,
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,
@@ -149,6 +154,7 @@ pub fn key(st: &State, w: &What) -> Key {
         ),
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Widget(I::News) => ("news".into(), format!("{:?}", st.news_topic)),
+        What::Widget(I::Matches) => ("matches".into(), st.played.to_string()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.

@@ -181,6 +181,8 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
         Island::News => tr("News"),
+        Island::Rates => tr("Rates"),
+        Island::Matches => tr("Matches"),
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
     }
@@ -491,6 +493,33 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Hide advertising"), tr("Posts marked as paid, and bookmakers"), cfg.news.hide_ads, |c| c.news.hide_ads ^= true);
             let on = cfg.bar.order.contains(&Island::News);
             l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::News) } else { c.bar.order.push(Island::News) })));
+            l.section(tr("Rates"));
+            let base = |b: &'static str| Rc::new(move |c: &mut Config| c.rates.base = b.into()) as Change;
+            let now = cfg.rates.base();
+            let all: Vec<_> = ["RUB", "USD", "EUR", "CNY", "TRY", "KZT", "GEL"].map(|b| (b, now == b, base(b))).into();
+            l.pick(tr("Currencies in"), tr("Coins are always in dollars"), &all);
+            for code in &cfg.rates.codes {
+                let gone = code.clone();
+                let sub = st.rates.rate(code, now).map_or(String::new(), |r| smooth_core::rates::money(r.value, &r.quote));
+                l.button(code, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.rates.codes.retain(|x| *x != gone))));
+            }
+            l.field(tr("Add a currency or a coin"), tr("By its code: GBP, JPY, SOL"), Field::Rate, "GBP");
+            let on = cfg.bar.order.contains(&Island::Rates);
+            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Rates) } else { c.bar.order.push(Island::Rates) })));
+            l.section(tr("Matches"));
+            for t in &cfg.matches.teams {
+                let gone = t.id.clone();
+                l.button(&t.name, "", tr("Remove"), Act::Set(Rc::new(move |c| c.matches.teams.retain(|x| x.id != gone))));
+            }
+            l.field(tr("Add a team"), tr("Its name in Latin letters"), Field::Team, "Chelsea");
+            for f in st.teams_found.iter().take(6) {
+                // Many clubs have a women's team of the same name.
+                let sub = if f.league.contains(".w.") { format!("{} · {}", f.league, tr("women")) } else { f.league.clone() };
+                l.button(&f.team.name, &sub, tr("Choose"), Act::Team(f.team.clone()));
+            }
+            l.toggle(tr("Tell me about goals"), "", cfg.matches.tell, |c| c.matches.tell ^= true);
+            let on = cfg.bar.order.contains(&Island::Matches);
+            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Matches) } else { c.bar.order.push(Island::Matches) })));
             l.section(tr("Calendars"));
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
                 l.button(
@@ -513,7 +542,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

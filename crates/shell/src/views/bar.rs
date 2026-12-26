@@ -98,6 +98,11 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::News => super::widgets::unread(st).to_string(),
+        Island::Rates => rates_on_bar(st).map(|r| format!("{} {}", r.code, smooth_core::rates::money(r.value, &r.quote))).collect::<Vec<_>>().join(", "),
+        Island::Matches => smooth_core::matches::main(&st.games, utc(st)).map_or(String::new(), |g| match g.score() {
+            Some((h, a)) => format!("{} {h} : {a} {}", g.home.name, g.away.name),
+            None => format!("{} – {}, {}", g.home.name, g.away.name, super::widgets::kick_off(st, g)),
+        }),
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         _ => String::new(),
     }
@@ -135,10 +140,18 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
         Island::News => w("News"),
+        Island::Rates => w("Rates"),
+        Island::Matches => w("Matches"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Status | Island::Apps | Island::Tray => None,
     }
+}
+
+/// The rates on the bar.
+fn rates_on_bar(st: &State) -> impl Iterator<Item = smooth_core::rates::Rate> + '_ {
+    let c = &st.cfg.rates;
+    c.codes.iter().filter(|x| c.bar.contains(x)).filter_map(|x| st.rates.rate(x, c.base())).take(4)
 }
 
 /// The AI accounts on the bar, each with the limit that stands for it.
@@ -433,6 +446,48 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.text(tr("News"), 12.5, 400, c.dim);
             }
         }
+        Island::Rates => {
+            let mut any = false;
+            for r in rates_on_bar(st) {
+                f.gap(if any { 12.0 } else { 0.0 });
+                any = true;
+                let sign = if r.code == "USD" || r.code == "EUR" || r.code == "BTC" { smooth_core::rates::symbol(&r.code) } else { None };
+                let name = if r.units > 1 { format!("{} {}", r.units, r.code) } else { sign.unwrap_or(&r.code).to_string() };
+                f.text(&name, 12.5, 600, c.accent);
+                f.gap(5.0);
+                f.text(&smooth_core::rates::number(r.value), 13.0, 600, c.text);
+                if let Some(d) = r.change.filter(|d| d.abs() >= 0.05) {
+                    f.gap(3.0);
+                    f.text(if d > 0.0 { "↑" } else { "↓" }, 12.0, 600, if d > 0.0 { c.good } else { c.bad });
+                }
+            }
+            if !any {
+                f.icon(g::MONEY, 15.0, c.dim);
+                f.gap(8.0);
+                f.text(tr("Rates"), 12.5, 400, c.dim);
+            }
+        }
+        Island::Matches => match smooth_core::matches::main(&st.games, utc(st)) {
+            Some(m) => {
+                f.add(20.0, |ui, r| super::widgets::crest(ui, &m.home, r.center(20.0, 20.0)));
+                f.gap(7.0);
+                match m.score() {
+                    Some((h, a)) => f.text(&format!("{h} : {a}"), 13.5, 600, c.text),
+                    None => f.text(&super::widgets::kick_off(st, m), 12.5, 600, c.text),
+                }
+                f.gap(7.0);
+                f.add(20.0, |ui, r| super::widgets::crest(ui, &m.away, r.center(20.0, 20.0)));
+                if m.on() {
+                    f.gap(8.0);
+                    f.text(&super::widgets::minute(m), 12.0, 600, c.good);
+                }
+            }
+            None => {
+                f.icon(g::TROPHY, 15.0, c.dim);
+                f.gap(8.0);
+                f.text(tr("Matches"), 12.5, 400, c.dim);
+            }
+        },
         Island::ScreenTime => {
             for (id, _) in st.screen.top(day, 3) {
                 f.add(20.0, |ui, r| ui.picture(&IconRef::App(id), r.center(20.0, 20.0)));

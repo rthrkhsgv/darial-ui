@@ -1,0 +1,265 @@
+//! Football: when the chosen teams play, and how it stands. Read from the pages of ESPN that its own site uses.
+use crate::date::{Date, DAY};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+const BASE: &str = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Team {
+    pub id: String,
+    pub name: String,
+}
+/// A team somebody can choose, and the league it plays in, `eng.1`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    pub team: Team,
+    pub league: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Stage {
+    #[default]
+    Ahead,
+    Playing,
+    /// Between the halves.
+    Pause,
+    Over,
+    /// Postponed or called off.
+    Off,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Side {
+    pub id: String,
+    pub name: String,
+    pub goals: Option<u32>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Game {
+    pub id: String,
+    /// Seconds since 1970, UTC.
+    pub at: i64,
+    /// The hour is known, not only the day.
+    pub timed: bool,
+    pub league: String,
+    /// `eng.1`, for the board.
+    pub slug: String,
+    pub home: Side,
+    pub away: Side,
+    pub stage: Stage,
+    /// `67'`
+    pub clock: String,
+}
+impl Game {
+    pub fn on(&self) -> bool {
+        matches!(self.stage, Stage::Playing | Stage::Pause)
+    }
+    pub fn has(&self, team: &str) -> bool {
+        self.home.id == team || self.away.id == team
+    }
+    /// It is on, or could be: a match with extra time and penalties takes less than four hours.
+    pub fn near(&self, now: i64) -> bool {
+        self.on() && now - self.at < DAY || self.stage == Stage::Ahead && self.timed && (-300..4 * 3600).contains(&(now - self.at))
+    }
+    pub fn page(&self) -> String {
+        format!("https://www.espn.com/soccer/match/_/gameId/{}", self.id)
+    }
+    pub fn score(&self) -> Option<(u32, u32)> {
+        Some((self.home.goals?, self.away.goals?))
+    }
+}
+
+/// Ids and league names end up in addresses.
+fn plain(s: &str) -> bool {
+    !s.is_empty() && s.len() < 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+pub fn schedule_urls(team: &str) -> [String; 2] {
+    let u = format!("{BASE}/all/teams/{team}/schedule");
+    [u.clone(), u + "?fixture=true"]
+}
+/// The board of a league on the day of this match. Days there begin at midnight in New York.
+pub fn board_url(g: &Game) -> Option<String> {
+    let d = Date::of(g.at - 5 * 3600).key().replace('-', "");
+    plain(&g.slug).then(|| format!("{BASE}/{}/scoreboard?dates={d}", g.slug))
+}
+pub fn search_url(q: &str) -> String {
+    format!("https://site.web.api.espn.com/apis/common/v3/search?type=team&sport=soccer&limit=8&query={}", crate::search::encode(q))
+}
+pub fn crest_url(team: &str) -> Option<String> {
+    plain(team).then(|| format!("https://a.espncdn.com/i/teamlogos/soccer/500/{team}.png"))
+}
+
+fn words(v: &Value) -> String {
+    v.as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(60).collect()
+}
+pub fn teams(json: &str) -> Vec<Found> {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    let one = |t: &Value| {
+        let id = words(&t["id"]);
+        (t["sport"] == "soccer" && plain(&id)).then(|| Found { team: Team { id, name: words(&t["displayName"]) }, league: words(&t["league"]) })
+    };
+    v["items"].as_array().into_iter().flatten().filter_map(one).collect()
+}
+
+/// Matches of a team or of a day; both are written alike.
+pub fn games(json: &str) -> Vec<Game> {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    v["events"].as_array().into_iter().flatten().filter_map(game).collect()
+}
+fn game(e: &Value) -> Option<Game> {
+    let id = words(&e["id"]);
+    let c = &e["competitions"][0];
+    let side = |which: &str| {
+        let s = c["competitors"].as_array()?.iter().find(|s| s["homeAway"] == which)?;
+        // On the board a score is a word, in a schedule it has parts.
+        let goals = s["score"].as_str().or(s["score"]["displayValue"].as_str()).and_then(|n| n.trim().parse().ok());
+        let t = &s["team"];
+        let name = Some(words(&t["shortDisplayName"])).filter(|n| !n.is_empty()).unwrap_or_else(|| words(&t["displayName"]));
+        let id = words(&t["id"]);
+        plain(&id).then_some(Side { id, name, goals })
+    };
+    let (home, away) = (side("home")?, side("away")?);
+    let s = if c["status"].is_object() { &c["status"] } else { &e["status"] };
+    let kind = s["type"]["name"].as_str().unwrap_or("");
+    let off = ["POSTPONED", "CANCELED", "CANCELLED", "ABANDONED", "SUSPENDED", "FORFEIT"].iter().any(|k| kind.ends_with(k));
+    let stage = match s["type"]["state"].as_str()? {
+        _ if off => Stage::Off,
+        "in" if kind.ends_with("HALFTIME") => Stage::Pause,
+        "in" => Stage::Playing,
+        "post" => Stage::Over,
+        _ => Stage::Ahead,
+    };
+    let mut g = Game {
+        at: crate::usage::moment(&e["date"])?,
+        timed: e["timeValid"].as_bool().or(c["timeValid"].as_bool()).unwrap_or(true),
+        league: words(&e["league"]["name"]),
+        slug: words(&e["league"]["slug"]),
+        clock: words(&s["displayClock"]),
+        id: plain(&id).then_some(id)?,
+        home,
+        away,
+        stage,
+    };
+    if matches!(g.stage, Stage::Ahead | Stage::Off) {
+        // The board writes 0 : 0 before it begins.
+        (g.home.goals, g.away.goals) = (None, None);
+    }
+    Some(g)
+}
+
+/// What is known of all chosen teams, by time. A match that has just been played is missing from the schedules for a while.
+pub fn merge(old: &[Game], new: Vec<Game>, teams: &[Team], now: i64) -> Vec<Game> {
+    let mut all: Vec<Game> = vec![];
+    for g in new {
+        if !all.iter().any(|x| x.id == g.id) {
+            // The schedule of a match that is on may not know that yet.
+            let was = old.iter().find(|x| x.id == g.id && g.stage == Stage::Ahead && matches!(x.stage, Stage::Playing | Stage::Pause | Stage::Over));
+            all.push(was.cloned().unwrap_or(g));
+        }
+    }
+    all.extend(old.iter().filter(|g| g.at > now - 2 * DAY && g.stage != Stage::Ahead && !new_has(&all, &g.id)).cloned().collect::<Vec<_>>());
+    all.retain(|g| teams.iter().any(|t| g.has(&t.id)) && g.at > now - 120 * DAY);
+    all.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
+    all
+}
+fn new_has(all: &[Game], id: &str) -> bool {
+    all.iter().any(|x| x.id == id)
+}
+
+/// Take over what the board says. Returns the matches in which a goal has been scored or taken back, or that ended.
+pub fn update(all: &mut [Game], board: &[Game]) -> Vec<Game> {
+    let mut news = vec![];
+    for g in all {
+        let Some(b) = board.iter().find(|b| b.id == g.id) else { continue };
+        let was = (g.stage, g.score());
+        (g.at, g.stage, g.home.goals, g.away.goals) = (b.at, b.stage, b.home.goals, b.away.goals);
+        g.clock.clone_from(&b.clock);
+        let goal = was.1.is_some_and(|s| g.score().is_some_and(|n| n != s));
+        let over = matches!(was.0, Stage::Playing | Stage::Pause) && g.stage == Stage::Over;
+        if goal || over {
+            news.push(g.clone());
+        }
+    }
+    news
+}
+
+/// The one for the bar: what is on, what has just ended, then what comes next.
+pub fn main(all: &[Game], now: i64) -> Option<&Game> {
+    all.iter()
+        .find(|g| g.on() && g.near(now))
+        .or_else(|| all.iter().rev().find(|g| g.stage == Stage::Over && (0..5 * 3600).contains(&(now - g.at))))
+        .or_else(|| all.iter().find(|g| g.stage == Stage::Ahead && g.at > now - 4 * 3600))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn event(id: &str, date: &str, state: &str, name: &str, score: &str) -> String {
+        let side = |w: &str, id: &str, n: &str, s: &str| format!(r#"{{"homeAway":"{w}","team":{{"id":"{id}","shortDisplayName":"{n}"}},"score":{s}}}"#);
+        let (h, a) = score.split_once('|').unwrap();
+        format!(
+            r#"{{"id":"{id}","date":"{date}","timeValid":true,"league":{{"name":"English Premier League","slug":"eng.1"}},"competitions":[{{"competitors":[{},{}],"status":{{"displayClock":"45'+2'","type":{{"name":"STATUS_{name}","state":"{state}"}}}}}}]}}"#,
+            side("home", "361", "Newcastle", h),
+            side("away", "363", "Chelsea", a)
+        )
+    }
+    fn read(e: &[String]) -> Vec<Game> {
+        games(&format!(r#"{{"events":[{}]}}"#, e.join(",")))
+    }
+    const AT: i64 = 1798315200; // 2026-12-26T20:00Z
+
+    #[test]
+    fn schedules_and_boards_are_read_alike() {
+        let g = read(&[
+            event("1", "2026-12-26T20:00Z", "pre", "SCHEDULED", "\"0\"|\"0\""),
+            event("2", "2026-12-26T20:00Z", "in", "FIRST_HALF", "\"1\"|\"2\""),
+            event("3", "2026-12-20T20:00Z", "post", "FULL_TIME", r#"{"value":0.0,"displayValue":"0"}|{"displayValue":"3"}"#),
+            event("4", "2026-12-20T20:00Z", "in", "HALFTIME", "\"1\"|\"1\""),
+            event("5", "2026-12-20T20:00Z", "post", "POSTPONED", "\"0\"|\"0\""),
+            event("../6", "2026-12-20T20:00Z", "post", "FULL_TIME", "\"0\"|\"0\""),
+        ]);
+        assert_eq!(g.iter().map(|g| (g.stage, g.score())).collect::<Vec<_>>(), [(Stage::Ahead, None), (Stage::Playing, Some((1, 2))), (Stage::Over, Some((0, 3))), (Stage::Pause, Some((1, 1))), (Stage::Off, None)]);
+        assert_eq!((g[0].at, g[1].clock.as_str(), g[0].home.name.as_str()), (AT, "45'+2'", "Newcastle"));
+        assert!(board_url(&g[0]).unwrap().ends_with("/eng.1/scoreboard?dates=20261226"));
+        // Two in the morning in London is still the evening before in New York.
+        assert!(board_url(&Game { at: AT + 6 * 3600, ..g[0].clone() }).unwrap().ends_with("20261226"));
+        assert!(board_url(&Game { slug: "a/b".into(), ..g[0].clone() }).is_none());
+        assert!(games("").is_empty() && games("[]").is_empty() && games(r#"{"events":[{},3,{"competitions":[]}]}"#).is_empty());
+    }
+    #[test]
+    fn the_board_brings_goals() {
+        let mut all = read(&[event("1", "2026-12-26T20:00Z", "pre", "SCHEDULED", "null|null")]);
+        assert!(all[0].near(AT) && all[0].near(AT + 3600) && !all[0].near(AT - 3600));
+        let board = |s: &str, k: &str, n: &str| read(&[event("1", "2026-12-26T20:00Z", s, k, n)]);
+        assert!(update(&mut all, &board("in", "FIRST_HALF", "\"0\"|\"0\"")).is_empty(), "the beginning is no goal");
+        assert_eq!(update(&mut all, &board("in", "FIRST_HALF", "\"0\"|\"1\"")).len(), 1);
+        assert!(update(&mut all, &board("in", "HALFTIME", "\"0\"|\"1\"")).is_empty());
+        assert_eq!(update(&mut all, &board("post", "FULL_TIME", "\"0\"|\"1\"")).len(), 1);
+        assert!(update(&mut all, &board("post", "FULL_TIME", "\"0\"|\"1\"")).is_empty());
+        assert!(!all[0].near(AT + 7200));
+        assert_eq!(all[0].slug, "eng.1");
+    }
+    #[test]
+    fn a_schedule_does_not_undo_the_board() {
+        let teams = [Team { id: "363".into(), ..Default::default() }];
+        let played = read(&[event("1", "2026-12-26T20:00Z", "post", "FULL_TIME", "\"0\"|\"1\"")]);
+        let late = read(&[event("1", "2026-12-26T20:00Z", "pre", "SCHEDULED", "null|null"), event("2", "2026-12-30T20:00Z", "pre", "SCHEDULED", "null|null")]);
+        let m = merge(&played, late, &teams, AT + 9000);
+        assert_eq!(m.iter().map(|g| g.stage).collect::<Vec<_>>(), [Stage::Over, Stage::Ahead]);
+        assert_eq!(merge(&played, vec![], &teams, AT + 9000).len(), 1);
+        assert!(merge(&played, vec![], &teams, AT + 9 * DAY).is_empty());
+        assert!(merge(&m, m.clone(), &[], AT).is_empty());
+        // For the bar.
+        assert_eq!(main(&m, AT + 9000).unwrap().id, "1");
+        assert_eq!(main(&m, AT + DAY).unwrap().id, "2");
+        assert!(main(&[], AT).is_none());
+    }
+    #[test]
+    fn teams_are_found() {
+        let t = teams(r#"{"items":[{"id":"1068","displayName":"Atlético de Madrid","league":"esp.1","sport":"soccer"},{"id":"1","displayName":"x","sport":"football"}]}"#);
+        assert_eq!(t, [Found { team: Team { id: "1068".into(), name: "Atlético de Madrid".into() }, league: "esp.1".into() }]);
+    }
+}

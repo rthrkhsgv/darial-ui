@@ -111,6 +111,9 @@ pub enum Field {
     Github,
     /// `@channel topic`
     News,
+    /// The code of a currency or a coin.
+    Rate,
+    Team,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -219,6 +222,10 @@ pub enum Act {
     TrayMenu(usize),
     Wallpaper(String),
     ScreenDay(i64),
+    /// Follow this team.
+    Team(smooth_core::matches::Team),
+    /// What has been played, or what comes.
+    Played(bool),
     /// Only the news of this topic.
     NewsTopic(Option<String>),
     Url(String),
@@ -422,6 +429,12 @@ pub struct State {
     /// The desktop picture of every screen.
     pub backs: HashMap<isize, Rc<Bitmap>>,
     pub news: smooth_core::news::Kept,
+    pub rates: smooth_core::rates::Kept,
+    pub games: Vec<smooth_core::matches::Game>,
+    pub games_failed: bool,
+    /// The list shows what has been played.
+    pub played: bool,
+    pub teams_found: Vec<smooth_core::matches::Found>,
     /// What is newer than this was not there when the list was open before.
     pub news_before: i64,
     pub news_topic: Option<String>,
@@ -520,6 +533,11 @@ impl State {
             tiles: smooth_desk::Look { size: 100, names: true },
             backs: Default::default(),
             news: Default::default(),
+            rates: Default::default(),
+            games: vec![],
+            games_failed: false,
+            played: false,
+            teams_found: vec![],
             news_before: 0,
             news_topic: None,
             news_failed: vec![],

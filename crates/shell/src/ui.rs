@@ -89,6 +89,8 @@ pub mod g {
     /// Drawn with a leaf: Windows is saving energy.
     pub const SAVING: [char; 11] = ['\u{E863}', '\u{E864}', '\u{E865}', '\u{E866}', '\u{E867}', '\u{E868}', '\u{E869}', '\u{E86A}', '\u{E86B}', '\u{EA94}', '\u{EA95}'];
     pub const NEWS: char = '\u{E789}';
+    pub const MONEY: char = '\u{E8C7}';
+    pub const TROPHY: char = '\u{E734}';
     pub const PLANE: char = '\u{E709}';
     pub const HOTSPOT: char = '\u{E704}';
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];

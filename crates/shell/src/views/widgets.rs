@@ -33,6 +33,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::News => (600.0f32.min(ctx.w - 40.0), 720.0f32.min(max)),
+            Island::Rates => (340.0, (PAD * 2.0 + 34.0 + st.cfg.rates.codes.len().max(2) as f32 * RATE + 34.0).min(max)),
+            Island::Matches => (440.0, 560.0f32.min(max)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -134,6 +136,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
         Island::News => news(ui, a),
+        Island::Rates => rates(ui, a),
+        Island::Matches => matches(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
@@ -500,6 +504,174 @@ fn fitted(ui: &Ui, s: &str, r: Rect) -> String {
     all[..lo].iter().collect::<String>().trim_end().to_string() + "…"
 }
 
+const RATE: f32 = 52.0;
+fn rates(ui: &mut Ui, mut a: Rect) {
+    let st = ui.st;
+    let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
+    title(ui, &mut a, tr("Rates"), "");
+    ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Feeds)));
+    a.cut_top(4.0);
+    let codes = &st.cfg.rates.codes;
+    if codes.is_empty() || st.rates.table.is_empty() && st.rates.live.is_empty() {
+        ui.empty(a, g::MONEY, tr("Nothing here yet"), tr("Choose currencies and coins in the settings"));
+        return;
+    }
+    let foot = a.cut_bottom(20.0);
+    a.cut_bottom(8.0);
+    // The table of a day long gone should not look like today's.
+    let day = Date::parse(&st.rates.day).map_or(String::new(), |d| format!("{} {:02}.{:02}", tr("Currencies as of"), d.d, d.m));
+    ui.text(&day, foot, 11.5, 400, ui.c.faint);
+    ui.right(tr("Coins: Kraken"), foot, 11.5, 400, ui.c.faint);
+    ui.out.body = Some((a, codes.len() as f32 * RATE));
+}
+fn rates_list(ui: &mut Ui, mut a: Rect) {
+    use smooth_core::rates::{coin, money, symbol};
+    let (st, c) = (ui.st, ui.c);
+    let cfg = &st.cfg.rates;
+    for code in &cfg.codes {
+        let r = a.cut_top(RATE);
+        let r = rect(r.x, r.y, r.w, r.h - 6.0);
+        let on = cfg.bar.contains(code);
+        let this = code.clone();
+        let act = Act::Set(std::rc::Rc::new(move |c| if on { c.rates.bar.retain(|x| *x != this) } else { c.rates.bar.push(this.clone()) }));
+        let found = st.rates.rate(code, cfg.base());
+        let s = ui.spot(r, code, 14.0, act);
+        s.detail = found.as_ref().map_or(String::new(), |f| money(f.value, &f.quote));
+        s.tip = Some(if on { tr("Take off the bar") } else { tr("Show on the bar") }.into());
+        ui.card(r);
+        let mut q = r.inset(12.0, 0.0);
+        let b = q.cut_left(30.0).center(30.0, 30.0);
+        ui.p.circle(b.cx(), b.cy(), 15.0, if coin(code) { c.accent.alpha(0.22) } else { c.track });
+        let sign = symbol(code).map(str::to_string).unwrap_or_else(|| code.chars().take(1).collect());
+        ui.center(&sign, b, 14.0, 600, if coin(code) { c.accent } else { c.text });
+        q.cut_left(11.0);
+        let Some(f) = found else {
+            ui.text(code, q, 13.5, 600, c.text);
+            ui.right(if code == cfg.base() { "1" } else { "–" }, q, 13.5, 400, c.faint);
+            continue;
+        };
+        let change = q.cut_right(62.0);
+        if let Some(d) = f.change {
+            let col = if d.abs() < 0.05 { c.faint } else if d > 0.0 { c.good } else { c.bad };
+            ui.right(&smooth_core::i18n::decimal(format!("{d:+.1}%")), change, 12.0, 600, col);
+        }
+        ui.right(&money(f.value, &f.quote), q, 14.0, 600, c.text);
+        let name = if f.units > 1 { format!("{} {code}", f.units) } else { code.clone() };
+        let w = ui.p.measure(&name, 13.5, 600) + 8.0;
+        ui.text(&name, q, 13.5, 600, c.text);
+        if on {
+            ui.p.icon(g::PIN, rect(q.x + w, q.y, 14.0, q.h), 11.0, c.faint);
+        }
+    }
+}
+
+type Game = smooth_core::matches::Game;
+const GAME: f32 = 74.0;
+const GAMES: usize = 40;
+/// The sign of a team, or its first letter until that is here.
+pub fn crest(ui: &mut Ui, s: &smooth_core::matches::Side, r: Rect) {
+    match ui.st.icon(&format!("{}{}", crate::jobs::CREST, s.id)) {
+        Some(b) => ui.p.image_fit(&b, r, 1.0),
+        None => letter(ui.p, &ui.c, &s.name, r),
+    }
+}
+/// `17:00` today, `Tu 22:45` this week, `14.02` later.
+pub fn kick_off(st: &State, g: &Game) -> String {
+    let at = smooth_platform::util::to_local(g.at);
+    let (day, today) = (Date::of(at), st.today());
+    let hour = if g.timed { st.clock(smooth_core::date::minutes(at)) } else { String::new() };
+    match day.days() - today.days() {
+        0 if g.timed => hour,
+        0 => tr("Today").into(),
+        1..=6 => format!("{} {hour}", capital(weekday_short(day.weekday()))).trim().into(),
+        _ => format!("{:02}.{:02}", day.d, day.m),
+    }
+}
+pub fn minute(g: &Game) -> String {
+    if g.stage == smooth_core::matches::Stage::Pause {
+        tr("Break").into()
+    } else {
+        g.clock.clone()
+    }
+}
+fn games(st: &State) -> Vec<&Game> {
+    use smooth_core::matches::Stage;
+    let now = utc(st);
+    let over = |g: &&Game| matches!(g.stage, Stage::Over);
+    if st.played {
+        st.games.iter().rev().filter(over).take(GAMES).collect()
+    } else {
+        st.games.iter().filter(|g| g.on() || matches!(g.stage, Stage::Ahead | Stage::Off) && g.at > now - 4 * 3600).take(GAMES).collect()
+    }
+}
+fn matches(ui: &mut Ui, mut a: Rect) {
+    let st = ui.st;
+    let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
+    title(ui, &mut a, tr("Matches"), "");
+    ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Feeds)));
+    a.cut_top(4.0);
+    if st.cfg.matches.teams.is_empty() {
+        let foot = a.cut_bottom(36.0);
+        ui.empty(a, g::TROPHY, tr("Whom do you support?"), tr("Choose teams in the settings"));
+        ui.button(foot, None, tr("Open settings"), Kind::Normal, Act::Open(What::Settings(Page::Feeds)));
+        return;
+    }
+    ui.segments(a.cut_top(36.0), &[(tr("Coming up").into(), !st.played, Act::Played(false)), (tr("Results").into(), st.played, Act::Played(true))]);
+    a.cut_top(10.0);
+    let n = games(st).len();
+    if n == 0 {
+        ui.empty(a, g::TROPHY, tr("Nothing here yet"), if st.games_failed { tr("ESPN does not answer") } else { "" });
+        return;
+    }
+    let foot = a.cut_bottom(18.0);
+    a.cut_bottom(6.0);
+    ui.right(tr("Source: ESPN"), foot, 11.5, 400, ui.c.faint);
+    ui.out.body = Some((a, n as f32 * GAME));
+}
+fn games_list(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    for g in games(st) {
+        let r = a.cut_top(GAME);
+        let r = rect(r.x, r.y, r.w, r.h - 8.0);
+        let s = ui.spot(r, &format!("{} – {}", g.home.name, g.away.name), 16.0, Act::Url(g.page()));
+        s.detail = g.score().map_or_else(|| kick_off(st, g), |(h, a)| format!("{h} : {a}"));
+        if !ui.p.sees(r) {
+            continue;
+        }
+        ui.card(r);
+        let mut q = r.inset(14.0, 8.0);
+        let when = q.cut_right(112.0);
+        q.cut_right(8.0);
+        let won = |x: &smooth_core::matches::Side, y: &smooth_core::matches::Side| g.on() || x.goals.zip(y.goals).is_none_or(|(x, y)| x >= y);
+        for (n, (s, o)) in [(&g.home, &g.away), (&g.away, &g.home)].into_iter().enumerate() {
+            let mut l = rect(q.x, q.y + n as f32 * 25.0, q.w, 25.0);
+            crest(ui, s, l.cut_left(20.0).center(20.0, 20.0));
+            l.cut_left(9.0);
+            let col = if won(s, o) { c.text } else { c.dim };
+            if let Some(x) = s.goals {
+                ui.right(&x.to_string(), l.cut_right(24.0), 14.5, 600, col);
+            }
+            let mine = st.cfg.matches.teams.iter().any(|t| t.id == s.id);
+            ui.text(&s.name, l, 13.5, if mine { 600 } else { 400 }, col);
+        }
+        let (top, low) = (rect(when.x, when.y, when.w, 25.0), rect(when.x, when.y + 25.0, when.w, 25.0));
+        use smooth_core::matches::Stage;
+        match g.stage {
+            Stage::Playing | Stage::Pause => ui.right(&minute(g), top, 13.5, 600, c.good),
+            Stage::Off => ui.right(tr("Postponed"), top, 12.5, 400, c.warn),
+            _ => {
+                let at = smooth_platform::util::to_local(g.at);
+                let (day, near) = (Date::of(at), kick_off(st, g));
+                let date = format!("{:02}.{:02}", day.d, day.m);
+                let soon = (0..=6).contains(&(day.days() - st.today().days()));
+                let clock = if g.timed && g.stage == Stage::Ahead && !soon { format!("{date} {}", st.clock(smooth_core::date::minutes(at))) } else if soon { near } else { date };
+                ui.right(&clock, top, 12.5, 600, c.text)
+            }
+        }
+        ui.right(&g.league, low, 11.5, 400, c.faint);
+    }
+}
+
 fn screen(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let today = st.today();
@@ -632,6 +804,12 @@ pub fn body(ui: &mut Ui, w: &What) {
             plan(ui, rect(r.x, r.y, r.w, r.h - 10.0), p);
         }
         return;
+    }
+    if *w == What::Widget(Island::Rates) {
+        return rates_list(ui, a);
+    }
+    if *w == What::Widget(Island::Matches) {
+        return games_list(ui, a);
     }
     if *w == What::Widget(Island::News) {
         return news_list(ui, a);

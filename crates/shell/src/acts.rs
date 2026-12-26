@@ -394,6 +394,11 @@ impl App {
                 self.set_field(None);
                 self.set(|c| c.weather.town = Some(t));
             }
+            Act::Team(t) => self.support(t),
+            Act::Played(on) => {
+                self.st.played = on;
+                self.dirty |= topic::GAMES;
+            }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
@@ -571,6 +576,21 @@ impl App {
         self.dirty |= topic::AGENDA;
     }
 
+    fn support(&mut self, t: smooth_core::matches::Team) {
+        use smooth_core::config::Island;
+        self.st.drafts.insert(Field::Team, TextBox::default());
+        self.set_field(None);
+        self.st.teams_found.clear();
+        self.set(|c| {
+            if !c.matches.teams.iter().any(|x| x.id == t.id) {
+                c.matches.teams.push(t);
+            }
+            if !c.bar.order.contains(&Island::Matches) {
+                c.bar.order.push(Island::Matches);
+            }
+        });
+    }
+
     /// Enter in a field, or the button next to it.
     pub fn submit(&mut self, f: Field) {
         let text = self.st.draft(f).trim().to_string();
@@ -634,6 +654,24 @@ impl App {
                             c.feeds.calendars.push(url)
                         }
                     });
+                }
+            }
+            Field::Rate => match smooth_core::rates::code(&text).filter(|c| self.st.rates.known(c)) {
+                Some(new) => {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| {
+                        if !c.rates.codes.contains(&new) {
+                            c.rates.codes.push(new)
+                        }
+                    });
+                }
+                None if text.is_empty() => {}
+                None => self.say(tr("There is no rate for this"), "GBP, JPY, SOL"),
+            },
+            Field::Team => {
+                if let Some(t) = self.st.teams_found.first().cloned() {
+                    self.support(t.team);
                 }
             }
             Field::News => match smooth_core::news::channel(&text, tr("Other")) {
