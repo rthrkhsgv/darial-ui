@@ -354,6 +354,7 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + A", tr("Quick settings")),
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),
+                ("Win + Tab", tr("All windows at once")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),

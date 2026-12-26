@@ -299,6 +299,18 @@ pub fn minimize(h: isize) {
         }
     }
 }
+/// Width and height as it is seen, for one that is not minimised.
+pub fn shape(h: isize) -> Option<(f32, f32)> {
+    let mut r = RECT::default();
+    unsafe {
+        let w = hwnd(h);
+        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            GetWindowRect(w, &mut r).ok()?;
+        }
+    }
+    let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    (w > 1.0 && h > 1.0).then_some((w, h))
+}
 pub fn close(h: isize) {
     unsafe {
         let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));

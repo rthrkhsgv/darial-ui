@@ -20,6 +20,8 @@ pub enum Key {
     Search,
     /// Win+V: what was copied.
     Clips,
+    /// Win+Tab: all windows at once.
+    Overview,
     /// Alt+Tab pressed; true goes backwards.
     Switch(bool),
     /// Alt released: go to the chosen window.
@@ -196,6 +198,7 @@ impl Machine {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     _ if !on.win => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
+                    0x09 if !self.shift => Some(Key::Overview),
                     0x41 if !self.shift => Some(Key::Quick),
                     0x42 if !self.shift => Some(Key::Tray),
                     // Win+Shift+S is a screenshot and stays with Windows.
@@ -343,6 +346,14 @@ mod tests {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
         assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
         assert!(v.iter().all(|v| !v.swallow));
+    }
+    #[test]
+    fn win_and_tab_show_all_windows_without_start() {
+        let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (TAB, true), (TAB, true), (TAB, false), (LWIN, false)]);
+        assert_eq!(v.iter().filter(|v| v.key == Some(Key::Overview)).count(), 1, "held down it counts once");
+        assert!(v[1].swallow && v[2].swallow && v[3].swallow && v[4].key.is_none() && v[4].mask);
+        let off = On { win: false, ..ALL };
+        assert!(run(&mut Machine::default(), &off, &[(LWIN, true), (TAB, true)]).iter().all(|v| !v.swallow));
     }
     #[test]
     fn windows_shortcuts_stay_with_windows() {

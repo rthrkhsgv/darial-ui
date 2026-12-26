@@ -83,6 +83,52 @@ pub fn move_item<T>(v: &mut Vec<T>, from: usize, to: usize) {
     }
 }
 
+/// Pictures of any shape in rows of the same height, as big as they fit into `area` and centred in it.
+/// `shapes` are widths divided by heights. Each gets `head` above it for its name; the places include that.
+pub fn gather(shapes: &[f32], area: Rect, head: f32, gap: f32, tallest: f32) -> Vec<Rect> {
+    let n = shapes.len();
+    if n == 0 {
+        return vec![];
+    }
+    // Cut into rows that are about as wide as each other.
+    let cut = |rows: usize| -> Vec<std::ops::Range<usize>> {
+        let all: f32 = shapes.iter().sum();
+        let (mut out, mut from, mut sum) = (vec![], 0, 0.0);
+        for (i, s) in shapes.iter().enumerate() {
+            sum += s;
+            let left = rows - out.len();
+            // The middle of the next one decides on which side of the cut it is.
+            let full = shapes.get(i + 1).is_some_and(|next| sum + next / 2.0 > all * (out.len() + 1) as f32 / rows as f32);
+            if left > 1 && (full || n - i - 1 == left - 1) {
+                out.push(from..i + 1);
+                from = i + 1;
+            }
+        }
+        out.push(from..n);
+        out
+    };
+    let height = |rows: &[std::ops::Range<usize>]| {
+        let k = rows.len() as f32;
+        let room = (area.h - gap * (k - 1.0)) / k - head;
+        let wide = rows.iter().map(|r| (area.w - gap * (r.len() - 1) as f32) / shapes[r.clone()].iter().sum::<f32>()).fold(f32::MAX, f32::min);
+        room.min(wide).min(tallest)
+    };
+    let best = (1..=n).map(cut).max_by(|a, b| height(a).total_cmp(&height(b)).then(b.len().cmp(&a.len()))).unwrap_or_default();
+    let h = height(&best).max(1.0);
+    let mut y = area.y + ((area.h - best.len() as f32 * (h + head + gap) + gap) / 2.0).max(0.0);
+    let mut out = Vec::with_capacity(n);
+    for r in best {
+        let w: f32 = shapes[r.clone()].iter().sum::<f32>() * h + gap * (r.len() - 1) as f32;
+        let mut x = area.cx() - w / 2.0;
+        for s in &shapes[r] {
+            out.push(rect(x, y, s * h, h + head));
+            x += s * h + gap;
+        }
+        y += h + head + gap;
+    }
+    out
+}
+
 /// Where a window of that size goes when it is dropped at a point: around it, but never over the
 /// edges of `work`, and no larger than that.
 pub fn land(size: (f32, f32), at: (f32, f32), work: Rect) -> Rect {
@@ -151,5 +197,23 @@ mod tests {
         let mut v = vec![1, 2, 3, 4];
         move_item(&mut v, 0, 2);
         assert_eq!(v, [2, 3, 1, 4]);
+    }
+    #[test]
+    fn pictures_fill_the_room_and_never_touch() {
+        for area in [rect(20.0, 60.0, 1800.0, 860.0), rect(0.0, 0.0, 1200.0, 560.0), rect(5.0, 5.0, 900.0, 1500.0)] {
+            for n in 0..60 {
+                let shapes: Vec<f32> = (0..n).map(|i| [1.78, 0.6, 1.2, 2.4, 1.6][i * 7 % 5]).collect();
+                let v = gather(&shapes, area, 30.0, 14.0, 460.0);
+                assert_eq!(v.len(), n);
+                for (i, a) in v.iter().enumerate() {
+                    assert!(a.x >= area.x - 0.6 && a.right() <= area.right() + 0.6 && a.y >= area.y - 0.6 && a.bottom() <= area.bottom() + 0.6, "{n}: {a:?} in {area:?}");
+                    assert!(a.h - 30.0 > 20.0, "{n}: too small");
+                    let clear = |b: &Rect| a.right() <= b.x + 0.1 || b.right() <= a.x + 0.1 || a.bottom() <= b.y + 0.1 || b.bottom() <= a.y + 0.1;
+                    assert!(v[i + 1..].iter().all(clear), "{n}: overlap");
+                }
+            }
+        }
+        let two = gather(&[1.6, 1.6], rect(0.0, 0.0, 1600.0, 800.0), 30.0, 14.0, 900.0);
+        assert_eq!(two[0].y, two[1].y, "side by side on a wide screen");
     }
 }

@@ -1295,6 +1295,10 @@ impl App {
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
+    /// How wide the windows are for their height.
+    fn shapes(&mut self) {
+        self.st.shapes = self.st.wins.iter().filter(|w| !w.minimized).filter_map(|w| wins::shape(w.hwnd).map(|(x, y)| (w.hwnd, x / y))).collect();
+    }
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
         let list = self.lister.list();
@@ -1334,6 +1338,9 @@ impl App {
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        if self.panel() == Some(&What::Overview) {
+            self.shapes();
+        }
         self.activated();
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
@@ -1598,6 +1605,11 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Overview => {
+                self.st.drafts.remove(&Field::Filter);
+                self.windows();
+                self.shapes();
+            }
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();

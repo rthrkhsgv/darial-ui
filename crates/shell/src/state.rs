@@ -34,6 +34,8 @@ pub enum What {
     /// A new version, and what is new in it.
     Update,
     Switcher,
+    /// All windows at once.
+    Overview,
     Quick(Quick),
     Widget(Island),
     Weather,
@@ -403,6 +405,8 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    /// Width by height of the windows, while the overview shows them.
+    pub shapes: std::collections::HashMap<isize, f32>,
     pub news: smooth_core::news::Kept,
     /// What is newer than this was not there when the list was open before.
     pub news_before: i64,
@@ -495,6 +499,7 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            shapes: Default::default(),
             news: Default::default(),
             news_before: 0,
             news_topic: None,

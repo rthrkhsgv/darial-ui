@@ -655,6 +655,7 @@ impl App {
         match self.panel()? {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
+            What::Overview => Some(Field::Filter),
             _ => None,
         }
     }
@@ -735,6 +736,10 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
+            Field::Filter if self.panel() == Some(&What::Overview) => {
+                self.show_focus(None);
+                self.dirty |= topic::VIEW;
+            }
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}
@@ -777,6 +782,13 @@ impl App {
                 if n > 0 {
                     self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
                     self.dirty |= topic::SEARCH;
+                }
+                return;
+            }
+            VK_RETURN if self.focus.is_none() && self.panel() == Some(&What::Overview) => {
+                let first = crate::views::overview::listed(&self.st).first().map(|w| w.hwnd);
+                if let Some(h) = first.filter(|_| !self.st.draft(Field::Filter).trim().is_empty()) {
+                    self.act(Act::Window(h), self.keyboard());
                 }
                 return;
             }
@@ -995,6 +1007,7 @@ impl App {
             }
             Key::Search => toggle(self, What::Start),
             Key::Clips => toggle(self, What::Clips),
+            Key::Overview => toggle(self, What::Overview),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Tray => {
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
