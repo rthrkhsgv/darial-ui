@@ -142,6 +142,27 @@ pub fn land(size: (f32, f32), at: (f32, f32), work: Rect) -> Rect {
     rect(within(at.0 - w / 2.0, work.x, work.right() - w), within(at.1 - h / 2.0, work.y, work.bottom() - h), w, h)
 }
 
+/// Tight bounding box `(x, y, w, h)` covering `boxes`, clamped to `0..w` and `0..h`.
+/// Empty input yields `(0, 0, 1, 1)` so an input window stays tiny and never spans the screen.
+pub fn input_bounds(boxes: &[(i32, i32, i32, i32, i32)], w: i32, h: i32) -> (i32, i32, i32, i32) {
+    let (mw, mh) = (w.max(0), h.max(0));
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for &(l, t, r, b, _) in boxes {
+        let (l, t, r, b) = (l.clamp(0, mw), t.clamp(0, mh), r.clamp(0, mw), b.clamp(0, mh));
+        if r > l && b > t {
+            min_x = min_x.min(l);
+            min_y = min_y.min(t);
+            max_x = max_x.max(r);
+            max_y = max_y.max(b);
+        }
+    }
+    if min_x < max_x && min_y < max_y {
+        (min_x, min_y, max_x - min_x, max_y - min_y)
+    } else {
+        (0, 0, 1, 1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,5 +243,15 @@ mod tests {
         let v = expose(&[rect(960.0, 0.0, 960.0, 1040.0), rect(0.0, 0.0, 960.0, 1040.0)], 1080.0, rect(40.0, 60.0, 1840.0, 900.0), 34.0, 26.0, 0.8);
         assert!(v[1].x < v[0].x && v[0].y == v[1].y);
         assert!(expose(&[rect(0.0, 0.0, 1920.0, 1080.0)], 1080.0, rect(0.0, 0.0, 1920.0, 1200.0), 34.0, 26.0, 0.8)[0].w <= 1536.5);
+    }
+    #[test]
+    fn input_bounds_tightly_wraps_active_regions() {
+        assert_eq!(input_bounds(&[], 1920, 1080), (0, 0, 1, 1));
+        assert_eq!(input_bounds(&[(500, 500, 500, 520, 0), (-50, -50, -10, -10, 0)], 1920, 1080), (0, 0, 1, 1));
+        let bar_and_panel = [(400, 1020, 1520, 1080, 20), (760, 420, 1160, 1020, 24)];
+        let b = input_bounds(&bar_and_panel, 1920, 1080);
+        assert_eq!(b, (400, 420, 1120, 660));
+        assert!(b.2 < 1920 && b.3 < 1080);
+        assert_eq!(input_bounds(&[(-40, 1030, 2000, 1120, 18)], 1920, 1080), (0, 1030, 1920, 50));
     }
 }

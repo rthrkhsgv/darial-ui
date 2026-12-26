@@ -1,7 +1,6 @@
 //! What money is worth: every currency once a day, the well-known coins as they trade.
 //!
 //! The daily table is the public domain `currency-api`; the coins come from the open market data of Kraken.
-use crate::i18n::Tongue;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -93,11 +92,20 @@ pub fn live(json: &str) -> BTreeMap<String, Live> {
 }
 
 /// The money people count in where this language is spoken.
-pub fn home(t: Tongue) -> &'static str {
-    match t {
-        Tongue::En => "USD",
-        Tongue::Pl => "PLN",
-        Tongue::Ru => "RUB",
+pub fn home(language: &str) -> &'static str {
+    match language {
+        "en" => "USD",
+        "ru" => "RUB",
+        "pl" => "PLN",
+        "cs" => "CZK",
+        "hu" => "HUF",
+        "tr" => "TRY",
+        "vi" => "VND",
+        "ja" => "JPY",
+        "ko" => "KRW",
+        "zh-cn" => "CNY",
+        "zh-tw" => "TWD",
+        _ => "EUR",
     }
 }
 
