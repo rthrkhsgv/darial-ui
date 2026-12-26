@@ -29,13 +29,17 @@ impl Default for Settings {
 fn file() -> Option<PathBuf> {
     Some(
         PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-            .join("Smooth Clock")
-            .join("settings.txt"),
+            .join("DarialUI")
+            .join("clock.txt"),
     )
+}
+/// Там, где настройки лежали под прежним именем.
+fn before() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Smooth Clock").join("settings.txt"))
 }
 
 pub fn known() -> bool {
-    file().is_some_and(|f| f.exists())
+    [file(), before()].into_iter().flatten().any(|f| f.exists())
 }
 
 impl Settings {
@@ -79,8 +83,10 @@ impl Settings {
         s
     }
     pub fn load() -> Settings {
-        file()
-            .and_then(|f| std::fs::read_to_string(f).ok())
+        [file(), before()]
+            .into_iter()
+            .flatten()
+            .find_map(|f| std::fs::read_to_string(f).ok())
             .map(|s| Settings::parse(&s))
             .unwrap_or_default()
     }

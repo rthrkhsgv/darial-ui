@@ -22,7 +22,9 @@ type Done = windows::core::Result<()>;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
+const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Darial UI";
+
+const FILE: &str = "Darial UI.exe";
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -49,10 +51,72 @@ fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
 fn home() -> PathBuf {
-    folder("LOCALAPPDATA", r"Programs\Smooth")
+    folder("LOCALAPPDATA", r"Programs\Darial UI")
 }
 fn shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Darial UI.lnk")
+}
+
+/// This program was once called Smooth. Whoever comes from there keeps everything; the old folder stays as it is.
+/// The two cannot run side by side: both would hide the taskbar and take the same keys.
+pub fn move_in(trial: bool) {
+    if std::env::var_os("SMOOTH_HOME").is_some() {
+        return;
+    }
+    let (old, new) = (folder("LOCALAPPDATA", "Smooth"), util::data_dir());
+    // Held until we end. The guard of the old copy sees that somebody looks after the taskbar.
+    crate::guard::hold(&old);
+    if let Some(pid) = crate::win::call_in(&old, Call::Quit) {
+        crate::guard::ended(pid, Duration::from_secs(10));
+    }
+    if new.join("config.toml").exists() || !old.join("config.toml").exists() {
+        return;
+    }
+    if let Err(e) = copy_over(&old, &new) {
+        eprintln!("{}: {e}", old.display());
+    }
+    if trial {
+        return;
+    }
+    if let Some(line) = util::reg_text(HKEY_CURRENT_USER, RUN, "Smooth") {
+        let was = PathBuf::from(line.trim().trim_matches('"'));
+        // An installed Smooth that is still there keeps its place.
+        if !was.exists() || was.parent() == exe().parent() {
+            let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, "Smooth").is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
+            util::reg_delete(HKEY_CURRENT_USER, APPROVED, "Smooth");
+            util::reg_delete(HKEY_CURRENT_USER, RUN, "Smooth");
+            if !off {
+                let _ = set_autostart(true);
+            }
+        }
+    }
+    // The status line still writes into the old folder.
+    if read_settings().is_ok_and(|m| line_of(&m).is_some_and(|c| c.contains(FLAG))) {
+        let _ = claude_setup();
+    }
+}
+/// `config.toml` last: with it the move is done, and without it the next start tries again.
+fn copy_over(old: &Path, new: &Path) -> std::io::Result<()> {
+    fn all(from: &Path, to: &Path, paths: &(String, String)) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for f in std::fs::read_dir(from)?.flatten() {
+            let (name, from) = (f.file_name(), f.path());
+            let to = to.join(&name);
+            if from.is_dir() {
+                all(&from, &to, paths)?;
+            } else if name == "stash.json" {
+                // It knows where its files lie.
+                std::fs::write(&to, std::fs::read_to_string(&from)?.replace(&paths.0, &paths.1))?;
+            } else if name != "config.toml" && name != "update.json" && from.extension().is_none_or(|e| e != "exe") {
+                std::fs::copy(&from, &to)?;
+            }
+        }
+        Ok(())
+    }
+    // As JSON writes them.
+    let json = |p: &Path| p.to_string_lossy().replace('\\', "\\\\") + "\\\\";
+    all(old, new, &(json(old), json(new)))?;
+    std::fs::copy(old.join("config.toml"), new.join("config.toml")).map(|_| ())
 }
 
 /// Ask the running copy to leave, and wait until its file is free.
@@ -64,14 +128,14 @@ fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Smooth is still running")))
+    Err(wrong(tr("Darial UI is still running")))
 }
 
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
 pub fn install() -> Done {
     // Shortcuts are written by a COM object.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
-    let (from, to) = (exe(), home().join("smooth.exe"));
+    let (from, to) = (exe(), home().join(FILE));
     if from != to {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
@@ -105,7 +169,7 @@ pub fn install() -> Done {
 
 /// After an update: *Installed apps* in Windows should show the version that is there now.
 pub fn refresh() {
-    let to = home().join("smooth.exe");
+    let to = home().join(FILE);
     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
         return;
     }
@@ -117,10 +181,10 @@ pub fn refresh() {
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Smooth from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove Darial UI from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
-    let to = home().join("smooth.exe");
+    let to = home().join(FILE);
     call(Call::Quit);
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
@@ -136,7 +200,7 @@ pub fn uninstall() -> Done {
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         let _ = std::fs::remove_dir_all(util::data_dir());
     }
-    ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("Darial UI has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -154,7 +218,7 @@ pub fn failed(e: &Error) {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("Darial UI"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -201,7 +265,7 @@ fn line_exe() -> (PathBuf, bool) {
     if plain(&here.to_string_lossy()) {
         (here, false)
     } else {
-        (util::data_dir().join("smooth-line.exe"), true)
+        (util::data_dir().join("darial-line.exe"), true)
     }
 }
 pub fn claude_ready() -> bool {
@@ -300,6 +364,24 @@ pub fn claude_line() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn everything_moves_in() {
+        let dir = std::env::temp_dir().join(format!("darial-move-{}", std::process::id()));
+        let (old, new) = (dir.join("Smooth"), dir.join("Darial UI"));
+        std::fs::create_dir_all(old.join("stash")).unwrap();
+        let path = |d: &Path| serde_json::to_string(&d.join("stash").join("a.txt")).unwrap();
+        for (f, t) in [("config.toml", "x"), ("smooth-line.exe", "x"), ("news.json", "{}"), ("stash.json", &path(&old))] {
+            std::fs::write(old.join(f), t).unwrap();
+        }
+        std::fs::write(old.join("stash").join("a.txt"), "kept").unwrap();
+        copy_over(&old, &new).unwrap();
+        let read = |f: &str| std::fs::read_to_string(new.join(f)).ok();
+        assert_eq!((read("config.toml"), read("news.json"), read("smooth-line.exe")), (Some("x".into()), Some("{}".into()), None));
+        assert_eq!(read("stash.json"), Some(path(&new)));
+        assert_eq!(std::fs::read_to_string(new.join("stash").join("a.txt")).unwrap(), "kept");
+        assert!(old.join("config.toml").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
     #[test]
     fn only_a_plain_path_works_in_every_shell() {
         assert!(plain("C:/Users/me/AppData/Local/Smooth/smooth-line.exe"));

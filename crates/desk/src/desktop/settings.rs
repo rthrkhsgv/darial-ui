@@ -19,6 +19,10 @@ impl Default for Settings {
     }
 }
 fn file() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("DarialUI").join("tiles.txt"))
+}
+/// Там, где настройки лежали под прежним именем.
+fn before() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Smooth Desktop").join("settings.txt"))
 }
 impl Settings {
@@ -52,7 +56,7 @@ impl Settings {
     }
     /// `None`, если программа здесь ещё не бывала.
     pub fn load() -> Option<Settings> {
-        std::fs::read_to_string(file()?).ok().map(|s| Settings::parse(&s))
+        [file(), before()].into_iter().flatten().find_map(|f| std::fs::read_to_string(f).ok()).map(|s| Settings::parse(&s))
     }
     pub fn save(&self) {
         let Some(f) = file() else { return };

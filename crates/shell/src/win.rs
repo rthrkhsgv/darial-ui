@@ -359,8 +359,12 @@ pub fn there() -> bool {
 }
 /// Send a request to the instance that is already running.
 pub fn call(c: Call) -> Option<u32> {
+    call_in(&smooth_platform::util::data_dir(), c)
+}
+/// The copy that uses this data folder.
+pub fn call_in(dir: &std::path::Path, c: Call) -> Option<u32> {
     unsafe {
-        let h = FindWindowW(HOST, &home()).ok()?;
+        let h = FindWindowW(HOST, &HSTRING::from(dir.as_os_str())).ok()?;
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));

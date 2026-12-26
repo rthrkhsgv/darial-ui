@@ -73,11 +73,19 @@ pub fn watch(pid: u32) {
 
 /// Each data folder has its own instance.
 fn name() -> HSTRING {
-    let id = util::data_dir().to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    name_of(&util::data_dir())
+}
+fn name_of(dir: &std::path::Path) -> HSTRING {
+    let id = dir.to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     HSTRING::from(format!("Local\\SmoothShell-{id:016x}"))
 }
 fn running() -> bool {
     unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name()).map(|m| CloseHandle(m)).is_ok() }
+}
+/// Until we end, nobody else starts with this folder.
+pub fn hold(dir: &std::path::Path) {
+    // Never closed on purpose.
+    let _ = unsafe { CreateMutexW(None, false, &name_of(dir)) };
 }
 /// `true` when this is the only instance using this data folder.
 pub fn alone() -> bool {

@@ -27,4 +27,6 @@ pub mod usage;
 pub use smooth_shapes::{color, geom, rect, Rect};
 
 /// The one place the product name lives.
-pub const APP: &str = "Smooth";
+pub const APP: &str = "Darial UI";
+/// The folder of its data. Without a space: a command of Claude Code runs from there, in any shell.
+pub const FOLDER: &str = "DarialUI";
