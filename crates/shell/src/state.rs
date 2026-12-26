@@ -431,6 +431,8 @@ pub struct State {
     pub towns: Vec<Town>,
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
+    /// What the calendar on the desktop keeps, as it is in its file, and when that was written.
+    pub desk: (String, Option<std::time::SystemTime>),
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
@@ -540,6 +542,7 @@ impl State {
             weather: None,
             towns: vec![],
             events: vec![],
+            desk: Default::default(),
             own: vec![],
             todos: vec![],
             stash: Default::default(),
@@ -711,6 +714,7 @@ impl State {
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
         // Without a time they are kept at midnight.
         let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
+        // The calendar on the desktop rings by itself; here it is only announced.
         events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
@@ -723,6 +727,10 @@ impl State {
             .map(|e| (if e.all_day { a } else { e.start }, if e.all_day { b } else { e.end }, e.title.clone(), e.place.clone(), None))
             .collect();
         v.extend(self.own.iter().enumerate().filter(|(_, e)| e.start >= a && e.start < b).map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), Some(i))));
+        v.extend(smooth_desk::calendar::agenda(&self.desk.0, day.y, day.m, day.d).into_iter().map(|(t, title)| {
+            let start = a + t.unwrap_or(0) as i64 * 60;
+            (start, start, title, String::new(), None)
+        }));
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }

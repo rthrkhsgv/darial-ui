@@ -411,7 +411,8 @@ impl Calendar {
             // Точки: по одной на вид, и праздник, который не выходной.
             let mut kinds: Vec<Color> = vec![];
             for item in self.book.on(d) {
-                if !item.is_done(d) && !kinds.contains(&colour(item.kind)) {
+                // Ежедневное ничего не говорит о дне, точки стояли бы везде.
+                if !item.is_done(d) && !matches!(item.every, Every::Day | Every::Workday) && !kinds.contains(&colour(item.kind)) {
                     kinds.push(colour(item.kind));
                 }
             }

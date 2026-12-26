@@ -18,6 +18,8 @@ pub struct Help {
     pub span: fn(i64) -> String,
     /// Документ из сети.
     pub get: fn(&str) -> Option<String>,
+    /// Показать или убрать планету.
+    pub world: fn(),
     /// Файл шрифта, выбранного в настройках.
     pub font: Option<std::path::PathBuf>,
     /// Время в виде 3:05 PM.
@@ -47,7 +49,12 @@ pub(crate) fn plural(n: u64, one: &str, many: &str) -> String {
     from().map_or_else(|| format!("{n} {}", if n == 1 { one } else { many }), |h| (h.plural)(n, one, many))
 }
 pub(crate) fn span(secs: i64) -> String {
-    from().map_or_else(|| format!("{}:{:02}", secs / 3600, secs / 60 % 60), |h| (h.span)(secs))
+    let s = from().map_or_else(|| format!("{}:{:02}", secs / 3600, secs / 60 % 60), |h| (h.span)(secs));
+    // «2ч 0м» — просто «2ч».
+    match s.split_once(' ') {
+        Some((h, _)) if secs % 3600 == 0 => h.into(),
+        _ => s,
+    }
 }
 /// «15:04» или «3:04 PM».
 pub(crate) fn clock(h: u32, m: u32) -> String {

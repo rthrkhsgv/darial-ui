@@ -245,7 +245,10 @@ mod tests {
         }
         let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).collect();
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../desk/src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
+        // Those the parts on the desktop keep in lists.
+        all.extend(smooth_desk::WORDS.iter().map(|s| s.to_string()));
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");

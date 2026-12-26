@@ -42,6 +42,9 @@ pub fn help() {
         plural: i18n::plural,
         span: i18n::span,
         get: |url| web::get(url).ok(),
+        world: || {
+            crate::win::call(crate::win::Call::World);
+        },
         font: font_file(&cfg.look.font),
         half: !sys.h24,
         fahrenheit: cfg.weather.units == Units::Fahrenheit,

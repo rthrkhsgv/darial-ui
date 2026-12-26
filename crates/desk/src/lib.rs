@@ -127,6 +127,12 @@ impl Part {
     }
 }
 
+/// Надписи, которые лежат в списках, а не стоят прямо в `tr`: по этому перечню проверяются переводы.
+pub const WORDS: [&str; 46] = [
+    "Tiny", "Small", "Normal", "Large", "Huge", "Glass", "Blue", "Green", "Violet", "Amber", "Pink", "Undo", "Cut", "Copy", "Paste the photo", "Paste", "Select all", "Never", "Every day", "On working days", "Every week", "Every month", "Every year", "New moon", "Waxing crescent", "First quarter",
+    "Waxing moon", "Full moon", "Waning moon", "Last quarter", "Waning crescent", "Planet", "Remove the planet", "Calendar", "Remove the calendar", "day", "days", "year old", "years old", "today", "tomorrow", "yesterday", "in {}", "{} ago", "week {}", "Delete",
+];
+
 /// Попросить новую заметку. `false`, если заметки ещё не запущены.
 pub fn new_note() -> bool {
     let Some(h) = Part::Notes.window() else { return false };

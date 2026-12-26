@@ -20,39 +20,13 @@ pub struct Time {
     pub day: u32,
     /// 1–12.
     pub month: usize,
+    pub year: i32,
 }
 
-const DAYS: [&str; 7] = [
-    "Понедельник",
-    "Вторник",
-    "Среда",
-    "Четверг",
-    "Пятница",
-    "Суббота",
-    "Воскресенье",
-];
-const MONTHS: [&str; 12] = [
-    "января",
-    "февраля",
-    "марта",
-    "апреля",
-    "мая",
-    "июня",
-    "июля",
-    "августа",
-    "сентября",
-    "октября",
-    "ноября",
-    "декабря",
-];
-
+/// «Суббота, 26 декабря» на языке программы.
 pub fn date(t: &Time) -> String {
-    format!(
-        "{}, {} {}",
-        DAYS[t.weekday % 7],
-        t.day,
-        MONTHS[(t.month.max(1) - 1) % 12]
-    )
+    let s = crate::say::long_date(t.year, t.month as u8, t.day as u8);
+    s.chars().next().map_or(String::new(), |a| a.to_uppercase().collect::<String>() + &s[a.len_utf8()..])
 }
 
 pub struct Fonts {
@@ -331,15 +305,50 @@ impl Glass {
             self.base.height() as f32 / 2.0,
         )
     }
+    /// Середина кнопки, которая открывает планету.
+    fn planet_at(&self) -> (f32, f32) {
+        let (cx, cy) = self.center();
+        let (w, h) = card(self.face, self.seconds);
+        match self.face {
+            Face::Hands => (cx, cy - 0.36 * w / 2.0 * self.scale),
+            Face::Digits => (cx + (w / 2.0 - 22.0) * self.scale, cy + (h / 2.0 - 22.0) * self.scale),
+        }
+    }
+    pub fn on_planet(&self, x: f32, y: f32) -> bool {
+        let (a, b) = self.planet_at();
+        (x - a).hypot(y - b) < 15.0 * self.scale
+    }
+    pub fn planet(&self, p: &mut Pixmap) {
+        let ((x, y), k) = (self.planet_at(), self.scale);
+        crate::ink::dot(p, x, y, 13.0 * k, self.palette.text.alpha(0.12));
+        crate::ink::sign(p, crate::ink::Sign::Globe, x, y, 19.0 * k, self.palette.text.alpha(0.85));
+    }
+    /// Числа вокруг циферблата.
+    pub fn numbers(&mut self, fonts: &Fonts) {
+        if self.face != Face::Hands {
+            return;
+        }
+        let ((cx, cy), k) = (self.center(), self.scale);
+        let r = card(Face::Hands, false).0 / 2.0 * k;
+        for n in 1..=12 {
+            let (s, c) = (n as f32 * 30.0).to_radians().sin_cos();
+            let main = n % 3 == 0;
+            let (size, col) = if main { (20.0 * k, self.palette.text) } else { (15.5 * k, self.palette.dim) };
+            let t = n.to_string();
+            // Цифра сама по себе уже моноширинного места, поэтому центр считается по нарисованному.
+            let wide = width(&fonts.small, &t, size);
+            text(&mut self.base, &fonts.small, &t, cx + s * r * 0.715 - wide / 2.0, cy - c * r * 0.715 + size * 0.355, size, col);
+        }
+    }
     fn marks(&mut self) {
         let (cx, cy) = self.center();
         let r = card(Face::Hands, false).0 / 2.0 * self.scale;
         for i in 0..60 {
             let big = i % 5 == 0;
             let (from, width, col) = if i % 15 == 0 {
-                (0.80, 3.4, self.palette.text)
+                (0.84, 3.4, self.palette.text)
             } else if big {
-                (0.83, 2.4, self.palette.dim)
+                (0.86, 2.4, self.palette.dim)
             } else {
                 (0.88, 1.2, self.palette.faint)
             };
@@ -405,7 +414,7 @@ impl Glass {
                 let r = card(Face::Hands, false).0 / 2.0 * k;
                 let short = format!(
                     "{} {}",
-                    ["пн", "вт", "ср", "чт", "пт", "сб", "вс"][t.weekday % 7],
+                    crate::say::weekday_short(t.weekday % 7),
                     t.day
                 );
                 let w = width(&fonts.small, &short, 16.0 * k);
@@ -414,7 +423,7 @@ impl Glass {
                     &fonts.small,
                     &short,
                     cx - w / 2.0,
-                    cy + r * 0.48,
+                    cy + r * 0.42,
                     16.0 * k,
                     c.dim,
                 );
@@ -605,20 +614,8 @@ mod tests {
             weekday: 5,
             day: 26,
             month: 12,
+            year: 2026,
         }
-    }
-    #[test]
-    fn the_date_is_russian() {
-        assert_eq!(date(&now()), "Суббота, 26 декабря");
-        assert_eq!(
-            date(&Time {
-                weekday: 2,
-                day: 3,
-                month: 5,
-                ..now()
-            }),
-            "Среда, 3 мая"
-        );
     }
     #[test]
     fn corners_are_empty_and_the_middle_is_not() {

@@ -1,11 +1,9 @@
 //! Окно стеклянного виджета на рабочем столе. Виджет только рисует и отвечает на мышь, всё, что про Windows, — здесь.
 use crate::clock::above_desktop;
-use crate::draw::{behind, Fit};
 use crate::ink::Ink;
 use crate::say::{self, tr};
 use crate::sheet::Frost;
 use crate::win::*;
-use image::RgbaImage;
 use smooth_shapes::color::Color;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -156,13 +154,6 @@ struct Spot {
     at: Option<(i32, i32)>,
     size: u32,
     locked: bool,
-}
-struct Wall {
-    path: Option<String>,
-    changed: Option<std::time::SystemTime>,
-    image: RgbaImage,
-    fit: Fit,
-    back: [u8; 3],
 }
 struct Host {
     h: HWND,
@@ -326,23 +317,8 @@ impl Host {
     fn scale(&self, m: HMONITOR) -> f32 {
         scale_of(m) * self.spot.size as f32 / 100.0
     }
-    fn wallpaper(&mut self, screen: RECT) {
-        let (path, fit, back) = wallpaper_of(screen);
-        let changed = path.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
-        if let Some(w) = self.wall.as_mut().filter(|w| w.path == path && w.changed == changed) {
-            (w.fit, w.back) = (fit, back);
-            return;
-        }
-        // Редкие форматы Windows держит рядом в виде JPEG.
-        let copy = || open(&PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper").to_string_lossy());
-        let image = path.as_ref().and_then(|p| open(p).or_else(copy));
-        let fit = if image.is_some() { fit } else { Fit::Stretch };
-        self.wall = Some(Wall { path, changed, image: image.unwrap_or_else(|| RgbaImage::from_pixel(1, 1, image::Rgba([back[0], back[1], back[2], 255]))), fit, back });
-    }
     fn cut(&mut self, r: RECT, size: (u32, u32), k: f32, m: HMONITOR) {
-        let s = monitor(m).rcMonitor;
-        let screen = ((s.right - s.left).max(1) as u32, (s.bottom - s.top).max(1) as u32);
-        let b = self.wall.as_ref().map(|w| behind(&w.image, w.fit, w.back, screen, (r.left - s.left, r.top - s.top), size));
+        let b = self.wall.as_ref().map(|w| w.under(m, (r.left, r.top), size));
         self.w.glass(Frost::new(size.0, size.1, k, crate::sheet::CLEAR, b.as_ref()));
     }
 }
@@ -364,7 +340,7 @@ fn settle(h: HWND, keep: bool) {
         if let (true, Some(f)) = (keep, a.spec.0) {
             a.spot.save(f);
         }
-        a.wallpaper(monitor(m).rcMonitor);
+        a.wall = Some(Wall::look(a.wall.take(), monitor(m).rcMonitor));
         a.cut(RECT { left: x, top: y, right: x + w, bottom: y + hh }, size, k, m);
         put_at(h, &a.w.draw(), Some(POINT { x, y }));
     });
@@ -687,6 +663,35 @@ unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i3
         }
     }
 }
+/// Место для нового виджета, где нет других: справа налево, сверху вниз.
+pub fn free(a: RECT, (w, h): (i32, i32), first: (i32, i32)) -> (i32, i32) {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let c = class_of(h);
+            if matches!(c.as_str(), "SmoothClock" | "SmoothNote" | "SmoothWorld" | "SmoothCalendar" | "SmoothDeskTile") && IsWindowVisible(h).as_bool() {
+                (*(l.0 as *mut Vec<RECT>)).push(place(h));
+            }
+        }
+        true.into()
+    }
+    let mut taken: Vec<RECT> = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut taken as *mut _ as isize));
+    }
+    let clear = |x: i32, y: i32| taken.iter().all(|r| x >= r.right - 8 || x + w <= r.left + 8 || y >= r.bottom - 8 || y + h <= r.top + 8);
+    let mut x = a.right - w;
+    while x >= a.left {
+        let mut y = a.top + 4;
+        while y + h <= a.bottom {
+            if clear(x, y) {
+                return (x, y);
+            }
+            y += 24;
+        }
+        x -= 24;
+    }
+    first
+}
 fn stand(s: Spec) -> Option<HWND> {
     unsafe {
         let hi = GetModuleHandleW(None).ok()?;
@@ -698,7 +703,8 @@ fn stand(s: Spec) -> Option<HWND> {
         let m = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
         let (a, k) = (monitor(m).rcWork, scale_of(m) * spot.size as f32 / 100.0);
         let size = px(s.widget.size(), k);
-        let (x, y) = spot.at.unwrap_or((a.right - size.0 as i32 - (s.first.0 * k) as i32, a.top + (s.first.1 * k) as i32));
+        let first = (a.right - size.0 as i32 - (s.first.0 * k) as i32, a.top + (s.first.1 * k) as i32);
+        let (x, y) = spot.at.unwrap_or_else(|| if s.file.is_some() { free(a, (size.0 as i32, size.1 as i32), first) } else { first });
         let top = s.file.is_none();
         let style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | if top { WS_EX_TOPMOST } else { Default::default() };
         let h = CreateWindowExW(style, s.class, &HSTRING::from(tr(s.title)), WS_POPUP, x, y, size.0 as i32, size.1 as i32, None, None, Some(hi.into()), None).ok()?;

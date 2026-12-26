@@ -1,5 +1,5 @@
 //! То, что нужно от Windows и часам, и плиткам.
-use crate::draw::Fit;
+use crate::draw::{behind, Fit};
 use image::RgbaImage;
 use tiny_skia::Pixmap;
 use windows::core::*;
@@ -197,4 +197,34 @@ pub fn clock_now() -> (i64, i64) {
 pub fn clock_ms() -> i64 {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     ((t.wHour as i64 * 60 + t.wMinute as i64) * 60 + t.wSecond as i64) * 1000 + t.wMilliseconds as i64
+}
+
+/// Обои одного экрана.
+pub struct Wall {
+    path: Option<String>,
+    changed: Option<std::time::SystemTime>,
+    image: RgbaImage,
+    fit: Fit,
+    back: [u8; 3],
+}
+impl Wall {
+    /// Прочесть заново, только если сменились.
+    pub fn look(old: Option<Wall>, screen: RECT) -> Wall {
+        let (path, fit, back) = wallpaper_of(screen);
+        let changed = path.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+        if let Some(w) = old.filter(|w| w.path == path && w.changed == changed) {
+            return Wall { fit: if w.path.is_some() { fit } else { w.fit }, back, ..w };
+        }
+        // Редкие форматы Windows держит рядом в виде JPEG.
+        let copy = || open(&std::path::PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper").to_string_lossy());
+        let image = path.as_ref().and_then(|p| open(p).or_else(copy));
+        let fit = if image.is_some() { fit } else { Fit::Stretch };
+        Wall { path, changed, image: image.unwrap_or_else(|| RgbaImage::from_pixel(1, 1, image::Rgba([back[0], back[1], back[2], 255]))), fit, back }
+    }
+    /// Что лежит под прямоугольником на экране `m`.
+    pub fn under(&self, m: HMONITOR, at: (i32, i32), size: (u32, u32)) -> RgbaImage {
+        let s = monitor(m).rcMonitor;
+        let screen = ((s.right - s.left).max(1) as u32, (s.bottom - s.top).max(1) as u32);
+        behind(&self.image, self.fit, self.back, screen, (at.0 - s.left, at.1 - s.top), size)
+    }
 }

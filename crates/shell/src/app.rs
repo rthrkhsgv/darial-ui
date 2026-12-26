@@ -580,6 +580,7 @@ impl App {
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                self.desk_calendar();
                 self.power();
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
@@ -881,6 +882,7 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::World) => self.set(|c| c.desktop.world ^= true),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1587,6 +1589,14 @@ impl App {
         // Six hours at most: a sleeping computer does not count.
         let next = self.st.games.iter().filter(|g| g.at > now && g.timed).map(|g| g.at - 240 - now).min().unwrap_or(6 * 3600);
         self.later(Tick::Board, next.clamp(60, 6 * 3600) as u64 * 1000);
+    }
+    /// The calendar on the desktop writes its file by itself.
+    fn desk_calendar(&mut self) {
+        let f = file("calendar.json");
+        let at = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
+        if at != self.st.desk.1 {
+            self.st.desk = (std::fs::read_to_string(&f).unwrap_or_default(), at);
+        }
     }
     /// Start and end what lies on the desktop.
     fn parts(&mut self) {

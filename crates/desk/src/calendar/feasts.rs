@@ -88,7 +88,7 @@ fn russia(y: i32) -> Vec<Feast> {
 pub fn ossetia(y: i32) -> Vec<Feast> {
     let ru = say::code() == "ru" || say::code() == "os";
     let f = |day, a: &str, b: &str| Feast { day, name: if ru { a } else { b }.into(), off: false };
-    let mut out = vec![f(Day::new(y, 1, 14), "Ног бон, осетинский Новый год", "Nog Bon, Ossetian New Year"), f(Day::new(y, 5, 15), "День осетинского языка и литературы", "Day of the Ossetian language"), f(Day::new(y, 10, 15), "День рождения Коста Хетагурова", "Birthday of Kosta Khetagurov")];
+    let mut out = vec![f(Day::new(y, 1, 14), "Ног бон", "Nog Bon, Ossetian New Year"), f(Day::new(y, 5, 15), "День осетинского языка и литературы", "Day of the Ossetian language"), f(Day::new(y, 10, 15), "День рождения Коста Хетагурова", "Birthday of Kosta Khetagurov")];
     let start = nth(y, 11, 6, 3);
     out.extend((0..8).map(|n| f(start.plus(n), "Джеоргуыба", "Dzheorguyba")));
     out

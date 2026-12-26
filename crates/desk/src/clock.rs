@@ -1,5 +1,6 @@
 //! Окно на рабочем столе.
 use crate::settings::Settings;
+use crate::say::{self, tr};
 use crate::draw::{self, Face, Fit, Fonts, Glass, Time};
 use crate::win::*;
 use image::RgbaImage;
@@ -16,7 +17,8 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::HiDpi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const CLASS: PCWSTR = w!("SmoothClock");
@@ -34,12 +36,8 @@ const LOCK: usize = 13;
 pub const QUIT: usize = 15;
 /// То же, но не от пользователя.
 pub const BYE: usize = 16;
-const SIZES: [(usize, u32, PCWSTR); 4] = [
-    (20, 80, w!("Маленький")),
-    (21, 100, w!("Обычный")),
-    (22, 130, w!("Большой")),
-    (23, 160, w!("Огромный")),
-];
+const SIZES: [(usize, u32, &str); 4] = [(20, 80, "Small"), (21, 100, "Normal"), (22, 130, "Large"), (23, 160, "Huge")];
+const WORLD: usize = 14;
 
 struct App {
     set: Settings,
@@ -52,6 +50,9 @@ struct App {
     from: Option<(Pixmap, Instant)>,
     /// Где внутри окна схватили мышью.
     grab: Option<(i32, i32)>,
+    /// Указатель над часами: тогда видна кнопка планеты.
+    over: bool,
+    moved: bool,
 }
 struct Wall {
     path: String,
@@ -93,6 +94,7 @@ fn now() -> (Time, u32) {
         weekday: (t.wDayOfWeek as usize + 6) % 7,
         day: t.wDay as u32,
         month: t.wMonth as usize,
+        year: t.wYear as i32,
     };
     (time, t.wMilliseconds as u32)
 }
@@ -172,13 +174,19 @@ impl App {
             k,
             behind.as_ref(),
         ));
+        if let Some(g) = &mut self.glass {
+            g.numbers(&self.fonts);
+        }
         self.from = None;
         self.paint(h);
     }
 
     fn paint(&mut self, h: HWND) {
         let Some(g) = &self.glass else { return };
-        let p = g.show(&self.fonts, &now().0);
+        let mut p = g.show(&self.fonts, &now().0);
+        if self.over {
+            g.planet(&mut p);
+        }
         put(h, &p);
         self.shown = Some(p);
     }
@@ -186,7 +194,10 @@ impl App {
     /// Прошла минута или секунда.
     fn tick(&mut self, h: HWND) {
         let Some(g) = &self.glass else { return };
-        let next = g.show(&self.fonts, &now().0);
+        let mut next = g.show(&self.fonts, &now().0);
+        if self.over {
+            g.planet(&mut next);
+        }
         if self.shown.as_ref() == Some(&next) {
             return;
         }
@@ -315,36 +326,37 @@ fn menu(h: HWND) {
         };
         let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
         for (id, size, name) in SIZES {
-            let _ = AppendMenuW(sizes, MF_STRING | check(size == s.size), id, name);
+            let _ = AppendMenuW(sizes, MF_STRING | check(size == s.size), id, &HSTRING::from(tr(name)));
         }
         let _ = AppendMenuW(
             m,
             MF_STRING | check(s.face == Face::Digits),
             DIGITS,
-            w!("Цифровые"),
+            &HSTRING::from(tr("Digits")),
         );
         let _ = AppendMenuW(
             m,
             MF_STRING | check(s.face == Face::Hands),
             HANDS,
-            w!("Со стрелками"),
+            &HSTRING::from(tr("With hands")),
         );
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(
             m,
             MF_STRING | check(s.seconds),
             SECONDS,
-            w!("Показывать секунды"),
+            &HSTRING::from(tr("Show the seconds")),
         );
-        let _ = AppendMenuW(m, MF_POPUP, sizes.0 as usize, w!("Размер"));
+        let _ = AppendMenuW(m, MF_POPUP, sizes.0 as usize, &HSTRING::from(tr("Size")));
         let _ = AppendMenuW(
             m,
             MF_STRING | check(s.locked),
             LOCK,
-            w!("Закрепить на месте"),
+            &HSTRING::from(tr("Keep in place")),
         );
+        let _ = AppendMenuW(m, MF_STRING, WORLD, &HSTRING::from(tr("Planet: the time in other cities")));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(m, MF_STRING, QUIT, w!("Убрать часы"));
+        let _ = AppendMenuW(m, MF_STRING, QUIT, &HSTRING::from(tr("Remove the clock")));
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         // Иначе меню не закроется щелчком мимо него.
@@ -363,6 +375,19 @@ fn menu(h: HWND) {
         choose(h, id);
     }
 }
+fn world() {
+    if let Some(h) = say::from() {
+        (h.world)();
+    }
+}
+fn over(h: HWND, on: bool) {
+    with(|a| {
+        if a.over != on {
+            a.over = on;
+            a.paint(h);
+        }
+    });
+}
 fn choose(h: HWND, id: usize) {
     match id {
         QUIT | BYE => unsafe {
@@ -373,6 +398,7 @@ fn choose(h: HWND, id: usize) {
             PostQuitMessage(0);
             return;
         },
+        WORLD => return world(),
         _ => {}
     }
     let changed = with(|a| {
@@ -453,7 +479,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
             }
             WM_MOUSEMOVE => {
-                if let Some((gx, gy)) = with(|a| a.grab).flatten() {
+                if with(|a| a.over) == Some(false) {
+                    over(h, true);
+                    let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 });
+                }
+                if let Some((gx, gy)) = with(|a| a.grab).flatten().filter(|g| (x - g.0).abs() + (y - g.1).abs() > 3 || with(|a| a.moved) == Some(true)) {
+                    with(|a| a.moved = true);
                     let r = place(h);
                     let _ = SetWindowPos(
                         h,
@@ -468,11 +499,16 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     with(|a| a.cut(h));
                 }
             }
+            WM_MOUSELEAVE => over(h, false),
             WM_LBUTTONUP => {
+                let click = with(|a| !a.moved && a.glass.as_ref().is_some_and(|g| g.on_planet(x as f32, y as f32))) == Some(true);
                 let _ = ReleaseCapture();
+                if click {
+                    world();
+                }
             }
             WM_CAPTURECHANGED => {
-                if with(|a| a.grab.take()).flatten().is_some() {
+                if with(|a| a.grab.take()).flatten().is_some() && with(|a| std::mem::take(&mut a.moved)) == Some(true) {
                     settle(h);
                 }
             }
@@ -497,8 +533,8 @@ pub fn run() {
         let Some(fonts) = fonts() else {
             MessageBoxW(
                 None,
-                w!("Не нашлось ни одного подходящего шрифта."),
-                w!("Часы"),
+                &HSTRING::from(tr("There is no typeface to write with.")),
+                &HSTRING::from(tr("Clock")),
                 MB_ICONERROR,
             );
             return;
@@ -531,7 +567,7 @@ pub fn run() {
         let Ok(h) = CreateWindowExW(
             style,
             CLASS,
-            w!("Часы"),
+            &HSTRING::from(tr("Clock")),
             WS_POPUP,
             x,
             y,
@@ -552,6 +588,8 @@ pub fn run() {
             shown: None,
             from: None,
             grab: None,
+            over: false,
+            moved: false,
         }));
         settle(h);
         let _ = SetWindowPos(

@@ -5,6 +5,7 @@ use super::settings::Settings;
 use super::shell::{self, Id, Item};
 use crate::draw::{behind, Fit};
 use crate::grid::{Grid, Place, Screen};
+use crate::say::tr;
 use crate::tiles::{self, Art, Fonts, Glass, State};
 use crate::win::*;
 use image::RgbaImage;
@@ -51,7 +52,7 @@ const OURS: u32 = 0x7000;
 const NAMES: u32 = OURS + 1;
 const TIDY: u32 = OURS + 2;
 const QUIT: u32 = OURS + 4;
-const SIZES: [(u32, u32, PCWSTR); 4] = [(OURS + 10, 80, w!("Маленькие")), (OURS + 11, 100, w!("Обычные")), (OURS + 12, 125, w!("Большие")), (OURS + 13, 150, w!("Огромные"))];
+const SIZES: [(u32, u32, &str); 4] = [(OURS + 10, 80, "Small"), (OURS + 11, 100, "Normal"), (OURS + 12, 125, "Large"), (OURS + 13, 150, "Huge")];
 
 struct Icon {
     win: HWND,
@@ -393,7 +394,7 @@ fn order() {
                 if is_desktop(h) {
                     desktop = true;
                 } else {
-                    let ours = matches!(class_of(h).as_str(), "SmoothClock" | "SmoothNote" | "SmoothNotes" | "SmoothWorld" | "SmoothCalendar" | "SmoothDeskHost" | "SmoothDeskBand");
+                    let ours = matches!(class_of(h).as_str(), "SmoothClock" | "SmoothNote" | "SmoothNoteText" | "SmoothNotes" | "SmoothWorld" | "SmoothCalendar" | "SmoothDeskHost" | "SmoothDeskBand");
                     wrong |= seen && !ours && IsWindowVisible(h).as_bool();
                     before = Some(h);
                 }
@@ -684,15 +685,15 @@ fn menu(h: HWND) {
         }
         let check = |on: bool| MF_STRING | if on { MF_CHECKED } else { MF_UNCHECKED };
         for (id, s, name) in SIZES {
-            let _ = AppendMenuW(sizes, check(s == size), id as usize, name);
+            let _ = AppendMenuW(sizes, check(s == size), id as usize, &HSTRING::from(tr(name)));
         }
-        let _ = AppendMenuW(own, MF_POPUP, sizes.0 as usize, w!("Размер"));
-        let _ = AppendMenuW(own, check(names), NAMES as usize, w!("Всегда показывать имена"));
-        let _ = AppendMenuW(own, MF_STRING, TIDY as usize, w!("Упорядочить по имени"));
+        let _ = AppendMenuW(own, MF_POPUP, sizes.0 as usize, &HSTRING::from(tr("Size")));
+        let _ = AppendMenuW(own, check(names), NAMES as usize, &HSTRING::from(tr("Always show names")));
+        let _ = AppendMenuW(own, MF_STRING, TIDY as usize, &HSTRING::from(tr("Tidy up")));
         let _ = AppendMenuW(own, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(own, MF_STRING, QUIT as usize, w!("Вернуть обычные значки"));
+        let _ = AppendMenuW(own, MF_STRING, QUIT as usize, &HSTRING::from(tr("Back to the ordinary icons")));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(m, MF_POPUP, own.0 as usize, w!("Плитки рабочего стола"));
+        let _ = AppendMenuW(m, MF_POPUP, own.0 as usize, &HSTRING::from(tr("Tiles of the desktop")));
         MENU.set(shell.as_ref().and_then(|s| s.0.cast().ok()));
         let _ = SetForegroundWindow(host);
         let p = cursor();
@@ -1039,12 +1040,12 @@ pub fn run() {
             RegisterClassW(&c);
         }
         // Невидимое окно держит клавиатуру, пока на рабочем столе что-то выделено.
-        let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, CLASS, w!("Плитки рабочего стола"), WS_POPUP, -32000, -32000, 1, 1, None, None, Some(hi.into()), None) else { return };
+        let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, CLASS, &HSTRING::from(tr("Tiles of the desktop")), WS_POPUP, -32000, -32000, 1, 1, None, None, Some(hi.into()), None) else { return };
         let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
         let _ = ShowWindow(h, SW_SHOWNA);
         let f = fonts();
         if f.0.is_empty() {
-            MessageBoxW(None, w!("Не нашлось ни одного подходящего шрифта."), w!("Плитки рабочего стола"), MB_ICONERROR);
+            MessageBoxW(None, &HSTRING::from(tr("There is no typeface to write with.")), &HSTRING::from(tr("Tiles of the desktop")), MB_ICONERROR);
             return;
         }
         let set = Settings::load();
