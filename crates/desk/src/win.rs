@@ -122,6 +122,10 @@ pub fn moves() -> bool {
 
 /// Показать картинку вместе с прозрачностью.
 pub fn put(h: HWND, p: &Pixmap) {
+    put_at(h, p, None)
+}
+/// То же, но сразу на новом месте: иначе окно успевает мелькнуть старым.
+pub fn put_at(h: HWND, p: &Pixmap, at: Option<POINT>) {
     unsafe {
         let (w, hh) = (p.width() as i32, p.height() as i32);
         let screen = GetDC(None);
@@ -154,7 +158,7 @@ pub fn put(h: HWND, p: &Pixmap) {
                 let _ = UpdateLayeredWindow(
                     h,
                     Some(screen),
-                    None,
+                    at.as_ref().map(|p| p as *const _),
                     Some(&SIZE { cx: w, cy: hh }),
                     Some(dc),
                     Some(&POINT::default()),

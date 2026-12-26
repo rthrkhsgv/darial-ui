@@ -1,4 +1,5 @@
 //! Плитки: по окну на каждую, все сразу над обоями и под остальными окнами.
+use super::band;
 use super::hand::{Source, Target, BACK};
 use super::settings::Settings;
 use super::shell::{self, Id, Item};
@@ -30,6 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const CLASS: PCWSTR = w!("SmoothDeskHost");
 const TILE: PCWSTR = w!("SmoothDeskTile");
+pub const CLASS_BAND: PCWSTR = w!("SmoothDeskBand");
 
 const ANIM: usize = 1;
 const RELOAD: usize = 2;
@@ -75,7 +77,7 @@ struct Drag {
     /// Нажали на одну из нескольких выделенных: без движения останется только она.
     single: Option<usize>,
 }
-struct App {
+pub struct App {
     host: HWND,
     set: Settings,
     fonts: Fonts,
@@ -95,7 +97,7 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
 /// Сообщения приходят и изнутри вызовов Windows, поэтому второй заход просто пропускается.
-fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+pub fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 fn cursor() -> POINT {
@@ -250,10 +252,27 @@ impl App {
     fn index(&self, h: HWND) -> Option<usize> {
         self.icons.iter().position(|i| i.win == h)
     }
-    fn selected(&self) -> Vec<usize> {
+    pub fn scale(&self) -> f32 {
+        self.displays.first().map_or(1.0, |d| d.k)
+    }
+    pub fn accent(&self) -> Color {
+        self.displays.first().map_or(rgb(0x7aa2f7), |d| d.accent)
+    }
+    /// Самая верхняя из плиток.
+    pub fn top(&self) -> Option<HWND> {
+        let mut h = unsafe { GetTopWindow(None) }.ok()?;
+        while self.index(h).is_none() {
+            h = unsafe { GetWindow(h, GW_HWNDNEXT) }.ok()?;
+        }
+        Some(h)
+    }
+    pub fn within(&self, r: RECT) -> Vec<usize> {
+        band::hits(r, self.icons.iter().map(|i| i.win))
+    }
+    pub fn selected(&self) -> Vec<usize> {
         (0..self.icons.len()).filter(|n| self.icons[*n].st.selected).collect()
     }
-    fn select(&mut self, want: impl Fn(usize) -> bool) {
+    pub fn select(&mut self, want: impl Fn(usize) -> bool) {
         for n in 0..self.icons.len() {
             if self.icons[n].st.selected != want(n) {
                 self.icons[n].st.selected = want(n);
@@ -348,7 +367,7 @@ impl App {
     }
 }
 
-fn window(class: PCWSTR) -> Option<HWND> {
+pub fn window(class: PCWSTR) -> Option<HWND> {
     unsafe {
         let hi = GetModuleHandleW(None).ok()?;
         CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class, w!(""), WS_POPUP, 0, 0, 10, 10, None, None, Some(hi.into()), None).ok()
@@ -374,7 +393,7 @@ fn order() {
                 if is_desktop(h) {
                     desktop = true;
                 } else {
-                    let ours = matches!(class_of(h).as_str(), "SmoothClock" | "SmoothDeskHost");
+                    let ours = matches!(class_of(h).as_str(), "SmoothClock" | "SmoothDeskHost" | "SmoothDeskBand");
                     wrong |= seen && !ours && IsWindowVisible(h).as_bool();
                     before = Some(h);
                 }
@@ -393,6 +412,7 @@ fn order() {
 unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
     order();
     if let Some(h) = with(|a| a.host) {
+        band::front(h);
         // Порядок окон меняется и после этого события.
         unsafe {
             SetTimer(Some(h), DESK, 200, None);
@@ -909,6 +929,7 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 KEEP => {
                     shell::windows_icons(false);
+                    band::front(h);
                     // Порядок окон меняют и без нас; пока что-то в руке, плитка и должна быть сверху.
                     if with(|a| a.drag.is_none()) == Some(true) {
                         order();
@@ -918,12 +939,13 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     let _ = KillTimer(Some(h), SAVE);
                     with(|a| a.set.save());
                 }
+                band::TIMER => band::follow(h),
                 DESK => {
                     let _ = KillTimer(Some(h), DESK);
                     order();
                 }
                 // Пока что-то тащат или открыто меню, номера плиток не должны меняться.
-                RELOAD | REREAD if BUSY.get() || RENAME.get().is_some() || with(|a| a.drag.is_some()) != Some(false) => {}
+                RELOAD | REREAD if BUSY.get() || RENAME.get().is_some() || band::busy() || with(|a| a.drag.is_some()) != Some(false) => {}
                 RELOAD => {
                     let _ = KillTimer(Some(h), RELOAD);
                     reload();
@@ -968,6 +990,7 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_CLOSE => {}
             BYE => leave(),
             WISH => choose(w.0 as u32),
+            band::START => band::start(h, l),
             WM_ENDSESSION => {
                 with(|a| a.set.save());
             }
@@ -1011,7 +1034,7 @@ pub fn run() {
         }
         let _ = OleInitialize(None);
         let (Ok(hi), Ok(desk)) = (GetModuleHandleW(None), shell::folder()) else { return };
-        for (name, f) in [(CLASS, host as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (TILE, tile)] {
+        for (name, f) in [(CLASS, host as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (TILE, tile), (CLASS_BAND, band::window)] {
             let c = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(f), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), ..Default::default() };
             RegisterClassW(&c);
         }
@@ -1039,6 +1062,7 @@ pub fn run() {
         });
         shell::windows_icons(false);
         order();
+        band::front(h);
         SetTimer(Some(h), KEEP, 4000, None);
         SetTimer(Some(h), DESK, 500, None);
 
@@ -1070,6 +1094,7 @@ pub fn run() {
             let _ = TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+        band::end();
         let _ = UnhookWinEvent(hook);
         for w in watch {
             let _ = SHChangeNotifyDeregister(w);
