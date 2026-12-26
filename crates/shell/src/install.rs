@@ -190,8 +190,23 @@ fn write_settings(m: serde_json::Map<String, serde_json::Value>) -> Result<(), S
 fn line_of(m: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
     m.get("statusLine")?.get("command")?.as_str()
 }
+/// PowerShell takes a path in quotes for a text and does not run it, and a path with other letters may
+/// not survive the way through a shell. Only a plain one works everywhere.
+fn plain(path: &str) -> bool {
+    path.is_ascii() && !path.contains([' ', '"', '\'', '&', '(', ')'])
+}
+/// The program the status line runs: this one, or a copy of it in a place with a plain path.
+fn line_exe() -> (PathBuf, bool) {
+    let here = PathBuf::from(util::short_path(&exe()));
+    if plain(&here.to_string_lossy()) {
+        (here, false)
+    } else {
+        (util::data_dir().join("smooth-line.exe"), true)
+    }
+}
 pub fn claude_ready() -> bool {
-    read_settings().is_ok_and(|m| line_of(&m).is_some_and(|c| c.contains(FLAG)))
+    let works = |c: &str| c.split_once(FLAG).is_some_and(|(path, _)| plain(path.trim()) && Path::new(path.trim()).is_file());
+    read_settings().is_ok_and(|m| line_of(&m).is_some_and(works))
 }
 /// Called only when the user asks for it.
 pub fn claude_setup() -> Result<(), String> {
@@ -212,7 +227,12 @@ pub fn claude_setup() -> Result<(), String> {
         std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
     }
     // Runs in whatever shell Claude Code uses: forward slashes work in all of them.
-    let path = util::short_path(&exe()).replace('\\', "/");
+    let (path, copied) = line_exe();
+    if copied {
+        std::fs::create_dir_all(util::data_dir()).map_err(|e| e.to_string())?;
+        std::fs::copy(exe(), &path).map_err(|e| e.to_string())?;
+    }
+    let path = util::short_path(&path).replace('\\', "/");
     let path = if path.contains(' ') { format!("\"{path}\"") } else { path };
     let mut line = m.get("statusLine").and_then(|l| l.as_object()).cloned().unwrap_or_default();
     line.insert("type".into(), "command".into());
@@ -275,4 +295,14 @@ pub fn claude_line() {
         out += &format!(" · {} {:.0}%{left}", if w.length < 86400 { "5h" } else { "7d" }, ai.shown(w.used / 100.0) * 100.0);
     }
     println!("{out}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_plain_path_works_in_every_shell() {
+        assert!(plain("C:/Users/me/AppData/Local/Smooth/smooth-line.exe"));
+        assert!(!plain("\"D:/My programs/smooth.exe\"") && !plain("D:/Программы/smooth.exe"));
+    }
 }
