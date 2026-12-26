@@ -88,6 +88,7 @@ pub mod g {
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     /// Drawn with a leaf: Windows is saving energy.
     pub const SAVING: [char; 11] = ['\u{E863}', '\u{E864}', '\u{E865}', '\u{E866}', '\u{E867}', '\u{E868}', '\u{E869}', '\u{E86A}', '\u{E86B}', '\u{EA94}', '\u{EA95}'];
+    pub const NEWS: char = '\u{E789}';
     pub const PLANE: char = '\u{E709}';
     pub const HOTSPOT: char = '\u{E704}';
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
@@ -296,7 +297,19 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.p.fill(r, 12.0, self.c.well);
-        let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
+        let inner = r.inset(3.0, 3.0);
+        let mut cells = inner.columns(items.len(), 3.0);
+        // Equal parts look calmest. Where a word would be cut, each part is as wide as its word needs.
+        let need: Vec<f32> = items.iter().map(|i| self.p.measure(&i.0, 12.5, 600) + 10.0).collect();
+        if need.iter().zip(&cells).any(|(n, c)| *n > c.w) {
+            let gaps = 3.0 * (items.len().max(1) - 1) as f32;
+            let spare = (inner.w - gaps - need.iter().sum::<f32>()) / items.len().max(1) as f32;
+            let mut x = inner.x;
+            for (c, n) in cells.iter_mut().zip(&need) {
+                *c = rect(x, inner.y, (n + spare).max(20.0), inner.h);
+                x += c.w + 3.0;
+            }
+        }
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
                 self.p.fill(cell, 9.5, self.c.raised);

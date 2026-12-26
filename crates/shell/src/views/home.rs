@@ -215,12 +215,13 @@ fn timer(ui: &mut Ui, r: Rect) {
         ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
         return;
     }
-    let focus = a.cut_right(118.0);
-    let m = st.cfg.home.focus_minutes;
-    ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
+    let label = format!("{} {}", tr("Focus"), st.cfg.home.focus_minutes);
+    // Longer words get more room, up to what the timer beside it can spare.
+    let focus = a.cut_right((ui.p.measure(&label, 13.0, 600) + 48.0).clamp(118.0, 146.0));
+    ui.button(focus, Some(g::FOCUS), &label, Kind::Primary, Act::Focus);
     a.cut_right(8.0);
     for n in [15, 5] {
-        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} min"), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
+        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", smooth_core::i18n::unit("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
         a.cut_right(6.0);
     }
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;

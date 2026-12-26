@@ -71,6 +71,7 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    News,
     Limits,
     Agents,
     /// Is there a new version?
@@ -231,7 +232,8 @@ pub fn file(name: &str) -> PathBuf {
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
-        let cfg = Config::load(&file("config.toml"));
+        let mut cfg = Config::load(&file("config.toml"));
+        cfg.place_news();
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -244,6 +246,7 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.news = store::load(&file("news.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -326,7 +329,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -629,6 +632,13 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::News => {
+                let c = &self.st.cfg;
+                if c.bar.order.contains(&Island::News) && !c.news.channels.is_empty() {
+                    jobs::news(&self.link, c.news.channels.iter().map(|c| c.name.clone()).collect());
+                    self.after(Tick::News, 10 * 60_000);
+                }
+            }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
@@ -712,7 +722,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::News] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1024,6 +1034,20 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::News(posts, failed) => {
+                let now = util::now();
+                if st.news.seen == 0 && !posts.is_empty() {
+                    // The first time everything is new, which says nothing.
+                    st.news.seen = now;
+                }
+                st.news.posts = smooth_core::news::merge(&st.news.posts, posts, &st.cfg.news.channels, now);
+                st.news_failed = failed;
+                // Pictures go when their posts do.
+                let posts = &st.news.posts;
+                st.icons.borrow_mut().retain(|k, _| k.strip_prefix(jobs::NEWS).is_none_or(|k| posts.iter().any(|p| k.split_once(' ').is_some_and(|(id, _)| id == format!("{}/{}", p.channel, p.id)))));
+                self.dirty |= topic::NEWS;
+                let _ = store::save(&file("news.json"), &self.st.news);
             }
             Msg::Limits(accounts, found) => {
                 if st.accounts != accounts || st.found != found {
@@ -1596,6 +1620,13 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::News) => {
+                self.st.news_before = self.st.news.seen;
+                self.st.news.seen = util::now();
+                self.dirty |= topic::NEWS;
+                let _ = store::save(&file("news.json"), &self.st.news);
+                self.at(Tick::News, Instant::now());
+            }
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -2009,6 +2040,14 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.news.channels != now.news.channels || was.bar.order != now.bar.order {
+            let names = &now.news.channels;
+            self.st.news.posts.retain(|p| names.iter().any(|c| c.name.eq_ignore_ascii_case(&p.channel)));
+            if self.st.news_topic.as_ref().is_some_and(|t| !names.iter().any(|c| c.topic == *t)) {
+                self.st.news_topic = None;
+            }
+            self.at(Tick::News, Instant::now());
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

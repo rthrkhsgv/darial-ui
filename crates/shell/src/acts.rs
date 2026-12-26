@@ -332,6 +332,10 @@ impl App {
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {
                 wallpaper::set(&p);
             }),
+            Act::NewsTopic(t) => {
+                self.st.news_topic = t;
+                self.dirty |= topic::NEWS;
+            }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;
@@ -570,6 +574,17 @@ impl App {
                     });
                 }
             }
+            Field::News => match smooth_core::news::channel(&text, tr("Other")) {
+                Some(new) => {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| {
+                        c.news.channels.retain(|x| !x.name.eq_ignore_ascii_case(&new.name));
+                        c.news.channels.push(new);
+                    });
+                }
+                None => self.say(tr("This is not the name of a channel"), "@name"),
+            },
             Field::Limits => {
                 // Explorer copies paths in quotes.
                 let from = text.trim().trim_matches('"').to_string();

@@ -106,6 +106,8 @@ pub enum Field {
     WifiPassword,
     Town,
     Github,
+    /// `@channel topic`
+    News,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -209,6 +211,8 @@ pub enum Act {
     TrayMenu(usize),
     Wallpaper(String),
     ScreenDay(i64),
+    /// Only the news of this topic.
+    NewsTopic(Option<String>),
     Url(String),
     Reveal(String),
     Copy(String),
@@ -399,6 +403,12 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    pub news: smooth_core::news::Kept,
+    /// What is newer than this was not there when the list was open before.
+    pub news_before: i64,
+    pub news_topic: Option<String>,
+    /// Channels whose page could not be read.
+    pub news_failed: Vec<String>,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -485,6 +495,10 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            news: Default::default(),
+            news_before: 0,
+            news_topic: None,
+            news_failed: vec![],
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],

@@ -105,11 +105,25 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Tray,
+    News,
 }
 
 impl Island {
-    pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray];
+    pub const ALL: &'static [Island] = &[
+        Island::Status,
+        Island::Pill,
+        Island::Apps,
+        Island::Memory,
+        Island::Cpu,
+        Island::Disk,
+        Island::Network,
+        Island::Ai,
+        Island::Github,
+        Island::ScreenTime,
+        Island::Wallpaper,
+        Island::Tray,
+        Island::News,
+    ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -129,6 +143,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub news: News,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -268,6 +283,29 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+}
+
+/// Posts of Telegram channels.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct News {
+    pub hide_ads: bool,
+    /// The island has been given its place on the bar once. After that the user decides.
+    pub placed: bool,
+    pub channels: Vec<crate::news::Channel>,
+}
+impl Default for News {
+    fn default() -> Self {
+        let of = |(topic, names): (&str, &[&str])| names.iter().map(|n| crate::news::Channel { name: n.to_string(), topic: topic.into() }).collect::<Vec<_>>();
+        let all: [(&str, &[&str]); 5] = [
+            ("ИИ", &["ai_machinelearning_big_data", "data_secrets", "hiaimedia"]),
+            ("АПЛ", &["tg_epl"]),
+            ("Челси", &["tg_chelsea_news"]),
+            ("Атлетико", &["amfans"]),
+            ("Осетия", &["newsvladikavkaz", "region15_info", "chpvladik", "amsvld"]),
+        ];
+        Self { hide_ads: true, placed: false, channels: all.into_iter().flat_map(of).collect() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -420,6 +458,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            news: section(&t, "news"),
         };
         c.repair();
         c
@@ -447,6 +486,16 @@ impl Config {
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
         }
         Config::parse(&t)
+    }
+    /// Once, the news take the place of the AI limits.
+    pub fn place_news(&mut self) {
+        if std::mem::replace(&mut self.news.placed, true) || self.bar.order.contains(&Island::News) {
+            return;
+        }
+        match self.bar.order.iter().position(|i| *i == Island::Ai) {
+            Some(i) => self.bar.order[i] = Island::News,
+            None => self.bar.order.push(Island::News),
+        }
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
@@ -478,6 +527,17 @@ mod tests {
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 
+    #[test]
+    fn news_replace_the_limits_once() {
+        let mut c = Config::default();
+        c.place_news();
+        assert!(c.bar.order.contains(&Island::News) && !c.bar.order.contains(&Island::Ai));
+        c.bar.order.retain(|i| *i != Island::News);
+        c.place_news();
+        assert!(!c.bar.order.contains(&Island::News), "taken off by the user, it stays off");
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!((again.news.placed, again.news.channels.len()), (true, 10));
+    }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
         let mut c = Config::parse("[bar]\norder = [\"status\", \"pill\", \"apps\"]");

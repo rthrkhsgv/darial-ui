@@ -54,6 +54,8 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    /// Posts, and the channels that could not be read.
+    News(Vec<smooth_core::news::Post>, Vec<String>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -102,7 +104,7 @@ impl Link {
 }
 
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.
-pub struct Loader(Sender<String>);
+pub struct Loader(Sender<String>, Sender<String>);
 impl Loader {
     pub fn new(link: &Link) -> Loader {
         let (tx, rx) = channel::<String>();
@@ -115,10 +117,21 @@ impl Loader {
                 link.send(Msg::Icon(key, p));
             });
         }
-        Loader(tx)
+        // These come from the network. They must not keep the icons of apps waiting.
+        let (far, rx) = channel::<String>();
+        let rx = Arc::new(Mutex::new(rx));
+        for _ in 0..2 {
+            let (rx, link) = (rx.clone(), link.clone());
+            thread("news pictures", move || loop {
+                let Ok(key) = rx.lock().unwrap().recv() else { return };
+                let p = news_picture(&key);
+                link.send(Msg::Icon(key, p));
+            });
+        }
+        Loader(tx, far)
     }
     pub fn load(&self, key: String) {
-        let _ = self.0.send(key);
+        let _ = if key.starts_with(NEWS) { &self.1 } else { &self.0 }.send(key);
     }
 }
 
@@ -350,6 +363,45 @@ pub fn github(link: &Link, user: &str) {
     thread("github", move || {
         if let Ok(t) = os::web::get(&url) {
             link.send(Msg::Github(feeds::contributions(&t)));
+        }
+    });
+}
+
+/// Pictures of news: `news:channel/id address`.
+pub const NEWS: &str = "news:";
+fn news_dir() -> PathBuf {
+    data_dir().join("news")
+}
+fn news_picture(key: &str) -> Option<Pixels> {
+    let (post, url) = key.strip_prefix(NEWS)?.split_once(' ')?;
+    // Channel names are letters, digits and `_`.
+    let file = news_dir().join(format!("{}.jpg", post.replace('/', "-")));
+    if !file.exists() {
+        let b = os::web::fetch(url, 4 << 20, |_| {}).ok()?;
+        std::fs::create_dir_all(news_dir()).ok()?;
+        std::fs::write(&file, b).ok()?;
+    }
+    os::image::load(&file.to_string_lossy(), 176).ok()
+}
+/// The pages of the channels, one after the other.
+pub fn news(link: &Link, channels: Vec<String>) {
+    let link = link.clone();
+    thread("news", move || {
+        let (mut posts, mut failed) = (vec![], vec![]);
+        for c in channels {
+            let found = os::web::get(&format!("https://t.me/s/{c}")).map(|t| smooth_core::news::page(&t, &c)).unwrap_or_default();
+            if found.is_empty() {
+                failed.push(c);
+            }
+            posts.extend(found);
+        }
+        link.send(Msg::News(posts, failed));
+        // Pictures nobody has looked at for long.
+        for f in std::fs::read_dir(news_dir()).into_iter().flatten().flatten() {
+            let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 4 * 86400);
+            if old {
+                let _ = std::fs::remove_file(f.path());
+            }
         }
     });
 }

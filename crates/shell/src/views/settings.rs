@@ -179,6 +179,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
+        Island::News => tr("News"),
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
     }
@@ -436,6 +437,17 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
+            l.section(tr("News"));
+            for ch in &cfg.news.channels {
+                let failed = st.news_failed.contains(&ch.name);
+                let sub = if failed { format!("{} · {}", ch.topic, tr("could not be read")) } else { ch.topic.clone() };
+                let gone = ch.name.clone();
+                l.button(&format!("@{}", ch.name), &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.news.channels.retain(|x| x.name != gone))));
+            }
+            l.field(tr("Add a channel"), tr("Its name and a topic: @name Sport"), Field::News, "@name");
+            l.toggle(tr("Hide advertising"), tr("Posts marked as paid, and bookmakers"), cfg.news.hide_ads, |c| c.news.hide_ads ^= true);
+            let on = cfg.bar.order.contains(&Island::News);
+            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::News) } else { c.bar.order.push(Island::News) })));
             l.section(tr("Calendars"));
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
                 l.button(

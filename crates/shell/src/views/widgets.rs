@@ -32,6 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
+            Island::News => (440.0, 680.0f32.min(max)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -132,6 +133,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
+        Island::News => news(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
@@ -405,6 +407,99 @@ fn streak(st: &State, today: Date) -> u64 {
     (start..400i64).take_while(|i| n(today.add(-i)) > 0).count() as u64
 }
 
+/// Posts that came since the list was last open.
+pub fn unread(st: &State) -> usize {
+    news_shown(st, None).filter(|p| p.at > st.news.seen).count()
+}
+fn news_shown<'a>(st: &'a State, topic: Option<&'a str>) -> impl Iterator<Item = &'a smooth_core::news::Post> {
+    smooth_core::news::shown(&st.news.posts, &st.cfg.news.channels, st.cfg.news.hide_ads, topic)
+}
+const POST: f32 = 104.0;
+const POSTS: usize = 80;
+fn news(ui: &mut Ui, mut a: Rect) {
+    let st = ui.st;
+    let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
+    title(ui, &mut a, tr("News"), "");
+    ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Feeds)));
+    a.cut_top(4.0);
+    let topics = smooth_core::news::topics(&st.cfg.news.channels);
+    if topics.len() > 1 {
+        let mut items = vec![(tr("All").to_string(), st.news_topic.is_none(), Act::NewsTopic(None))];
+        items.extend(topics.into_iter().take(6).map(|t| (t.clone(), st.news_topic.as_ref() == Some(&t), Act::NewsTopic(Some(t)))));
+        ui.segments(a.cut_top(36.0), &items);
+        a.cut_top(10.0);
+    }
+    let n = news_shown(st, st.news_topic.as_deref()).take(POSTS).count();
+    if n == 0 {
+        let failed = !st.cfg.news.channels.is_empty() && st.news_failed.len() == st.cfg.news.channels.len();
+        ui.empty(a, g::NEWS, if failed { tr("Telegram does not answer") } else { tr("Nothing here yet") }, if failed { tr("Its page t.me cannot be reached from this network") } else { "" });
+        return;
+    }
+    ui.out.body = Some((a, n as f32 * POST));
+}
+fn news_list(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let posts: Vec<_> = news_shown(st, st.news_topic.as_deref()).take(POSTS).cloned().collect();
+    for p in &posts {
+        let r = a.cut_top(POST);
+        let r = rect(r.x, r.y, r.w, r.h - 8.0);
+        let spot = ui.spot(r, &p.name, 16.0, Act::Url(p.link()));
+        spot.detail = p.text.clone();
+        spot.alt = Act::Url(p.page());
+        if !ui.p.sees(r) {
+            continue;
+        }
+        ui.card(r);
+        let mut q = r.inset(14.0, 10.0);
+        if let Some(url) = &p.picture {
+            let pic = q.cut_right(76.0);
+            q.cut_right(12.0);
+            match st.icon(&format!("{}{}/{} {url}", crate::jobs::NEWS, p.channel, p.id)) {
+                Some(b) => ui.p.image(&b, pic, 10.0, 1.0),
+                None => ui.p.fill(pic, 10.0, c.track),
+            }
+            if p.video {
+                let mid = pic.center(28.0, 28.0);
+                ui.p.circle(mid.cx(), mid.cy(), 14.0, smooth_core::color::Color::BLACK.alpha(0.55));
+                ui.p.icon(g::PLAY, mid, 12.0, smooth_core::color::Color::WHITE);
+            }
+        }
+        let mut head = q.cut_top(18.0);
+        q.cut_top(4.0);
+        if p.at > st.news_before {
+            ui.p.circle(head.x + 3.0, head.cy(), 3.0, c.accent);
+            head.cut_left(11.0);
+        }
+        let ago = super::home::ago(st, p.at);
+        let w = ui.p.measure(&ago, 12.0, 400) + 4.0;
+        ui.right(&ago, head.cut_right(w), 12.0, 400, c.faint);
+        head.cut_right(8.0);
+        ui.text(&p.name, head, 12.5, 600, c.dim);
+        ui.para(&fitted(ui, &p.text, q), q, 13.0, c.text);
+    }
+}
+/// As many words as there is room for.
+fn fitted(ui: &Ui, s: &str, r: Rect) -> String {
+    // More than this never fits, and long posts take long to measure.
+    let s: String = s.replace('\n', " ").chars().take(260).collect();
+    let fits = |s: &str| ui.p.shared().measure(s, 13.0, 400, Some(r.w)).1 <= r.h + 1.0;
+    if fits(&s) {
+        return s;
+    }
+    let all: Vec<char> = s.chars().collect();
+    let (mut lo, mut hi) = (0, all.len());
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        let t: String = all[..mid].iter().collect::<String>() + "…";
+        if fits(&t) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    all[..lo].iter().collect::<String>().trim_end().to_string() + "…"
+}
+
 fn screen(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let today = st.today();
@@ -537,6 +632,9 @@ pub fn body(ui: &mut Ui, w: &What) {
             plan(ui, rect(r.x, r.y, r.w, r.h - 10.0), p);
         }
         return;
+    }
+    if *w == What::Widget(Island::News) {
+        return news_list(ui, a);
     }
     if *w != What::Widget(Island::Wallpaper) {
         return;

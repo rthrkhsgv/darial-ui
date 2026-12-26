@@ -97,6 +97,7 @@ fn detail(st: &State, i: Island) -> String {
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
             what + &all.join(", ")
         }
+        Island::News => super::widgets::unread(st).to_string(),
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         _ => String::new(),
     }
@@ -133,6 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
+        Island::News => w("News"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Status | Island::Apps | Island::Tray => None,
@@ -419,6 +421,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
+            }
+        }
+        Island::News => {
+            let n = super::widgets::unread(st);
+            f.icon(g::NEWS, 15.0, if n > 0 { c.accent } else { c.dim });
+            f.gap(8.0);
+            if n > 0 {
+                f.text(&if n > 99 { "99+".to_string() } else { n.to_string() }, 13.0, 600, c.text);
+            } else {
+                f.text(tr("News"), 12.5, 400, c.dim);
             }
         }
         Island::ScreenTime => {
