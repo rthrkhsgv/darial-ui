@@ -1,0 +1,691 @@
+//! Планета: стеклянный шар, который крутят. Щелчок по нему показывает город, время и погоду, звезда оставляет город на столе.
+pub mod places;
+
+use crate::days::Day;
+use crate::globe::{self, dot3, vec, Ball, Paints, Skin, Turn};
+use crate::host::{self, Cx, Field, Item, Spec, Widget};
+use crate::ink::{self, bar, sign, sky, Ink, Sign, Weight};
+use crate::say::{self, clock, tr};
+use crate::sheet::Frost;
+use places::{Air, City};
+use serde_json::{json, Value};
+use smooth_shapes::color::Color;
+use std::any::Any;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Instant;
+use tiny_skia::*;
+use windows::core::*;
+
+pub const CLASS: PCWSTR = w!("SmoothWorld");
+
+const W: f32 = 268.0;
+const R: f32 = 104.0;
+const MID: (f32, f32) = (W / 2.0, 16.0 + R);
+const LEFT: f32 = 14.0;
+const HEAD: f32 = 236.0;
+const HEAD_H: f32 = 60.0;
+const ROW: f32 = 40.0;
+const GAP: f32 = 7.0;
+const FIND: [f32; 4] = [W - 50.0, 190.0, 34.0, 34.0];
+const LIMIT: usize = 8;
+
+const TICK: usize = 1;
+const SPIN: usize = 2;
+const AIR: usize = 3;
+const BACK: usize = 4;
+const ASK: usize = 5;
+
+const NET: usize = 1;
+const SOLID: usize = 2;
+const NIGHT: usize = 3;
+const HOME: usize = 4;
+const SEARCH: usize = 5;
+const FAV: usize = 100;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Spot {
+    Ball,
+    Find,
+    Head,
+    Star,
+    Row(usize),
+    /// Крестик у города на столе.
+    Drop(usize),
+    Hit(usize),
+    None,
+}
+enum Motion {
+    Still,
+    /// Крутится сама после броска: градусов в секунду.
+    Free(f32, f32, Instant),
+    /// Поворачивается к городу.
+    To(Turn, Turn, Instant),
+}
+struct Search {
+    q: String,
+    hits: Vec<City>,
+    on: usize,
+    waits: bool,
+}
+enum News {
+    Air(Vec<(String, Air)>),
+    Cities(String, Vec<City>),
+}
+pub struct World {
+    ink: Rc<Ink>,
+    frost: Option<Frost>,
+    /// Всё, кроме самой планеты: на каждом кадре вращения это не перерисовывается.
+    still: Option<Pixmap>,
+    turn: Turn,
+    motion: Motion,
+    skin: Skin,
+    night: bool,
+    home: City,
+    chosen: City,
+    favs: Vec<City>,
+    air: HashMap<String, Air>,
+    search: Option<Search>,
+    over: Spot,
+    held: Spot,
+    grab: (f32, f32),
+    last: Vec<(f32, f32, Instant)>,
+    moved: bool,
+    /// Насколько подвинуто время колёсиком, в секундах.
+    shift: i64,
+}
+
+fn inside(r: [f32; 4], x: f32, y: f32) -> bool {
+    x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]
+}
+fn head() -> [f32; 4] {
+    [LEFT, HEAD, W - LEFT * 2.0, HEAD_H]
+}
+fn row(n: usize) -> [f32; 4] {
+    [LEFT, HEAD + HEAD_H + GAP + n as f32 * (ROW + GAP), W - LEFT * 2.0, ROW]
+}
+const HIT: f32 = 36.0;
+fn hits(n: usize) -> [f32; 4] {
+    [LEFT, HEAD + HEAD_H + GAP, W - LEFT * 2.0, n.max(1) as f32 * HIT + 12.0]
+}
+fn star() -> [f32; 4] {
+    let h = head();
+    [h[0] + h[2] - 34.0, h[1] + 12.0, 30.0, 36.0]
+}
+
+/// Город пользователя: из настроек погоды, а без них — известный город с тем же временем.
+fn home() -> City {
+    if let Some((name, lat, lon)) = say::from().and_then(|h| h.home.clone()) {
+        let near = places::nearest(vec(lon, lat)).cloned();
+        if let Some(n) = near {
+            return if (n.lat - lat).abs() < 0.3 && (n.lon - lon).abs() < 0.4 { n } else { City { name, lat, lon, ..n } };
+        }
+    }
+    let (now, here) = crate::win::clock_now();
+    let all = places::cities();
+    all.iter().filter(|c| c.known && c.shift(now, None) == here).max_by_key(|c| c.zone == "Europe/Moscow").or(all.first()).cloned().expect("города есть")
+}
+
+/// Погода прошлого раза, если ей меньше двух часов: после перезапуска не придётся ждать сеть.
+fn remembered() -> HashMap<String, Air> {
+    let v: Value = host::read("air.json").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    if (crate::win::clock_now().0 - v["at"].as_i64().unwrap_or(0)).abs() > 7200 {
+        return HashMap::new();
+    }
+    v["air"].as_object().into_iter().flatten().filter_map(|(k, a)| Some((k.clone(), Air { temp: a[0].as_f64()? as f32, code: a[1].as_i64()?, day: a[2].as_bool()?, offset: a[3].as_i64()? }))).collect()
+}
+
+impl World {
+    pub fn spec() -> Option<Spec> {
+        let v: Value = host::read("world.json").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let home = home();
+        let favs = match v["favourites"].as_array() {
+            Some(a) => a.iter().filter_map(City::load).take(LIMIT).collect(),
+            // Чтобы сразу было видно, зачем это: пара городов для начала.
+            None => places::cities().iter().filter(|c| ["Asia/Tokyo", "America/New_York"].contains(&c.zone.as_str()) && c.known).fold(vec![], |mut a: Vec<City>, c| {
+                if !a.iter().any(|o| o.zone == c.zone) {
+                    a.push(c.clone());
+                }
+                a
+            }),
+        };
+        let chosen = City::load(&v["chosen"]).unwrap_or(home.clone());
+        let w = World {
+            ink: host::ink()?,
+            frost: None,
+            still: None,
+            turn: Turn { lon: globe::wrap(chosen.lon - 70.0), lat: 10.0 },
+            motion: Motion::Still,
+            skin: if v["skin"] == "solid" { Skin::Solid } else { Skin::Net },
+            night: v["night"].as_bool().unwrap_or(true),
+            home,
+            chosen,
+            favs,
+            air: remembered(),
+            search: None,
+            over: Spot::None,
+            held: Spot::None,
+            grab: (0.0, 0.0),
+            last: vec![],
+            moved: false,
+            shift: 0,
+        };
+        Some(Spec { class: CLASS, title: "Planet", file: Some("world.txt"), remove: "Remove the planet", first: (300.0, 4.0), widget: Box::new(w) })
+    }
+    fn save(&self) {
+        let v = json!({ "skin": if self.skin == Skin::Solid { "solid" } else { "net" }, "night": self.night, "chosen": self.chosen.save(), "favourites": self.favs.iter().map(City::save).collect::<Vec<_>>() });
+        host::write("world.json", &v.to_string());
+    }
+    fn now(&self) -> i64 {
+        crate::win::clock_now().0 + self.shift
+    }
+    fn ball(&self, k: f32) -> Ball {
+        Ball { x: MID.0 * k, y: MID.1 * k, r: R * k, turn: self.turn }
+    }
+    fn spot(&self, x: f32, y: f32) -> Spot {
+        if inside(FIND, x, y) {
+            return Spot::Find;
+        }
+        if (x - MID.0).hypot(y - MID.1) < R {
+            return Spot::Ball;
+        }
+        if let Some(s) = &self.search {
+            let r = hits(s.hits.len());
+            if inside(r, x, y) {
+                return s.hits.get(((y - r[1] - 6.0) / HIT).max(0.0) as usize).map_or(Spot::None, |_| Spot::Hit(((y - r[1] - 6.0) / HIT).max(0.0) as usize));
+            }
+            return if inside(head(), x, y) { Spot::Find } else { Spot::None };
+        }
+        if inside(star(), x, y) {
+            return Spot::Star;
+        }
+        if inside(head(), x, y) {
+            return Spot::Head;
+        }
+        for n in 0..self.favs.len() {
+            let r = row(n);
+            if inside(r, x, y) {
+                return if x > r[0] + r[2] - 24.0 && matches!(self.over, Spot::Row(_) | Spot::Drop(_)) { Spot::Drop(n) } else { Spot::Row(n) };
+            }
+        }
+        Spot::None
+    }
+    fn fly(&mut self, cx: &mut Cx) {
+        let to = Turn { lon: self.chosen.lon, lat: (self.chosen.lat * 0.75).clamp(-60.0, 60.0) };
+        if crate::win::moves() {
+            self.motion = Motion::To(self.turn, to, Instant::now());
+            cx.timer(SPIN, Some(15));
+        } else {
+            self.turn = to;
+        }
+    }
+    fn choose(&mut self, c: City, cx: &mut Cx) {
+        self.chosen = c;
+        self.still = None;
+        self.save();
+        self.fly(cx);
+        if !self.air.contains_key(&self.chosen.key()) {
+            self.weather(cx);
+        }
+        cx.redraw();
+    }
+    fn weather(&self, cx: &mut Cx) {
+        let mut all = vec![self.home.clone(), self.chosen.clone()];
+        all.extend(self.favs.iter().cloned());
+        all.dedup_by(|a, b| a.same(b));
+        cx.job(move || News::Air(places::air(&all)));
+        cx.timer(AIR, Some(20 * 60_000));
+    }
+    fn starred(&self) -> Option<usize> {
+        self.favs.iter().position(|c| c.same(&self.chosen))
+    }
+    fn toggle(&mut self, cx: &mut Cx) {
+        match self.starred() {
+            Some(n) => {
+                self.favs.remove(n);
+            }
+            None if self.favs.len() < LIMIT => self.favs.push(self.chosen.clone()),
+            None => {}
+        }
+        self.save();
+        self.still = None;
+        cx.resize();
+    }
+    fn look(&mut self, cx: &mut Cx) {
+        self.shift = 0;
+        self.search = Some(Search { q: String::new(), hits: self.favs.first().map(|_| vec![]).unwrap_or_default(), on: 0, waits: false });
+        self.still = None;
+        let p = self.frost.as_ref().map(|f| f.palette);
+        let (back, ink) = p.map_or((Color::BLACK, Color::WHITE), |p| (p.solid.mix(p.text, 0.10), p.text));
+        let h = head();
+        cx.resize();
+        cx.field(Some(Field { id: 1, at: [h[0] + 40.0, h[1] + 15.0, h[2] - 60.0, 30.0], text: String::new(), hint: tr("Any city").into(), size: 14.0, back, ink }));
+    }
+    fn stop(&mut self, cx: &mut Cx) {
+        if self.search.take().is_some() {
+            self.still = None;
+            cx.field(None);
+            cx.resize();
+        }
+    }
+    fn tick(cx: &mut Cx) {
+        cx.timer(TICK, Some(60_050 - crate::win::clock_ms() as u32 % 60_000));
+    }
+    /// Время в городе и подпись под названием.
+    fn times(&self, c: &City) -> (String, String, i64) {
+        let now = self.now();
+        let (there, here) = (c.shift(now, self.air.get(&c.key())), crate::win::clock_now().1);
+        let local = now + there;
+        let (day, today) = (Day::of(local.div_euclid(86400)), Day::of((now + here).div_euclid(86400)));
+        let s = local.rem_euclid(86400);
+        let mut note = vec![];
+        match day.number() - today.number() {
+            1 => note.push(tr("tomorrow").to_string()),
+            -1 => note.push(tr("yesterday").to_string()),
+            _ => {}
+        }
+        let d = there - here;
+        if d != 0 {
+            note.push(format!("{}{}", if d > 0 { "+" } else { "−" }, say::span(d.abs())));
+        }
+        (clock((s / 3600) as u32, (s / 60 % 60) as u32), note.join(" · "), s)
+    }
+    fn temp(&self, c: &City) -> Option<String> {
+        let t = self.air.get(&c.key())?.temp;
+        let t = if say::from().is_some_and(|h| h.fahrenheit) { t * 1.8 + 32.0 } else { t };
+        let n = t.round() as i32;
+        Some(format!("{}{}°", if n < 0 { "−" } else if n > 0 { "+" } else { "" }, n.abs()))
+    }
+    fn weather_sign(&self, p: &mut Pixmap, c: &City, x: f32, y: f32, side: f32) {
+        // Подвинутое время погоды не знает, но день там или ночь — знает.
+        let up = dot3(vec(c.lon, c.lat), globe::sun(self.now())) > -0.01;
+        let a = self.air.get(&c.key());
+        ink::weather(p, a.map_or(ink::Sky::Clear, |a| sky(a.code)), a.filter(|_| self.shift == 0).map_or(up, |a| a.day), x, y, side);
+    }
+    /// Всё неподвижное.
+    fn compose(&self, f: &Frost) -> Pixmap {
+        let k = f.k;
+        let (w, h) = self.size();
+        let mut p = Pixmap::new((w * k).round() as u32, (h * k).round() as u32).expect("размер больше нуля");
+        let c = f.palette;
+        let i = &self.ink;
+        let z = |r: [f32; 4]| r.map(|v| v * k);
+        f.ball(&mut p, MID.0 * k, MID.1 * k, R * k);
+        let r = head();
+        f.pane(&mut p, z(r), 20.0 * k, None);
+        if let Some(s) = &self.search {
+            sign(&mut p, Sign::Search, (r[0] + 24.0) * k, (r[1] + r[3] / 2.0) * k, 18.0 * k, c.dim);
+            bar(&mut p, z([r[0] + 36.0, r[1] + 12.0, r[2] - 50.0, 36.0]), 11.0 * k, c.solid.mix(c.text, 0.10));
+            let l = hits(s.hits.len());
+            f.pane(&mut p, z(l), 18.0 * k, None);
+            if s.hits.is_empty() {
+                let t = if s.waits { tr("Searching…") } else if s.q.is_empty() { tr("Type the name of a city") } else { tr("No such city") };
+                i.mid(&mut p, t, Weight::Text, W / 2.0 * k, (l[1] + 28.0) * k, 12.5 * k, c.dim);
+            }
+            for (n, city) in s.hits.iter().enumerate() {
+                let y = l[1] + 6.0 + n as f32 * HIT;
+                if n == s.on {
+                    bar(&mut p, z([l[0] + 6.0, y, l[2] - 12.0, HIT]), 12.0 * k, c.text.alpha(0.10));
+                }
+                let room = l[2] - 90.0;
+                let name = i.clip(&city.name, Weight::Bold, 13.0 * k, room * k);
+                i.put(&mut p, &name, Weight::Bold, (l[0] + 18.0) * k, (y + 15.5) * k, 13.0 * k, c.text);
+                i.put(&mut p, &i.clip(&city.country, Weight::Text, 11.0 * k, room * k), Weight::Text, (l[0] + 18.0) * k, (y + 29.0) * k, 11.0 * k, c.dim);
+                i.right(&mut p, &self.times(city).0, Weight::Text, (l[0] + l[2] - 18.0) * k, (y + 22.5) * k, 13.5 * k, c.text);
+            }
+            return p;
+        }
+        let (time, note, _) = self.times(&self.chosen);
+        let edge = (r[0] + r[2] - 36.0) * k;
+        let big = i.fit(&time, Weight::Light, 23.0 * k, 70.0 * k);
+        let room = r[2] - 46.0 - 36.0 - 8.0 - i.width(&time, Weight::Light, big) / k;
+        self.weather_sign(&mut p, &self.chosen, (r[0] + 26.0) * k, (r[1] + 30.0) * k, 28.0 * k);
+        let size = i.fit(&self.chosen.name, Weight::Bold, 14.5 * k, room * k).max(11.5 * k);
+        i.put(&mut p, &i.clip(&self.chosen.name, Weight::Bold, size, room * k), Weight::Bold, (r[0] + 46.0) * k, (r[1] + 26.0) * k, size, c.text);
+        let under = if self.shift != 0 {
+            format!("{}{}", if self.shift > 0 { "+" } else { "−" }, say::span(self.shift.abs()))
+        } else if note.is_empty() {
+            self.chosen.country.clone()
+        } else {
+            note
+        };
+        let room = r[2] - 46.0 - 36.0 - 8.0 - self.temp(&self.chosen).map_or(0.0, |t| i.width(&t, Weight::Text, 12.5));
+        i.put(&mut p, &i.clip(&under, Weight::Text, 11.5 * k, room * k), Weight::Text, (r[0] + 46.0) * k, (r[1] + 43.0) * k, 11.5 * k, if self.shift != 0 { c.accent } else { c.dim });
+        i.right(&mut p, &time, Weight::Light, edge, (r[1] + 29.0) * k, big, c.text);
+        if let Some(t) = self.temp(&self.chosen) {
+            i.right(&mut p, &t, Weight::Text, edge, (r[1] + 46.0) * k, 12.5 * k, c.dim);
+        }
+        let s = star();
+        let on = self.starred().is_some();
+        let col = if on { c.accent.mix(Color::WHITE, 0.15) } else if self.over == Spot::Star { c.text } else { c.faint };
+        sign(&mut p, Sign::Star(on), (s[0] + s[2] / 2.0) * k, (s[1] + s[3] / 2.0) * k, 19.0 * k, col);
+        for (n, city) in self.favs.iter().enumerate() {
+            let r = row(n);
+            f.pane(&mut p, z(r), 15.0 * k, None);
+            let y = r[1] + r[3] / 2.0;
+            if matches!(self.over, Spot::Row(m) | Spot::Drop(m) if m == n) {
+                bar(&mut p, z([r[0] + 1.5, r[1] + 1.5, r[2] - 3.0, r[3] - 3.0]), 14.0 * k, c.text.alpha(0.06));
+            }
+            self.weather_sign(&mut p, city, (r[0] + 24.0) * k, y * k, 21.0 * k);
+            let (time, _, _) = self.times(city);
+            let mut end = r[0] + r[2] - 14.0;
+            if matches!(self.over, Spot::Row(m) | Spot::Drop(m) if m == n) {
+                sign(&mut p, Sign::Close, (end - 1.0) * k, y * k, 13.0 * k, if self.over == Spot::Drop(n) { c.text } else { c.faint });
+                end -= 16.0;
+            }
+            i.right(&mut p, &time, Weight::Text, end * k, (y + 5.2) * k, 15.0 * k, c.text);
+            let wide = i.width(&time, Weight::Text, 15.0 * k) / k + 10.0;
+            let mut left = end - wide;
+            if let Some(t) = self.temp(city) {
+                i.right(&mut p, &t, Weight::Text, left * k, (y + 4.8) * k, 12.5 * k, c.dim);
+                left -= i.width(&t, Weight::Text, 12.5 * k) / k + 8.0;
+            }
+            let from = r[0] + 43.0;
+            i.put(&mut p, &i.clip(&city.name, Weight::Bold, 13.0 * k, (left - from) * k), Weight::Bold, from * k, (y + 4.8) * k, 13.0 * k, c.text);
+        }
+        p
+    }
+}
+
+impl Widget for World {
+    fn size(&self) -> (f32, f32) {
+        let end = match &self.search {
+            Some(s) => {
+                let r = hits(s.hits.len());
+                r[1] + r[3]
+            }
+            None if self.favs.is_empty() => HEAD + HEAD_H,
+            None => {
+                let r = row(self.favs.len() - 1);
+                r[1] + r[3]
+            }
+        };
+        (W, end + 16.0)
+    }
+    fn glass(&mut self, f: Frost) {
+        self.frost = Some(f);
+        self.still = None;
+    }
+    fn draw(&mut self) -> Pixmap {
+        let Some(f) = self.frost.take() else { return Pixmap::new(1, 1).expect("одна точка") };
+        let still = self.still.take().unwrap_or_else(|| self.compose(&f));
+        let mut p = still.clone();
+        self.still = Some(still);
+        let (k, b) = (f.k, self.ball(f.k));
+        let c = Paints { line: if f.palette.dark { Color::WHITE } else { f.palette.text }, accent: f.palette.accent.mix(Color::WHITE, if f.palette.dark { 0.25 } else { 0.0 }), dark: f.palette.dark };
+        globe::draw(&mut p, &b, self.skin, self.night.then(|| globe::sun(self.now())), &c, k);
+        for v in self.favs.iter().filter(|v| !v.same(&self.chosen)) {
+            globe::mark(&mut p, &b, vec(v.lon, v.lat), false, &c, k);
+        }
+        globe::mark(&mut p, &b, vec(self.chosen.lon, self.chosen.lat), true, &c, k);
+        f.gleam(&mut p, b.x, b.y, b.r);
+        let (x, y) = ((FIND[0] + FIND[2] / 2.0) * k, (FIND[1] + FIND[3] / 2.0) * k);
+        f.pane(&mut p, [x - 14.0 * k, y - 14.0 * k, 28.0 * k, 28.0 * k], 14.0 * k, None);
+        let on = self.over == Spot::Find;
+        sign(&mut p, if self.search.is_some() { Sign::Close } else { Sign::Search }, x, y, 16.0 * k, if on { f.palette.text } else { f.palette.dim });
+        self.frost = Some(f);
+        p
+    }
+    fn start(&mut self, cx: &mut Cx) {
+        self.fly(cx);
+        self.weather(cx);
+        Self::tick(cx);
+    }
+    fn press(&mut self, x: f32, y: f32, _: &mut Cx) -> bool {
+        self.held = self.spot(x, y);
+        self.grab = (x, y);
+        self.moved = false;
+        if self.held == Spot::Ball {
+            self.motion = Motion::Still;
+            self.last = vec![(x, y, Instant::now())];
+        }
+        // За карточку с городом виджет двигают.
+        !matches!(self.held, Spot::Head | Spot::None)
+    }
+    fn drag(&mut self, x: f32, y: f32, cx: &mut Cx) {
+        if self.held != Spot::Ball {
+            return;
+        }
+        self.moved |= (x - self.grab.0).hypot(y - self.grab.1) > 4.0;
+        if self.moved {
+            let (a, b, _) = *self.last.last().unwrap_or(&(x, y, Instant::now()));
+            self.turn = self.turn.roll(x - a, y - b, R);
+            self.last.push((x, y, Instant::now()));
+            if self.last.len() > 6 {
+                self.last.remove(0);
+            }
+            cx.redraw();
+        }
+    }
+    fn release(&mut self, x: f32, y: f32, cx: &mut Cx) {
+        let held = std::mem::replace(&mut self.held, Spot::None);
+        if held == Spot::Ball {
+            if !self.moved {
+                if let Some(c) = self.ball(1.0).pick(x, y).and_then(places::nearest) {
+                    self.stop(cx);
+                    self.choose(c.clone(), cx);
+                }
+                return;
+            }
+            // Брошенная планета ещё катится. Если палец перед этим замер — нет.
+            if let (Some(a), Some(b)) = (self.last.first(), self.last.last()) {
+                let t = (b.2 - a.2).as_secs_f32();
+                if t > 0.005 && b.2.elapsed().as_millis() < 60 && crate::win::moves() {
+                    let (vx, vy) = ((b.0 - a.0) / t, (b.1 - a.1) / t);
+                    if vx.hypot(vy) > 40.0 {
+                        self.motion = Motion::Free(vx.clamp(-1600.0, 1600.0), vy.clamp(-900.0, 900.0), Instant::now());
+                        cx.timer(SPIN, Some(15));
+                    }
+                }
+            }
+            return;
+        }
+        if held != self.spot(x, y) {
+            return;
+        }
+        match held {
+            Spot::Find if self.search.is_some() => self.stop(cx),
+            Spot::Find => self.look(cx),
+            Spot::Star => self.toggle(cx),
+            Spot::Row(n) => {
+                if let Some(c) = self.favs.get(n).cloned() {
+                    self.choose(c, cx);
+                }
+            }
+            Spot::Drop(n) if n < self.favs.len() => {
+                self.favs.remove(n);
+                self.save();
+                self.still = None;
+                self.over = Spot::None;
+                cx.resize();
+            }
+            Spot::Hit(n) => self.take(n, cx),
+            _ => {}
+        }
+    }
+    fn over(&mut self, at: Option<(f32, f32)>, cx: &mut Cx) {
+        let new = at.map_or(Spot::None, |(x, y)| self.spot(x, y));
+        if new != self.over {
+            let quiet = |s: Spot| matches!(s, Spot::Ball | Spot::None | Spot::Head);
+            if !(quiet(new) && quiet(self.over)) {
+                self.still = None;
+                if let (Spot::Hit(n), Some(s)) = (new, &mut self.search) {
+                    s.on = n;
+                }
+                cx.redraw();
+            }
+            self.over = new;
+        }
+    }
+    /// Колёсико двигает время: видно, который час будет там, когда здесь станет столько-то.
+    fn wheel(&mut self, n: f32, _: f32, _: f32, cx: &mut Cx) {
+        if self.search.is_some() {
+            return;
+        }
+        self.shift = (self.shift + (n.signum() as i64) * 1800).clamp(-86400, 86400);
+        self.still = None;
+        cx.timer(BACK, Some(8000));
+        cx.redraw();
+    }
+    fn timer(&mut self, id: usize, cx: &mut Cx) {
+        match id {
+            TICK => {
+                self.still = None;
+                Self::tick(cx);
+                cx.redraw();
+            }
+            SPIN => {
+                match self.motion {
+                    Motion::Still => {}
+                    Motion::Free(vx, vy, since) => {
+                        let dt = since.elapsed().as_secs_f32().min(0.05);
+                        self.turn = self.turn.roll(vx * dt, vy * dt, R);
+                        let slow = (-2.1 * dt).exp();
+                        let (vx, vy) = (vx * slow, vy * slow);
+                        self.motion = if vx.hypot(vy) < 5.0 { Motion::Still } else { Motion::Free(vx, vy, Instant::now()) };
+                    }
+                    Motion::To(from, to, since) => {
+                        let t = (since.elapsed().as_secs_f32() / 0.9).min(1.0);
+                        self.turn = from.toward(to, 1.0 - (1.0 - t).powi(3));
+                        if t >= 1.0 {
+                            self.motion = Motion::Still;
+                        }
+                    }
+                }
+                if matches!(self.motion, Motion::Still) {
+                    cx.timer(SPIN, None);
+                }
+                cx.redraw();
+            }
+            AIR => self.weather(cx),
+            BACK => {
+                cx.timer(BACK, None);
+                self.shift = 0;
+                self.still = None;
+                cx.redraw();
+            }
+            ASK => {
+                cx.timer(ASK, None);
+                if let Some(q) = self.search.as_ref().map(|s| s.q.clone()).filter(|q| q.trim().chars().count() > 1) {
+                    cx.job(move || {
+                        let all = places::ask(&q);
+                        News::Cities(q, all)
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    fn typed(&mut self, _: usize, text: &str, cx: &mut Cx) {
+        if let Some(s) = &mut self.search {
+            s.q = text.into();
+            s.hits = places::find(text);
+            s.on = 0;
+            s.waits = text.trim().chars().count() > 1;
+            // Сеть спрашивается, когда перестали печатать.
+            cx.timer(ASK, Some(350));
+            self.still = None;
+            cx.resize();
+        }
+    }
+    fn arrow(&mut self, _: usize, down: bool, cx: &mut Cx) {
+        if let Some(s) = self.search.as_mut().filter(|s| !s.hits.is_empty()) {
+            s.on = if down { s.on + 1 } else { s.on + s.hits.len() - 1 } % s.hits.len();
+            self.still = None;
+            cx.redraw();
+        }
+    }
+    fn enter(&mut self, _: usize, _: &str, cx: &mut Cx) {
+        let on = self.search.as_ref().map_or(0, |s| s.on);
+        self.take(on, cx);
+    }
+    fn left(&mut self, _: usize, _: &str, cx: &mut Cx) {
+        // Щелчок по найденному городу тоже забирает клавиатуру у поля: список ещё нужен.
+        if !matches!(self.over, Spot::Hit(_) | Spot::Find) {
+            self.stop(cx);
+        }
+    }
+    fn got(&mut self, r: Box<dyn Any + Send>, cx: &mut Cx) {
+        match r.downcast::<News>().map(|n| *n) {
+            Ok(News::Air(v)) => {
+                if v.is_empty() {
+                    // Сети нет: спросить ещё раз раньше обычного.
+                    cx.timer(AIR, Some(2 * 60_000));
+                }
+                self.air.extend(v);
+                let all: serde_json::Map<String, Value> = self.air.iter().map(|(k, a)| (k.clone(), json!([a.temp, a.code, a.day, a.offset]))).collect();
+                host::write("air.json", &json!({ "at": crate::win::clock_now().0, "air": all }).to_string());
+            }
+            Ok(News::Cities(q, all)) => {
+                let Some(s) = self.search.as_mut().filter(|s| s.q == q) else { return };
+                s.waits = false;
+                for c in all {
+                    if s.hits.len() < 6 && !s.hits.iter().any(|o| o.same(&c)) {
+                        s.hits.push(c);
+                    }
+                }
+                self.still = None;
+                return cx.resize();
+            }
+            Err(_) => return,
+        }
+        self.still = None;
+        cx.redraw();
+    }
+    fn menu(&mut self, x: f32, y: f32) -> Vec<Item> {
+        let mut all = vec![];
+        if let Spot::Row(n) | Spot::Drop(n) = self.spot(x, y) {
+            all.push(Item::new(FAV + n, tr("Remove the city from the desktop")));
+            all.push(Item::line());
+        } else {
+            all.push(Item::check(FAV + 99, format!("{} — {}", self.chosen.name, tr("on the desktop")), self.starred().is_some()));
+        }
+        all.push(Item::new(SEARCH, tr("Find a city")));
+        all.push(Item::new(HOME, tr("Back to my city")));
+        all.push(Item::line());
+        all.push(Item::check(NET, tr("Points and lines"), self.skin == Skin::Net));
+        all.push(Item::check(SOLID, tr("Solid land"), self.skin == Skin::Solid));
+        all.push(Item::check(NIGHT, tr("Day and night"), self.night));
+        all
+    }
+    fn chose(&mut self, id: usize, cx: &mut Cx) {
+        match id {
+            NET => self.skin = Skin::Net,
+            SOLID => self.skin = Skin::Solid,
+            NIGHT => self.night ^= true,
+            HOME => return self.choose(self.home.clone(), cx),
+            SEARCH => return self.look(cx),
+            n if n == FAV + 99 => return self.toggle(cx),
+            n if n >= FAV && n - FAV < self.favs.len() => {
+                self.favs.remove(n - FAV);
+                self.still = None;
+                self.save();
+                return cx.resize();
+            }
+            _ => return,
+        }
+        self.save();
+        cx.redraw();
+    }
+    fn fresh(&mut self, cx: &mut Cx) {
+        self.still = None;
+        Self::tick(cx);
+        // После сна погода устарела.
+        cx.timer(AIR, Some(4000));
+        cx.redraw();
+    }
+}
+impl World {
+    fn take(&mut self, n: usize, cx: &mut Cx) {
+        if let Some(c) = self.search.as_ref().and_then(|s| s.hits.get(n)).cloned() {
+            self.stop(cx);
+            self.choose(c, cx);
+        }
+    }
+}
+
+pub fn run() {
+    if let Some(s) = World::spec() {
+        host::run(s);
+    }
+}

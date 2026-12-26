@@ -1,0 +1,411 @@
+@en	ru	pl	cs	de	es	fr	it	hu	pt	vi	tr	ja	ko	zh-cn	zh-tw	ka	hy	os
+Africa/Abidjan	CI	5.32	-4.03		Abidjan	Абиджан	Abidżan	Abidžan		Abiyán							アビジャン	아비장	阿比让	阿比讓	აბიჯანი	Աբիջան	
+Asia/Dubai	AE	24.45	54.38		Abu Dhabi	Абу-Даби																	
+Africa/Accra	GH	5.55	-0.22		Accra	Аккра	Akra			Acra				Acra		Akra	アクラ	아크라	阿克拉	阿克拉	აკრა	Աքրա	
+Africa/Addis_Ababa	ET	9.03	38.70		Addis Ababa	Аддис-Абеба	Addis Abeba	Addis Abeba	Addis Abeba	Adís Abeba	Addis-Abeba	Addis Abeba	Addisz-Abeba	Adis Abeba			アジスアベバ	아디스아바바	亚的斯亚贝巴	阿迪斯阿貝巴	ადის-აბება	Ադիս Աբեբա	
+Australia/Adelaide	AU	-34.92	138.58		Adelaide	Аделаида				Adelaida	Adélaïde						アデレード	애들레이드	阿德莱德	阿得雷德	ადელაიდა	Ադելաիդա	
+Asia/Aden	YE	12.75	45.20		Aden	Аден				Adén			Áden	Áden			アデン	아덴	亚丁	亞丁	ადენი	Ադեն	
+Africa/Cairo	EG	31.20	29.92		Alexandria	Александрия																	
+Africa/Algiers	DZ	36.78	3.05		Algiers	Алжир	Algier	Alžír	Algier	Argel	Alger	Algeri	Algír	Argel		Cezayir	アルジェ	알제	阿尔及尔	阿爾及爾	ალჟირი	Ալժիր	
+Asia/Almaty	KZ	43.25	76.95	1	Almaty	Алматы	Ałmaty				Alma Ata		Alma-Ata			Almatı	アルマトイ	알마티	阿拉木图	阿拉木圖	ალმატი	Ալմաթի	
+Asia/Amman	JO	31.95	35.93		Amman	Амман		Ammán		Ammán			Ammán	Amã			アンマン	암만	安曼	安曼	ამანი	Ամման	
+Europe/Amsterdam	NL	52.37	4.90		Amsterdam	Амстердам				Ámsterdam			Amszterdam	Amsterdã			アムステルダム	암스테르담	阿姆斯特丹	阿姆斯特丹	ამსტერდამი	Ամստերդամ	
+Asia/Anadyr	RU	64.75	177.48		Anadyr	Анадырь				Anádyr		Anadyr’	Anadir			Anadır	アナディリ	아나디리	阿纳德尔	阿那底	ანადირი	Անադիր	
+America/Anchorage	US	61.22	-149.90	1	Anchorage	Анкоридж											アンカレッジ	앵커리지	安克雷奇	安克拉治	ენქორაჯი	Անքորիջ	
+Europe/Andorra	AD	42.50	1.52		Andorra	Андорра	Andora				Andorre						アンドラ	안도라	安道尔	安道爾	ანდორა	Անդորրա	
+America/Anguilla	AI	18.20	-63.07		Anguilla	Ангилья				Anguila				Anguila			アンギラ	앙귈라	安圭拉	安奎拉	ანგილია	Անգուիլա	
+Europe/Istanbul	TR	39.93	32.86		Ankara	Анкара																	
+Europe/Istanbul	TR	36.90	30.70		Antalya	Анталья																	
+Indian/Antananarivo	MG	-18.92	47.52		Antananarivo	Антананариву	Antananarywa										アンタナナリボ	안타나나리보	安塔那那利佛	安塔那那利弗	ანტანანარივუ	Անտանանարիվու	
+America/Antigua	AG	17.05	-61.80		Antigua	Антигуа								Antígua			アンティグア	안티과	安提瓜	安地卡	ანტიგუა	Անտիգուա	
+Pacific/Apia	WS	-13.83	-171.73		Apia	Апиа											アピア	아피아	阿皮亚	阿皮亞	აპია	Ապիա	
+America/Aruba	AW	12.50	-69.97		Aruba	Аруба											アルバ	아루바	阿鲁巴	荷屬阿魯巴	არუბა	Արուբա	
+Asia/Ashgabat	TM	37.95	58.38		Ashgabat	Ашхабад	Aszchabad	Ašchabad	Aşgabat	Asjabad	Achgabat		Asgabat	Asgabate		Aşkabat	アシガバード	아슈하바트	阿什哈巴德	阿什哈巴特	აშხაბადი	Աշխաբադ	
+Africa/Asmara	ER	15.33	38.88		Asmara																		
+Asia/Almaty	KZ	51.17	71.43		Astana	Астана																	
+America/Asuncion	PY	-25.27	-57.67		Asunción	Асунсьон								Assunção			アスンシオン	아순시온	亚松森	亞松森	ასუნსიონი	Ասունսյոն	
+Europe/Athens	GR	37.97	23.72		Athens	Афины	Ateny	Athény	Athen	Atenas	Athènes	Atene	Athén	Atenas		Atina	アテネ	아테네	雅典	雅典	ათენი	Աթենք	
+America/New_York	US	33.75	-84.39		Atlanta	Атланта																	
+Pacific/Auckland	NZ	-36.87	174.77	1	Auckland	Окленд											オークランド	오클랜드	奥克兰	奧克蘭	ოკლენდი	Օքլենդ	
+Atlantic/Azores	PT	37.73	-25.67		Azores	Азорские о-ва	Azory	Azorské ostrovy	Azoren		Açores	Azzorre	Azori-szigetek	Açores		Azor Adaları	アゾレス	아조레스	亚速尔群岛	亞速爾群島	აზორის კუნძულები	Ազորյան կղզիներ	
+Asia/Baghdad	IQ	33.35	44.42		Baghdad	Багдад	Bagdad	Bagdád	Bagdad	Bagdad	Bagdad		Bagdad	Bagdá		Bağdat	バグダッド	바그다드	巴格达	巴格達	ბაღდადი	Բաղդադ	
+America/Bahia	BR	-12.98	-38.52		Bahia	Баия	Salvador	Bahía		Bahía							バイーア	바히아	巴伊亚	巴伊阿	ბაია	Բաիյա	
+Asia/Bahrain	BH	26.38	50.58		Bahrain	Бахрейн	Bahrajn	Bahrajn		Baréin	Bahreïn	Bahrein	Bahrein	Bahrein		Bahreyn	バーレーン	바레인	巴林	巴林	ბაჰრეინი	Բահրեյն	
+Asia/Baku	AZ	40.38	49.85		Baku	Баку				Bakú	Bakou					Bakü	バクー	바쿠	巴库	巴庫	ბაქო	Բաքու	
+Asia/Makassar	ID	-8.65	115.22		Bali	Бали																	
+Africa/Bamako	ML	12.65	-8.00		Bamako	Бамако											バマコ	바마코	巴马科	巴馬科	ბამაკო	Բամակո	
+Asia/Kolkata	IN	12.97	77.59		Bangalore	Бангалор																	
+Asia/Bangkok	TH	13.75	100.52	1	Bangkok	Бангкок											バンコク	방콕	曼谷	曼谷	ბანგკოკი	Բանգկոկ	
+Africa/Bangui	CF	4.37	18.58		Bangui	Банги	Bangi										バンギ	방기	班吉	班吉	ბანგი	Բանգի	
+Africa/Banjul	GM	13.47	-16.65		Banjul	Банжул	Bandżul										バンジュール	반줄	班珠尔	班竹	ბანჯული	Բանժուլ	
+America/Barbados	BB	13.10	-59.62		Barbados	Барбадос					La Barbade						バルバドス	바베이도스	巴巴多斯	巴貝多	ბარბადოსი	Բարբադոս	
+Europe/Madrid	ES	41.39	2.17		Barcelona	Барселона																	
+Asia/Barnaul	RU	53.37	83.75		Barnaul	Барнаул	Barnauł			Barnaúl							バルナウル	바르나울	巴尔瑙尔	巴爾瑙爾	ბარნაული	Բառնաուլ	
+Asia/Tbilisi	GE	41.64	41.63		Batumi	Батуми																	
+Asia/Shanghai	CN	39.90	116.40	1	Beijing	Пекин																	
+Asia/Beirut	LB	33.88	35.50		Beirut	Бейрут	Bejrut	Bejrút			Beyrouth		Bejrút	Beirute		Beyrut	ベイルート	베이루트	贝鲁特	貝魯特	ბეირუთი	Բեյրութ	
+Europe/Belgrade	RS	44.83	20.50		Belgrade	Белград	Belgrad	Bělehrad	Belgrad	Belgrado		Belgrado	Belgrád	Belgrado		Belgrad	ベオグラード	베오그라드	贝尔格莱德	貝爾格勒	ბელგრადი	Բելգրադ	
+America/Belize	BZ	17.50	-88.20		Belize	Белиз				Belice							ベリーズ	벨리즈	伯利兹	貝里斯	ბელიზი	Բելիզ	
+America/Belem	BR	-1.45	-48.48		Belém	Белен				Belén							ベレン	벨렘	贝伦	貝倫	ბელემი	Բելեմ	
+Europe/Berlin	DE	52.50	13.37	1	Berlin	Берлин		Berlín		Berlín		Berlino		Berlim			ベルリン	베를린	柏林	柏林	ბერლინი	Բեռլին	
+Atlantic/Bermuda	BM	32.28	-64.77		Bermuda	Бермудские о-ва	Bermudy	Bermudy		Bermudas	Bermudes			Bermudas			バミューダ	버뮤다	百慕大	百慕達	ბერმუდა	Բերմուդներ	
+Asia/Bishkek	KG	42.90	74.60		Bishkek	Бишкек	Biszkek	Biškek	Bischkek		Bichkek		Biskek			Bişkek	ビシュケク	비슈케크	比什凯克	比什凱克	ბიშკეკი	Բիշքեկ	
+Africa/Bissau	GW	11.85	-15.58		Bissau	Бисау				Bisáu							ビサウ	비사우	比绍	比紹	ბისაუ	Բիսաու	
+Africa/Blantyre	MW	-15.78	35.00		Blantyre	Блантайр											ブランタイヤ	블랜타이어	布兰太尔	布蘭太爾	ბლანტირი	Բլանթայր	
+America/Bogota	CO	4.60	-74.08		Bogotá	Богота											ボゴタ	보고타	波哥大	波哥大	ბოგოტა	Բոգոտա	
+America/New_York	US	42.36	-71.06		Boston	Бостон																	
+America/Sao_Paulo	BR	-15.79	-47.88		Brasilia	Бразилиа																	
+Europe/Bratislava	SK	48.15	17.12		Bratislava	Братислава	Bratysława						Pozsony				ブラチスラバ	브라티슬라바	布拉迪斯拉发	布拉提斯拉瓦	ბრატისლავა	Բրատիսլավա	
+Africa/Brazzaville	CG	-4.27	15.28		Brazzaville	Браззавиль										Brazzavil	ブラザビル	브라자빌	布拉柴维尔	布拉柴維爾	ბრაზავილი	Բրազավիլ	
+Australia/Brisbane	AU	-27.47	153.03		Brisbane	Брисбен											ブリスベン	브리스베인	布里斯班	布利斯班	ბრისბეინი	Բրիսբեն	
+Asia/Brunei	BN	4.93	114.92		Brunei	Бруней		Brunej	Brunei Darussalam	Brunéi							ブルネイ	브루나이	文莱	汶萊	ბრუნეი	Բրունեյ	
+Europe/Brussels	BE	50.83	4.33		Brussels	Брюссель	Bruksela	Brusel	Brüssel	Bruselas	Bruxelles	Bruxelles	Brüsszel	Bruxelas		Brüksel	ブリュッセル	브뤼셀	布鲁塞尔	布魯塞爾	ბრიუსელი	Բրյուսել	
+Europe/Bucharest	RO	44.43	26.10		Bucharest	Бухарест	Bukareszt	Bukurešť	Bukarest	Bucarest	Bucarest	Bucarest	Bukarest	Bucareste		Bükreş	ブカレスト	부쿠레슈티	布加勒斯特	布加勒斯特	ბუქარესტი	Բուխարեստ	
+Europe/Budapest	HU	47.50	19.08		Budapest	Будапешт	Budapeszt	Budapešť						Budapeste		Budapeşte	ブダペスト	부다페스트	布达佩斯	布達佩斯	ბუდაპეშტი	Բուդապեշտ	
+America/Argentina/Buenos_Aires	AR	-34.60	-58.45	1	Buenos Aires	Буэнос-Айрес											ブエノスアイレス	부에노스 아이레스	布宜诺斯艾利斯	布宜諾斯艾利斯	ბუენოს-აირესი	Բուենոս Այրես	
+Africa/Bujumbura	BI	-3.38	29.37		Bujumbura	Бужумбура	Bużumbura										ブジュンブラ	부줌부라	布琼布拉	布松布拉	ბუჯუმბურა	Բուժումբուրա	
+Asia/Seoul	KR	35.18	129.08		Busan	Пусан																	
+Africa/Cairo	EG	30.05	31.25	1	Cairo	Каир	Kair	Káhira	Kairo	El Cairo	Le Caire	Il Cairo	Kairó			Kahire	カイロ	카이로	开罗	開羅	კაირო	Կահիրե	
+America/Edmonton	CA	51.05	-114.07		Calgary	Калгари																	
+Atlantic/Canary	ES	28.10	-15.40		Canaries	Канарские о-ва	Wyspy Kanaryjskie	Kanárské ostrovy	Kanaren	Canarias	Îles Canaries	Canarie	Kanári-szigetek	Canárias	Canarias	Kanarya Adaları	カナリア	카나리아 제도	加那利	加納利	კანარი	Կանարյան կղզիներ	Canarias
+Australia/Sydney	AU	-35.28	149.13		Canberra	Канберра																	
+America/Cancun	MX	21.08	-86.77		Cancún	Канкун									Cancun	Cancun	カンクン	칸쿤	坎昆	坎昆	კანკუნი	Կանկուն	
+Africa/Johannesburg	ZA	-33.92	18.42	1	Cape Town	Кейптаун																	
+Atlantic/Cape_Verde	CV	14.92	-23.52		Cape Verde	Кабо-Верде	Republika Zielonego Przylądka	Kapverdy	Cabo Verde	Cabo Verde	Cap-Vert	Capo Verde	Zöld-foki szigetek	Cabo Verde			カーボベルデ	카보 베르데	佛得角	維德角	კაბო-ვერდე	Կաբո Վերդե	
+America/Caracas	VE	10.50	-66.93		Caracas	Каракас											カラカス	카라카스	加拉加斯	卡拉卡斯	კარაკასი	Կարակաս	
+Africa/Casablanca	MA	33.65	-7.58	1	Casablanca	Касабланка										Kazablanka	カサブランカ	카사블랑카	卡萨布兰卡	卡薩布蘭卡	კასაბლანკა	Կասաբլանկա	
+America/Cayenne	GF	4.93	-52.33		Cayenne	Кайенна	Kajenna			Cayena		Caienna		Caiena			カイエンヌ	카옌	卡宴	開雲	კაიენა	Կայեն	
+America/Cayman	KY	19.30	-81.38		Cayman	Острова Кайман	Kajmany	Kajmanské ostrovy	Kaimaninseln	Caimán	Caïmans		Kajmán-szigetek				ケイマン	케이맨	开曼	開曼群島	კაიმანი	Կայման կղզիներ	
+Africa/Ceuta	ES	35.88	-5.32		Ceuta	Сеута										Septe	セウタ	세우타	休达	休達	სეუტა	Սեուտա	
+Indian/Chagos	IO	-7.33	72.42		Chagos Archipelago	Чагос	Czagos	Čagoské ostrovy									チャゴス	차고스	查戈斯	查戈斯	ჩაგოსი	Չագոս	
+Pacific/Chatham	NZ	-43.95	-176.55		Chatham Islands	Чатем		Chathamské ostrovy					Chatham-szigetek	Chatnam			チャタム	채텀	查塔姆	查坦	ჩათამი	Չաթեմ կղզի	
+Asia/Yekaterinburg	RU	55.16	61.40		Chelyabinsk	Челябинск																	
+Asia/Shanghai	CN	30.57	104.07		Chengdu	Чэнду																	
+America/Chicago	US	41.85	-87.65	1	Chicago	Чикаго											シカゴ	시카고	芝加哥	芝加哥	ჩიკაგო	Չիկագո	
+America/Chihuahua	MX	28.63	-106.08		Chihuahua	Чиуауа											チワワ	치와와	奇瓦瓦	奇華華	ჩიჰუაჰუა	Չիուաուա	
+Asia/Chita	RU	52.05	113.47		Chita	Чита	Czyta	Čita	Tschita	Chitá	Tchita	Čita	Csita			Çita	チタ	치타	赤塔	赤塔	ჩიტა	Չիտա	
+Europe/Chisinau	MD	47.00	28.83		Chișinău	Кишинев	Kiszyniów	Kišiněv		Chisináu						Kişinev	キシナウ	키시나우	基希讷乌	基西紐	კიშინიოვი	Քիշնև	
+Indian/Christmas	CX	-10.42	105.72		Christmas Island	о-в Рождества	Wyspa Bożego Narodzenia	Vánoční ostrov	Weihnachtsinsel	Navidad			Karácsony-sziget				クリスマス島	크리스마스	圣诞岛	聖誕島	შობის კუნძული	Սուրբ Ծննդյան կղզի	
+Pacific/Chuuk	FM	7.42	151.78		Chuuk	Трук		Chuukské ostrovy					Truk				チューク	트루크	特鲁克群岛	楚克	ჩუუკი	Չուուկ	
+Indian/Cocos	CC	-12.17	96.92		Cocos Islands	Кокосовые о-ва	Wyspy Kokosowe	Kokosové ostrovy					Kókusz-sziget				ココス諸島	코코스	可可斯	科科斯群島	ქოქოსი	Կոկոսյան կղզիներ	
+Europe/Berlin	DE	50.94	6.96		Cologne	Кёльн																	
+Asia/Colombo	LK	6.93	79.85		Colombo	Коломбо	Kolombo	Kolombo								Kolombo	コロンボ	콜롬보	科伦坡	可倫坡	კოლომბო	Կոլոմբո	
+Indian/Comoro	KM	-11.68	43.27		Comoros	Коморы	Komory	Komory	Komoren	Comoras	Comores	Comore	Komoró	Comores	Comores	Komor	コモロ	코모로	科摩罗	科摩羅群島	კომორო	Կոմորյան կղզիներ	Comores
+Africa/Conakry	GN	9.52	-13.72		Conakry	Конакри	Konakry			Conakri				Conacri		Konakri	コナクリ	코나크리	科纳克里	柯那克里	კონაკრი	Կոնակրի	
+Europe/Copenhagen	DK	55.67	12.58		Copenhagen	Копенгаген	Kopenhaga	Kodaň	Kopenhagen	Copenhague	Copenhague	Copenaghen	Koppenhága	Copenhague		Kopenhag	コペンハーゲン	코펜하겐	哥本哈根	哥本哈根	კოპენჰაგენი	Կոպենհագեն	
+America/Argentina/Cordoba	AR	-31.40	-64.18		Cordoba																		
+America/Costa_Rica	CR	9.93	-84.08		Costa Rica	Коста-Рика	Kostaryka	Kostarika								Kosta Rika	コスタリカ	코스타리카	哥斯达黎加	哥斯大黎加	კოსტა-რიკა	Կոստա Ռիկա	
+America/Cuiaba	BR	-15.58	-56.08		Cuiabá	Куяба											クイアバ	쿠이아바	库亚巴	古雅巴	კუიაბა	Կույաբա	
+America/Curacao	CW	12.18	-69.00		Curaçao	Кюрасао				Curazao							キュラソー	퀴라소	库拉索	庫拉索	კიურასაო	Կյուրասաո	
+Africa/Dakar	SN	14.67	-17.43		Dakar	Дакар											ダカール	다카르	达喀尔	達喀爾	დაკარი	Դաքար	
+America/Chicago	US	32.78	-96.80		Dallas	Даллас																	
+Asia/Damascus	SY	33.50	36.30		Damascus	Дамаск	Damaszek	Damašek	Damaskus	Damasco	Damas	Damasco	Damaszkusz	Damasco		Şam	ダマスカス	다마스쿠스	大马士革	大馬士革	დამასკი	Դամասկոս	
+Africa/Dar_es_Salaam	TZ	-6.80	39.28		Dar es Salaam	Дар-эс-Салам			Daressalam	Dar es-Salam			Dar es-Salaam			Darüsselam	ダルエスサラーム	다르에스살람	达累斯萨拉姆	沙蘭港	დარ-ეს-სალამი	Դար-Էս-Սալամ	
+Australia/Darwin	AU	-12.47	130.83		Darwin	Дарвин											ダーウィン	다윈	达尔文	達爾文	დარვინი	Դարվին	
+Asia/Kolkata	IN	28.61	77.21	1	Delhi	Дели																	
+America/Denver	US	39.74	-104.98		Denver	Денвер											デンバー	덴버	丹佛	丹佛	დენვერი	Դենվեր	
+America/Detroit	US	42.33	-83.05		Detroit	Детройт					Détroit						デトロイト	디트로이트	底特律	底特律	დეტროიტი	Դետրոյթ	
+Asia/Dhaka	BD	23.72	90.42	1	Dhaka	Дакка		Dháka		Daca		Dacca	Dakka	Dacca		Dakka	ダッカ	다카	达卡	達卡	დაკა	Դաքքա	
+Asia/Dili	TL	-8.55	125.58		Dili	Дили											ディリ	딜리	帝力	帝力	დილი	Դիլի	
+Africa/Djibouti	DJ	11.60	43.15		Djibouti	Джибути	Dżibuti	Džibuti	Dschibuti	Yibuti		Gibuti	Dzsibuti	Djibuti		Cibuti	ジブチ	지부티	吉布提	吉布地	ჯიბუტი	Ջիբութի	
+America/Dominica	DM	15.30	-61.40		Dominica	Доминика	Dominika	Dominika			Dominique		Dominika			Dominika	ドミニカ	도미니카	多米尼加	多米尼克	დომინიკა	Դոմինիկա	
+Africa/Douala	CM	4.05	9.70		Douala	Дуала	Duala			Duala							ドゥアラ	두알라	杜阿拉	杜阿拉	დუალა	Դուալա	
+Asia/Dubai	AE	25.30	55.30	1	Dubai	Дубай	Dubaj	Dubaj		Dubái	Dubaï		Dubaj				ドバイ	두바이	迪拜	杜拜	დუბაი	Դուբայ	
+Europe/Dublin	IE	53.33	-6.25		Dublin	Дублин				Dublín		Dublino					ダブリン	더블린	都柏林	都柏林	დუბლინი	Դուբլին	
+Asia/Dushanbe	TJ	38.58	68.80		Dushanbe	Душанбе	Duszanbe	Dušanbe	Duschanbe	Dusambé	Douchanbé		Dusanbe	Duchambe		Duşanbe	ドゥシャンベ	두샨베	杜尚别	杜桑貝	დუშანბე	Դուշանբե	
+Pacific/Easter	CL	-27.15	-109.43		Easter Island	о-в Пасхи	Wyspa Wielkanocna	Velikonoční ostrov	Osterinsel	Isla de Pascua	Île de Pâques	Pasqua	Húsvét-szigetek	Ilha de Páscoa	Đảo Phục Sinh	Paskalya Adası	イースター島	이스터 섬	复活节岛	復活島	ისთერი	Զատկի կղզի	
+Europe/London	GB	55.95	-3.19		Edinburgh	Эдинбург																	
+America/Edmonton	CA	53.55	-113.47		Edmonton	Эдмонтон											エドモントン	에드먼턴	埃德蒙顿	艾德蒙吞	ედმონტონი	Էդմոնտոն	
+Pacific/Efate	VU	-17.67	168.42		Efate	Эфате		Éfaté			Éfaté			Éfaté			エフェテ島	에파테	埃法特	埃法特	ეფატე	Էֆատե	
+Africa/El_Aaiun	EH	27.15	-13.20		El Aaiún	Эль-Аюн	Al-Ujun	Al-‘Ajún			Laâyoune	El Ayun	El-Ajún			Layun	アイウン	엘아이운	阿尤恩	阿尤恩	ელ-ააიუნი	Էլ Այուն	
+America/El_Salvador	SV	13.70	-89.20		El Salvador	Сальвадор	Salwador	Salvador					Salvador				エルサルバドル	엘살바도르	萨尔瓦多	薩爾瓦多	სალვადორი	Սալվադոր	
+Pacific/Fakaofo	TK	-9.37	-171.23		Fakaofo	Факаофо											ファカオフォ	파카오푸	法考福	法考福	ფაკაოფო	Ֆակաոֆո	
+Atlantic/Faroe	FO	62.02	-6.77		Faroes	Фарерские о-ва	Wyspy Owcze	Faerské ostrovy	Färöer	Islas Feroe	Îles Féroé	Isole Fær Øer	Feröer	Ilhas Faroé	Faroe	Faroe	フェロー	페로 제도	法罗	法羅群島	ფარერის კუნძულები	Ֆարերյան կղզիներ	Faroe
+Pacific/Fiji	FJ	-18.13	178.42		Fiji	Фиджи	Fidżi	Fidži	Fidschi	Fiyi	Fidji	Figi	Fidzsi				フィジー	피지	斐济	斐濟	ფიჯი	Ֆիջի	
+America/Fortaleza	BR	-3.72	-38.50		Fortaleza	Форталеза											フォルタレザ	포르탈레자	福塔雷萨	福塔力莎	ფორტალეზა	Ֆորտալեզա	
+Europe/Berlin	DE	50.11	8.68		Frankfurt	Франкфурт																	
+Africa/Freetown	SL	8.50	-13.25		Freetown	Фритаун											フリータウン	프리타운	弗里敦	自由城	ფრიტაუნი	Ֆրիթաուն	
+Pacific/Funafuti	TV	-8.52	179.22		Funafuti	Фунафути											フナフティ	푸나푸티	富纳富提	富那富提	ფუნაფუტი	Ֆունաֆուտի	
+Africa/Gaborone	BW	-24.65	25.92		Gaborone	Габороне											ハボローネ	가보로네	哈博罗内	嘉柏隆里	გაბორონე	Գաբորոնե	
+Pacific/Galapagos	EC	-0.90	-89.60		Galápagos Islands	Галапагосские о-ва	Galápagos	Galapágy	Galápagos	Galápagos	Galápagos	Galápagos	Galapagos-szigetek	Galápagos	Galápagos	Galápagos	ガラパゴス	갈라파고스	科隆群岛	加拉巴哥群島	გალაპაგოსი	Գալապագոսյան կղզիներ	Galápagos
+Pacific/Gambier	PF	-23.13	-134.95		Gambier	о-ва Гамбье	Wyspy Gambiera	Gambierovy ostrovy					Gambier-szigetek				ガンビエ諸島	감비어	甘比尔	甘比爾群島	გამბიერი	Գամբյե կղզիներ	
+Asia/Gaza	PS	31.50	34.47		Gaza	Газа							Gáza			Gazze	ガザ	가자	加沙	加薩	გაზა	Գազա	
+Europe/Warsaw	PL	54.35	18.65		Gdansk	Гданьск																	
+Europe/Zurich	CH	46.20	6.14		Geneva	Женева																	
+Europe/Gibraltar	GI	36.13	-5.35		Gibraltar	Гибралтар						Gibilterra	Gibraltár			Cebelitarık	ジブラルタル	지브롤터	直布罗陀	直布羅陀	გიბრალტარი	Ջիբրալթար	
+Asia/Kolkata	IN	15.49	73.83		Goa	Гоа																	
+Europe/Stockholm	SE	57.71	11.97		Gothenburg	Гётеборг																	
+America/Grand_Turk	TC	21.47	-71.13		Grand Turk	Гранд-Терк				Gran Turca							グランドターク	그랜드 터크	大特克	大特克島	გრანდ-ტურკი	Գրանդ Տյորք	
+America/Grenada	GD	12.05	-61.75		Grenada	Гренада				Granada	Grenade			Granada			グレナダ	그레나다	格林纳达	格瑞納達	გრენადა	Գրենադա	
+Europe/Moscow	RU	43.32	45.69		Grozny	Грозный																	
+Pacific/Guadalcanal	SB	-9.53	160.20		Guadalcanal	Гуадалканал											ガダルカナル	과달카날	瓜达尔卡纳尔	瓜達康納爾島	გვადალკანალი	Գուադալկանալ	
+America/Guadeloupe	GP	16.23	-61.53		Guadeloupe	Гваделупа	Gwadelupa			Guadalupe		Guadalupa		Guadalupe			グアドループ	과들루프	瓜德罗普	瓜地洛普	გვადელუპა	Գվադելուպա	
+Pacific/Guam	GU	13.47	144.75		Guam	Гуам											グアム	괌	关岛	關島	გუამი	Գուամ	
+Asia/Shanghai	CN	23.13	113.26		Guangzhou	Гуанчжоу																	
+America/Guatemala	GT	14.63	-90.52		Guatemala	Гватемала	Gwatemala										グアテマラ	과테말라	危地马拉	瓜地馬拉	გვატემალა	Գվատեմալա	
+America/Guayaquil	EC	-2.17	-79.83		Guayaquil	Гуаякиль								Guaiaquil			グアヤキル	과야킬	瓜亚基尔	瓜亞基爾	გუაიაკილი	Գուայակիլ	
+Europe/Guernsey	GG	49.45	-2.54		Guernsey	Гернси				Guernesey	Guernesey						ガーンジー	건지	根西岛	根息島	გერნსი	Գերնսի	
+America/Guyana	GY	6.80	-58.17		Guyana	Гайана	Gujana							Guiana			ガイアナ	가이아나	圭亚那	蓋亞那	გაიანა	Գայանա	
+America/Halifax	CA	44.65	-63.60		Halifax	Галифакс											ハリファクス	핼리팩스	哈利法克斯	哈里法克斯	ჰალიფაქსი	Հալիֆաքս	
+Europe/Berlin	DE	53.55	9.99		Hamburg	Гамбург																	
+Asia/Ho_Chi_Minh	VN	21.03	105.85		Hanoi	Ханой																	
+Africa/Harare	ZW	-17.83	31.05		Harare	Хараре											ハラレ	하라레	哈拉雷	哈拉雷	ჰარარე	Հարարե	
+Asia/Shanghai	CN	45.80	126.53		Harbin	Харбин																	
+America/Havana	CU	23.13	-82.37		Havana	Гавана	Hawana		Havanna	La Habana	La Havane	L’Avana	Havanna				ハバナ	하바나	哈瓦那	哈瓦那	ჰავანა	Հավանա	
+Europe/Helsinki	FI	60.17	24.97		Helsinki	Хельсинки		Helsinky						Helsinque			ヘルシンキ	헬싱키	赫尔辛基	赫爾辛基	ჰელსინკი	Հելսինկի	
+Asia/Ho_Chi_Minh	VN	10.75	106.67		Ho Chi Minh City	Хошимин	Ho Chi Minh	Ho Či Minovo město	Ho-Chi-Minh-Stadt	Ciudad Ho Chi Minh	Hô-Chi-Minh-Ville	Ho Chi Minh	Ho Si Minh-város	Cidade de Ho Chi Minh	TP Hồ Chí Minh	Ho Chi Minh Kenti	ホーチミン	사이공	胡志明市	胡志明市	ჰოჩიმინი	Հոշիմին	Ho Chi Minh
+Australia/Hobart	AU	-42.88	147.32		Hobart	Хобарт											ホバート	호바트	霍巴特	荷巴特	ჰობარტი	Հոբարտ	
+Asia/Hong_Kong	HK	22.28	114.15	1	Hong Kong	Гонконг	Hongkong	Hongkong	Hongkong				Hongkong		Hồng Kông		香港	홍콩	香港	香港	ჰონკონგი	Հոնկոնգ	
+Pacific/Honolulu	US	21.31	-157.86	1	Honolulu	Гонолулу				Honolulú							ホノルル	호놀룰루	檀香山	檀香山	ჰონოლულუ	Հոնոլուլու	
+America/Chicago	US	29.76	-95.37		Houston	Хьюстон																	
+America/Indiana/Indianapolis	US	39.77	-86.16		Indianapolis	Индианаполис				Indianápolis				Indianápolis			インディアナポリス	인디애나폴리스	印第安纳波利斯	印第安那波里斯	ინდიანაპოლისი	Ինդիանապոլիս	
+Asia/Irkutsk	RU	52.27	104.33		Irkutsk	Иркутск	Irkuck				Irkoutsk		Irkutszk			İrkutsk	イルクーツク	이르쿠츠크	伊尔库茨克	伊爾庫次克	ირკუტსკი	Իրկուտսկ	
+Europe/Isle_of_Man	IM	54.15	-4.47		Isle of Man	о-в Мэн	Wyspa Man	Ostrov Man		Isla de Man	Île de Man	Isola di Man	Man-sziget	Ilha de Man	Đảo Man	Man Adası	マン島	맨섬	马恩岛	曼島	მენის კუნძული	Մեն կղզի	
+Europe/Istanbul	TR	41.02	28.97	1	Istanbul	Стамбул	Stambuł			Estambul			Isztanbul	Istambul		İstanbul	イスタンブール	이스탄불	伊斯坦布尔	伊斯坦堡	სტამბოლი	Ստամբուլ	
+Europe/Istanbul	TR	38.42	27.14		Izmir	Измир																	
+Asia/Jakarta	ID	-6.17	106.80	1	Jakarta	Джакарта	Dżakarta			Yakarta		Giacarta		Jacarta		Cakarta	ジャカルタ	자카르타	雅加达	雅加達	ჯაკარტა	Ջակարտա	
+America/Jamaica	JM	17.97	-76.79		Jamaica	Ямайка	Jamajka	Jamajka	Jamaika		Jamaïque	Giamaica				Jamaika	ジャマイカ	자메이카	牙买加	牙買加	იამაიკა	Ճամայկա	
+Asia/Jayapura	ID	-2.53	140.70		Jayapura	Джаяпура											ジャヤプラ	자야푸라	查亚普拉	加亞布拉	ჯაიაპურა	Ջայպուրա	
+Europe/Jersey	JE	49.18	-2.11		Jersey	Джерси											ジャージー	저지	泽西岛	澤西島	ჯერსი	Ջերսի	
+Asia/Jerusalem	IL	31.78	35.22		Jerusalem	Иерусалим	Jerozolima	Jeruzalém		Jerusalén	Jérusalem	Gerusalemme	Jeruzsálem	Jerusalém		Kudüs	エルサレム	예루살렘	耶路撒冷	耶路撒冷	იერუსალიმი	Երուսաղեմ	
+Africa/Johannesburg	ZA	-26.25	28.00	1	Johannesburg	Йоханнесбург				Johannesburgo				Joanesburgo			ヨハネスブルグ	요하네스버그	约翰内斯堡	約翰尼斯堡	იოჰანესბურგი	Յոհանեսբուրգ	
+Africa/Juba	SS	4.85	31.62		Juba	Джуба	Dżuba					Giuba				Cuba	ジュバ	주바	朱巴	朱巴	ჯუბა	Ջուբա	
+America/Juneau	US	58.30	-134.42		Juneau	Джуно											ジュノー	주노	朱诺	朱諾	ჯუნო	Ջունո	
+Asia/Kabul	AF	34.52	69.20		Kabul	Кабул		Kábul			Kaboul			Cabul		Kabil	カブール	카불	喀布尔	喀布爾	ქაბული	Քաբուլ	
+Europe/Kaliningrad	RU	54.72	20.50		Kaliningrad	Калининград				Kaliningrado			Kalinyingrád	Kaliningrado			カリーニングラード	칼리닌그라드	加里宁格勒	加里寧格勒	კალინინგრადი	Կալինինգրադ	
+Asia/Kamchatka	RU	53.02	158.65		Kamchatka	Петропавловск-Камчатский	Kamczatka	Kamčatka	Kamtschatka		Kamtchatka		Kamcsatka			Kamçatka	カムチャッカ	캄차카	堪察加	堪察加	კამჩატკა	Կամչատկա	
+Africa/Kampala	UG	0.32	32.42		Kampala	Кампала											カンパラ	캄팔라	坎帕拉	坎帕拉	კამპალა	Կամպալա	
+Asia/Karachi	PK	24.87	67.05	1	Karachi	Карачи	Karaczi	Karáčí	Karatschi				Karacsi			Karaçi	カラチ	카라치	卡拉奇	喀拉蚩	კარაჩი	Կարաչի	
+Asia/Kathmandu	NP	27.72	85.32	1	Kathmandu	Катманду	Katmandu	Káthmándú		Katmandú	Katmandou		Katmandu	Katmandu		Katmandu	カトマンズ	카트만두	加德满都	加德滿都	კატმანდუ	Կատմանդու	
+Europe/Moscow	RU	55.79	49.12		Kazan	Казань																	
+Indian/Kerguelen	TF	-49.35	70.22		Kerguelen Islands	Кергелен	Wyspy Kerguelena	Kerguelenovy ostrovy									ケルゲレン諸島	케르켈렌	凯尔盖朗	凱爾蓋朗島	კერგელენი	Կերգելեն	
+Asia/Vladivostok	RU	48.48	135.08		Khabarovsk	Хабаровск																	
+Africa/Khartoum	SD	15.60	32.53		Khartoum	Хартум	Chartum	Chartúm	Khartum	Jartum		Khartum	Kartúm	Cartum		Hartum	ハルツーム	카르툼	喀土穆	喀土穆	ხარტუმი	Խարթում	
+Africa/Kigali	RW	-1.95	30.07		Kigali	Кигали											キガリ	키갈리	基加利	基加利	კიგალი	Կիգալի	
+Africa/Kinshasa	CD	-4.30	15.30		Kinshasa	Киншаса	Kinszasa									Kinşasa	キンシャサ	킨샤사	金沙萨	金夏沙	კინშასა	Կինշասա	
+Pacific/Kiritimati	KI	1.87	-157.33		Kiritimati	Киритимати							Kiritimati-sziget				キリスィマスィ島	키리티마티	基里地马地岛	基里地馬地島	კირიტიმატი	Կիրիտիմատի	
+Asia/Kolkata	IN	22.53	88.37		Kolkata	Калькутта	Kalkuta	Kalkata	Kalkutta	Calcuta	Calcutta	Calcutta	Kalkutta	Calcutá		Kalküta	コルカタ	콜카타	加尔各答	加爾各答	კალკუტა	Կալկուտա	
+Europe/Warsaw	PL	50.06	19.94		Krakow	Краков																	
+America/Kralendijk	BQ	12.15	-68.28		Kralendijk	Кралендейк											クラレンダイク	크라렌디즈크	克拉伦代克	克拉倫代克	კრალენდიიკი	Կրալենդեյկ	
+Europe/Moscow	RU	45.04	38.98		Krasnodar	Краснодар																	
+Asia/Krasnoyarsk	RU	56.02	92.83		Krasnoyarsk	Красноярск	Krasnojarsk	Krasnojarsk	Krasnojarsk		Krasnoïarsk	Krasnojarsk	Krasznojarszk				クラスノヤルスク	크라스노야르스크	克拉斯诺亚尔斯克	克拉斯諾亞爾斯克	კრასნოიარსკი	Կրասնոյարսկ	
+Asia/Kuala_Lumpur	MY	3.17	101.70		Kuala Lumpur	Куала-Лумпур											クアラルンプール	쿠알라룸푸르	吉隆坡	吉隆坡	კუალა-ლუმპური	Կուալա Լումպուր	
+Asia/Kuching	MY	1.55	110.33		Kuching	Кучинг		Kučing					Kucseng			Kuçing	クチン	쿠칭	古晋	古晉	კუჩინგი	Կուչինգ	
+Asia/Kuwait	KW	29.33	47.98		Kuwait	Кувейт	Kuwejt	Kuvajt			Koweït		Kuvait			Kuveyt	クウェート	쿠웨이트	科威特	科威特	ქუვეითი	Քուվեյթ	
+Europe/Kyiv	UA	50.43	30.52		Kyiv	Киев	Kijów	Kyjev	Kiew	Kiev	Kiev	Kiev	Kijev	Kiev	Kiev	Kiev	キーウ	키예프	基辅	基輔	კიევი	Կիև	
+Asia/Tokyo	JP	35.01	135.77		Kyoto	Киото																	
+America/La_Paz	BO	-16.50	-68.15		La Paz	Ла-Пас											ラパス	라파스	拉巴斯	拉巴斯	ლა-პაზი	Լա Պաս	
+Africa/Lagos	NG	6.45	3.40	1	Lagos	Лагос											ラゴス	라고스	拉各斯	拉哥斯	ლაგოსი	Լագոս	
+America/Los_Angeles	US	36.17	-115.14		Las Vegas	Лас-Вегас																	
+Asia/Shanghai	CN	29.65	91.17		Lhasa	Лхаса																	
+Africa/Libreville	GA	0.38	9.45		Libreville	Либревиль										Librevil	リーブルヴィル	리브르빌	利伯维尔	自由市	ლიბრევილი	Լիբրևիլ	
+America/Lima	PE	-12.05	-77.05	1	Lima	Лима											リマ	리마	利马	利馬	ლიმა	Լիմա	
+Europe/Lisbon	PT	38.72	-9.13		Lisbon	Лиссабон	Lizbona	Lisabon	Lissabon	Lisboa	Lisbonne	Lisbona	Lisszabon	Lisboa		Lizbon	リスボン	리스본	里斯本	里斯本	ლისაბონი	Լիսաբոն	
+Europe/London	GB	53.41	-2.98		Liverpool	Ливерпуль																	
+Europe/Ljubljana	SI	46.05	14.52		Ljubljana	Любляна	Lublana	Lublaň		Liubliana		Lubiana		Liubliana			リュブリャナ	류블랴나	卢布尔雅那	盧比安納	ლიუბლიანა	Լյուբլյանա	
+Africa/Lome	TG	6.13	1.22		Lomé	Ломе											ロメ	로메	洛美	洛美	ლომე	Լոմե	
+Europe/London	GB	51.51	-0.13	1	London	Лондон	Londyn	Londýn		Londres	Londres	Londra		Londres		Londra	ロンドン	런던	伦敦	倫敦	ლონდონი	Լոնդոն	
+America/Los_Angeles	US	34.05	-118.24	1	Los Angeles	Лос-Анджелес				Los Ángeles							ロサンゼルス	로스앤젤레스	洛杉矶	洛杉磯	ლოს-ანჯელესი	Լոս Անջելես	
+America/Kentucky/Louisville	US	38.25	-85.76		Louisville	Луисвилл											ルイビル	루이빌	路易斯维尔	路易斯維爾	ლუისვილი	Լուիսվիլ	
+America/Lower_Princes	SX	18.05	-63.05		Lower Prince’s Quarter	Лоуэр-Принс-Куотер											ローワー・プリンセズ・クウォーター	로워 프린스 쿼터	下太子区	下太子區	ლოერ პრინც კვორტერი	Լոուեր Պրինսես Քվորթեր	
+Africa/Luanda	AO	-8.80	13.23		Luanda	Луанда											ルアンダ	루안다	罗安达	羅安達	ლუანდა	Լուանդա	
+Africa/Lubumbashi	CD	-11.67	27.47		Lubumbashi	Лубумбаши											ルブンバシ	루붐바시	卢本巴希	盧本巴希	ლუბუმბაში	Լուբումբաշի	
+Africa/Lusaka	ZM	-15.42	28.28		Lusaka	Лусака											ルサカ	루사카	卢萨卡	路沙卡	ლუსაკა	Լուսակա	
+Europe/Luxembourg	LU	49.60	6.15		Luxembourg	Люксембург	Luksemburg	Lucemburk	Luxemburg	Luxemburgo		Lussemburgo	Luxemburg	Luxemburgo		Lüksemburg	ルクセンブルク	룩셈부르크	卢森堡	盧森堡	ლუქსემბურგი	Լյուքսեմբուրգ	
+Europe/Paris	FR	45.76	4.84		Lyon	Лион																	
+Asia/Macau	MO	22.20	113.54		Macao	Макао	Makau		Macau				Makaó	Macau	Ma Cao	Makao	マカオ	마카오	澳门	澳門	მაკაო	Մակաո	
+Atlantic/Madeira	PT	32.63	-16.90		Madeira	Мадейра	Madera				Madère					Madeira Adaları	マデイラ	마데이라	马德拉	馬得拉群島	მადეირა	Մադեյրա	
+Europe/Madrid	ES	40.40	-3.68	1	Madrid	Мадрид	Madryt							Madri			マドリード	마드리드	马德里	馬德里	მადრიდი	Մադրիդ	
+Asia/Magadan	RU	59.57	150.80		Magadan	Магадан				Magadán			Magadán				マガダン	마가단	马加丹	馬加丹	მაგადანი	Մագադան	
+Indian/Mahe	SC	-4.67	55.47		Mahé	Маэ											マヘ	마헤	马埃岛	馬埃島	მაჰე	Մաէ	
+Pacific/Majuro	MH	7.15	171.20		Majuro	Маджуро							Majuro-zátony				マジュロ	마주로	马朱罗	馬朱諾	მახურო	Մաջուրո	
+Asia/Makassar	ID	-5.12	119.40		Makassar	Макасар				Makasar	Macassar		Makasar				マカッサル	마카사르	望加锡	馬卡沙爾	მაკასარი	Մակասար	
+Europe/Moscow	RU	42.98	47.50		Makhachkala	Махачкала																	
+Africa/Malabo	GQ	3.75	8.78		Malabo	Малабо							Malabó				マラボ	말라보	马拉博	馬拉博	მალაბო	Մալաբո	
+Indian/Maldives	MV	4.17	73.50		Maldives	Мальдивы	Malediwy	Maledivy	Malediven	Maldivas		Maldive	Maldív-szigetek	Maldivas		Maldivler	モルディブ	몰디브	马尔代夫	馬爾地夫	მალდივები	Մալդիվներ	
+Europe/Malta	MT	35.90	14.52		Malta	Мальта					Malte		Málta				マルタ	몰타	马耳他	馬爾他	მალტა	Մալթա	
+America/Managua	NI	12.15	-86.28		Managua	Манагуа								Manágua			マナグア	마나과	马那瓜	馬拿瓜	მანაგუა	Մանագուա	
+America/Manaus	BR	-3.13	-60.02		Manaus	Манаус				Manaos	Manaos						マナウス	마나우스	马瑙斯	瑪瑙斯	მანაუსი	Մանաուս	
+Europe/London	GB	53.48	-2.24		Manchester	Манчестер																	
+Asia/Manila	PH	14.59	120.97	1	Manila	Манила					Manille						マニラ	마닐라	马尼拉	馬尼拉	მანილა	Մանիլա	
+Africa/Maputo	MZ	-25.97	32.58		Maputo	Мапуту											マプト	마푸토	马普托	馬普托	მაპუტო	Մապուտու	
+Europe/Mariehamn	AX	60.10	19.95		Mariehamn	Мариехамн	Maarianhamina										マリエハムン	마리에함	玛丽港	瑪麗港	მარიჰამნი	Մարիեհամն	
+America/Marigot	MF	18.07	-63.08		Marigot	Мариго											マリゴ	마리곳	马里戈特	馬里戈特	მარიგო	Մարիգո	
+Pacific/Marquesas	PF	-9.00	-139.50		Marquesas Islands	Маркизские о-ва	Markizy	Markézy			Marquises	Marchesi	Marquesas-szigetek			Markiz Adaları	マルキーズ	마퀘사스	马克萨斯	馬可薩斯島	მარკეზასი	Մարկիզյան կղզիներ	
+Africa/Casablanca	MA	31.63	-7.99		Marrakesh	Марракеш																	
+Europe/Paris	FR	43.30	5.37		Marseille	Марсель																	
+America/Martinique	MQ	14.60	-61.08		Martinique	Мартиника	Martynika	Martinik		Martinica		Martinica		Martinica			マルティニーク	마티니크	马提尼克	馬丁尼克	მარტინიკი	Մարտինիկա	
+Africa/Maseru	LS	-29.47	27.50		Maseru	Масеру											マセル	마세루	马塞卢	馬賽魯	მასერუ	Մասերու	
+Indian/Mauritius	MU	-20.17	57.50		Mauritius	Маврикий		Mauricius		Mauricio	Maurice			Maurício			モーリシャス	모리셔스	毛里求斯	模里西斯	მავრიკი	Մավրիկիոս	
+Indian/Mayotte	YT	-12.78	45.23		Mayotte	Майотта	Majotta										マヨット	메요트	马约特	馬約特島	მაიოტი	Մայոթ	
+America/Mazatlan	MX	23.22	-106.42		Mazatlán	Масатлан											マサトラン	마사틀란	马萨特兰	馬薩特蘭	მაზატლანი	Մազաթլան	
+Africa/Mbabane	SZ	-26.30	31.10		Mbabane	Мбабане											ムババーネ	음바바네	姆巴巴纳	墨巴本	მბაბანე	Մբաբանե	
+Asia/Riyadh	SA	21.39	39.86		Mecca	Мекка																	
+America/Bogota	CO	6.24	-75.58		Medellin	Медельин																	
+Australia/Melbourne	AU	-37.82	144.97		Melbourne	Мельбурн											メルボルン	멜버른	墨尔本	墨爾本	მელბურნი	Մելբուրն	
+America/Argentina/Mendoza	AR	-32.88	-68.82		Mendoza																		
+America/Mexico_City	MX	19.40	-99.15	1	Mexico City	Мехико	Meksyk (miasto)	Ciudad de México	Mexiko-Stadt	Ciudad de México	Mexico	Città del Messico	Mexikóváros	Cidade do México	Ciudad de México	Ciudad de México	メキシコシティー	멕시코 시티	墨西哥城	墨西哥市	მეხიკო	Մեխիկո	Ciudad de México
+America/New_York	US	25.76	-80.19		Miami	Майами																	
+Pacific/Midway	UM	28.22	-177.37		Midway Atoll	о-ва Мидуэй							Midway-szigetek				ミッドウェー島	미드웨이	中途岛	中途島	მიდუეი	Միդուեյ կղզի	
+Europe/Rome	IT	45.46	9.19		Milan	Милан																	
+Europe/Minsk	BY	53.90	27.57		Minsk	Минск	Mińsk						Minszk				ミンスク	민스크	明斯克	明斯克	მინსკი	Մինսկ	Минск
+Africa/Mogadishu	SO	2.07	45.37		Mogadishu	Могадишо	Mogadiszu	Mogadišu	Mogadischu	Mogadiscio	Mogadiscio	Mogadiscio		Mogadíscio		Mogadişu	モガディシオ	모가디슈	摩加迪沙	摩加迪休	მოგადიშუ	Մոգադիշո	
+Europe/Monaco	MC	43.70	7.38		Monaco	Монако	Monako	Monako		Mónaco				Mônaco		Monako	モナコ	모나코	摩纳哥	摩納哥	მონაკო	Մոնակո	
+Africa/Monrovia	LR	6.30	-10.78		Monrovia	Монровия								Monróvia			モンロビア	몬로비아	蒙罗维亚	蒙羅維亞	მონროვია	Մոնրովիա	
+America/Monterrey	MX	25.67	-100.32		Monterrey	Монтеррей											モンテレイ	몬테레이	蒙特雷	蒙特瑞	მონტერეი	Մոնտեռեյ	
+America/Montevideo	UY	-34.91	-56.21		Montevideo	Монтевидео								Montevidéu			モンテビデオ	몬테비데오	蒙得维的亚	蒙特維多	მონტევიდეო	Մոնտեվիդեո	
+America/Toronto	CA	45.50	-73.57		Montreal	Монреаль																	
+America/Montserrat	MS	16.72	-62.22		Montserrat	Монтсеррат											モントセラト	몬세라트	蒙特塞拉特	蒙哲臘	მონსერატი	Մոնսեռատ	
+Europe/Moscow	RU	55.76	37.62	1	Moscow	Москва	Moskwa	Moskva	Moskau	Moscú	Moscou	Mosca	Moszkva	Moscou	Mát-xcơ-va	Moskova	モスクワ	모스크바	莫斯科	莫斯科	მოსკოვი	Մոսկվա	Мӕскуы
+Asia/Kolkata	IN	19.08	72.88	1	Mumbai	Мумбаи																	
+Europe/Berlin	DE	48.14	11.58		Munich	Мюнхен																	
+Europe/Moscow	RU	68.97	33.08		Murmansk	Мурманск																	
+Asia/Muscat	OM	23.60	58.58		Muscat	Маскат	Maskat	Maskat	Maskat	Mascate	Mascate	Mascate	Maszkat	Mascate		Maskat	マスカット	무스카트	马斯喀特	馬斯開特	მუსკატი	Մասկատ	
+America/Merida	MX	20.97	-89.62		Mérida	Мерида	Merida		Merida						Merida	Merida	メリダ	메리다	梅里达	梅里達	მერიდა	Մերիդա	
+Africa/Nairobi	KE	-1.28	36.82	1	Nairobi	Найроби								Nairóbi			ナイロビ	나이로비	内罗毕	奈洛比	ნაირობი	Նայրոբի	
+Europe/Rome	IT	40.85	14.27		Naples	Неаполь																	
+America/Nassau	BS	25.08	-77.35		Nassau	Нассау											ナッソー	나소	拿骚	拿索	ნასაუ	Նասաու	
+Pacific/Nauru	NR	-0.52	166.92		Nauru	Науру											ナウル	나우루	瑙鲁	諾魯	ნაურუ	Նաուրու	
+America/Chicago	US	29.95	-90.07		New Orleans	Новый Орлеан																	
+America/New_York	US	40.71	-74.00	1	New York	Нью-Йорк	Nowy Jork			Nueva York				Nova York			ニューヨーク	뉴욕	纽约	紐約	ნიუ-იორკი	Նյու Յորք	
+Africa/Niamey	NE	13.52	2.12		Niamey	Ниамей											ニアメ	니아메	尼亚美	尼亞美	ნიამეი	Նիամեյ	
+Europe/Paris	FR	43.70	7.27		Nice	Ницца																	
+Asia/Nicosia	CY	35.17	33.37		Nicosia	Никосия	Nikozja	Nikósie	Nikosia		Nicosie			Nicósia		Lefkoşa	ニコシア	니코시아	尼科西亚	尼古西亞	ნიკოსია	Նիկոսիա	
+Pacific/Niue	NU	-19.02	-169.92		Niue	Ниуэ											ニウエ	니우에	纽埃	紐埃島	ნიუე	Նիուե	
+Europe/Moscow	RU	56.33	44.00		Nizhny Novgorod	Нижний Новгород																	
+Pacific/Norfolk	NF	-29.05	167.97		Norfolk Island	Норфолк											ノーフォーク島	노퍽	诺福克	諾福克	ნორფოლკი	Նորֆոլկ	
+Asia/Krasnoyarsk	RU	69.35	88.20		Norilsk	Норильск																	
+Africa/Nouakchott	MR	18.10	-15.95		Nouakchott	Нуакшот	Nawakszut	Nuakšott		Nuakchot							ヌアクショット	누악쇼트	努瓦克肖特	諾克少	ნუაკშოტი	Նուակշոտ	
+Pacific/Noumea	NC	-22.27	166.45		Nouméa	Нумеа	Numea			Numea							ヌメア	누메아	努美阿	諾美亞	ნუმეა	Նումեա	
+Asia/Novokuznetsk	RU	53.75	87.12		Novokuznetsk	Новокузнецк	Nowokuźnieck	Novokuzněck	Nowokuznetsk			Novokuzneck	Novokuznyeck				ノヴォクズネツク	노보쿠즈네츠크	新库兹涅茨克	新庫茲涅茨克	ნოვოკუზნეცკი	Նովոկուզնեցկ	
+Asia/Novosibirsk	RU	55.03	82.92	1	Novosibirsk	Новосибирск	Nowosybirsk		Nowosibirsk		Novossibirsk		Novoszibirszk				ノヴォシビルスク	노보시비르스크	新西伯利亚	新西伯利亞	ნოვოსიბირსკი	Նովոսիբիրսկ	
+America/Nuuk	GL	64.18	-51.73	1	Nuuk	Нуук											ヌーク	고드호프	努克	努克	გოდთები	Նուուկ	
+Africa/Ndjamena	TD	12.12	15.05		N’Djamena	Нджамена	Ndżamena	Ndžamena		Yamena							ンジャメナ	엔자메나	恩贾梅纳	恩賈梅納	ნჯამენა	Նջամենա	
+Asia/Omsk	RU	55.00	73.40		Omsk	Омск							Omszk				オムスク	옴스크	鄂木斯克	鄂木斯克	ომსკი	Օմսկ	
+Asia/Tokyo	JP	34.69	135.50		Osaka	Осака																	
+Europe/Oslo	NO	59.92	10.75		Oslo	Осло											オスロ	오슬로	奥斯陆	奧斯陸	ოსლო	Օսլո	
+America/Toronto	CA	45.42	-75.70		Ottawa	Оттава																	
+Africa/Ouagadougou	BF	12.37	-1.52		Ouagadougou	Уагадугу	Wagadugu			Uagadugú							ワガドゥグー	와가두구	瓦加杜古	瓦加杜古	უაგადუგუ	Ուագադուգու	
+Pacific/Pago_Pago	AS	-14.27	-170.70		Pago Pago	Паго-Паго											パゴパゴ	파고파고	帕果帕果	巴哥巴哥	პაგო-პაგო	Պագո Պագո	
+Pacific/Palau	PW	7.33	134.48		Palau	Палау				Palaos	Palaos						パラオ	팔라우	帕劳	帛琉	პალაუ	Պալաու	
+America/Panama	PA	8.97	-79.53		Panama	Панама				Panamá				Panamá			パナマ	파나마	巴拿马	巴拿馬	პანამა	Պանամա	
+America/Paramaribo	SR	5.83	-55.17		Paramaribo	Парамарибо											パラマリボ	파라마리보	帕拉马里博	巴拉馬利波	პარამარიბო	Պարամարիբո	
+Europe/Paris	FR	48.87	2.33	1	Paris	Париж	Paryż	Paříž		París		Parigi	Párizs				パリ	파리	巴黎	巴黎	პარიზი	Փարիզ	
+Australia/Perth	AU	-31.95	115.85	1	Perth	Перт											パース	퍼스	珀斯	伯斯	პერთი	Պերթ	
+Asia/Phnom_Penh	KH	11.55	104.92		Phnom Penh	Пномпень		Phnompenh									プノンペン	프놈펜	金边	金邊	პნომპენი	Պնոմպեն	
+America/Phoenix	US	33.45	-112.07		Phoenix	Финикс											フェニックス	피닉스	凤凰城	鳳凰城	ფენიქსი	Ֆինիքս	
+Asia/Bangkok	TH	7.88	98.39		Phuket	Пхукет																	
+Pacific/Pitcairn	PN	-25.07	-130.08		Pitcairn Islands	Питкэрн		Pitcairnovy ostrovy					Pitcairn-szigetek				ピトケアン諸島	핏케언	皮特凯恩	皮特肯群島	პიტკერნი	Պիտկեռն	
+Europe/Podgorica	ME	42.43	19.27		Podgorica	Подгорица											ポドゴリツァ	포드고리차	波德戈里察	波多里察	პოდგორიცა	Պոդգորիցա	
+Pacific/Pohnpei	FM	6.97	158.22		Pohnpei	Понпеи							Ponape-szigetek				ポンペイ島	포나페	波纳佩岛	波納佩	პონპეი	Պոնպեի	
+Pacific/Port_Moresby	PG	-9.50	147.17		Port Moresby	Порт-Морсби											ポートモレスビー	포트모르즈비	莫尔兹比港	莫士比港	პორტ მორსბი	Պորտ Մորսբի	
+America/Port_of_Spain	TT	10.65	-61.52		Port of Spain	Порт-оф-Спейн	Port-of-Spain			Puerto España	Port-d’Espagne						ポートオブスペイン	포트오브스페인	西班牙港	西班牙港	პორტ-ოვ-სპეინი	Պորտ-օֆ-Սփեյն	
+America/Port-au-Prince	HT	18.53	-72.33		Port-au-Prince	Порт-о-Пренс				Puerto Príncipe				Porto Príncipe			ポルトープランス	포르토프랭스	太子港	太子港	პორტ-ა-პრინსი	Պորտ-օ-Պրենս	
+Europe/Lisbon	PT	41.15	-8.61		Porto	Порту																	
+Africa/Porto-Novo	BJ	6.48	2.62		Porto-Novo	Порто-Ново	Porto Novo		Porto Novo	Portonovo				Porto Novo			ポルトノボ	포르토노보	波多诺伏	波多諾佛	პორტო-ნოვო	Պորտո Նովո	
+Europe/Prague	CZ	50.08	14.43		Prague	Прага	Praga	Praha	Prag	Praga		Praga	Prága	Praga	Praha	Prag	プラハ	프라하	布拉格	布拉格	პრაღა	Պրահա	
+America/Puerto_Rico	PR	18.47	-66.11		Puerto Rico	Пуэрто-Рико	Portoryko	Portoriko			Porto Rico	Portorico		Porto Rico		Porto Riko	プエルトリコ	푸에르토리코	波多黎各	波多黎各	პუერტო-რიკო	Պուերտո Ռիկո	
+Asia/Pyongyang	KP	39.02	125.75		Pyongyang	Пхеньян	Pjongjang	Pchjongjang	Pjöngjang				Phenjan		Bình Nhưỡng		平壌	평양	平壤	平壤	ფხენიანი	Փխենյան	
+Asia/Qatar	QA	25.28	51.53		Qatar	Катар	Katar	Katar	Katar	Catar			Katar	Catar		Katar	カタール	카타르	卡塔尔	卡達	კატარი	Կատար	
+America/Guayaquil	EC	-0.18	-78.47		Quito	Кито																	
+Pacific/Rarotonga	CK	-21.23	-159.77		Rarotonga	Раротонга											ラロトンガ	라로통가	拉罗汤加	拉羅湯加	რაროტონგა	Ռարոտոնգա	
+America/Recife	BR	-8.05	-34.90		Recife	Ресифи											レシフェ	레시페	累西腓	雷西非	რეციფე	Ռեսիֆի	
+America/Regina	CA	50.40	-104.65		Regina	Реджайна											レジャイナ	리자이나	里贾纳	里賈納	რეჯინა	Ռեջայնա	
+Atlantic/Reykjavik	IS	64.15	-21.85	1	Reykjavik	Рейкьявик		Reykjavík	Reyk­ja­vík	Reikiavik		Reykjavík	Reykjavík	Reykjavík			レイキャビク	레이캬비크	雷克雅未克	雷克雅維克	რეიკიავიკი	Ռեյկյավիկ	
+Europe/Riga	LV	56.95	24.10		Riga	Рига	Ryga										リガ	리가	里加	里加	რიგა	Ռիգա	
+America/Sao_Paulo	BR	-22.91	-43.17		Rio de Janeiro	Рио-де-Жанейро																	
+Asia/Riyadh	SA	24.63	46.72	1	Riyadh	Эр-Рияд	Rijad	Rijád	Riad	Riad	Riyad	Riyad	Rijád	Riade		Riyad	リヤド	리야드	利雅得	利雅德	ერ-რიადი	Էր Ռիադ	
+Europe/Rome	IT	41.90	12.48	1	Rome	Рим	Rzym	Řím	Rom	Roma		Roma	Róma	Roma		Roma	ローマ	로마	罗马	羅馬	რომი	Հռոմ	
+Europe/Moscow	RU	47.23	39.70		Rostov-on-Don	Ростов-на-Дону																	
+Indian/Reunion	RE	-20.87	55.47		Réunion	Реюньон				Reunión	La Réunion	La Riunione		Reunião			レユニオン	레위니옹	留尼汪	留尼旺島	რეიუნიონი	Ռեյունիոն	
+Europe/Moscow	RU	59.94	30.31		Saint Petersburg	Санкт-Петербург																	
+America/Miquelon	PM	47.05	-56.33		Saint-Pierre	Микелон				Miquelón							ミクロン島	미클롱	密克隆	密啟崙	მიკელონი	Միքելոն	
+Pacific/Saipan	MP	15.20	145.75		Saipan	Сайпан				Saipán							サイパン	사이판	塞班	塞班	საიპანი	Սայպան	
+Asia/Sakhalin	RU	46.97	142.70		Sakhalin	о-в Сахалин	Sachalin	Sachalin	Sachalin	Sajalín	Sakhaline	Sachalin	Szahalin	Sacalina		Sahalin	サハリン	사할린	萨哈林	庫頁島	სახალინი	Սախալին	
+America/Argentina/Salta	AR	-24.78	-65.42		Salta	Сальта											サルタ	살타	萨尔塔	薩爾塔	სალტა	Սալտա	
+Europe/Samara	RU	53.20	50.15		Samara	Самара							Szamara				サマラ	사마라	萨马拉	沙馬拉	სამარა	Սամարա	
+Asia/Samarkand	UZ	39.67	66.80		Samarkand	Самарканд	Samarkanda			Samarcanda	Samarcande	Samarcanda	Szamarkand	Samarcanda		Semerkant	サマルカンド	사마르칸트	撒马尔罕	撒馬爾罕	სამარყანდი	Սամարղանդ	
+America/Los_Angeles	US	37.77	-122.42		San Francisco	Сан-Франциско																	
+Europe/San_Marino	SM	43.92	12.47		San Marino	Сан-Марино					Saint-Marin						サンマリノ	산마리노	圣马力诺	聖馬利諾	სან-მარინო	Սան Մարինո	
+America/Santiago	CL	-33.45	-70.67	1	Santiago	Сантьяго				Santiago de Chile							サンチアゴ	산티아고	圣地亚哥	聖地牙哥	სანტიაგო	Սանտյագո	
+America/Santo_Domingo	DO	18.47	-69.90		Santo Domingo	Санто-Доминго					Saint-Domingue						サントドミンゴ	산토도밍고	圣多明各	聖多明哥	სანტო-დომინგო	Սանտո Դոմինգո	
+Asia/Tokyo	JP	43.06	141.35		Sapporo	Саппоро																	
+Europe/Sarajevo	BA	43.87	18.42		Sarajevo	Сараево	Sarajewo						Szarajevó			Saraybosna	サラエボ	사라예보	萨拉热窝	塞拉耶佛	სარაევო	Սարաևո	
+Europe/Saratov	RU	51.57	46.03		Saratov	Саратов	Saratów		Saratow	Sarátov			Szaratov				サラトフ	사라토프	萨拉托夫	薩拉托夫	სარატოვი	Սարատով	
+America/Los_Angeles	US	47.61	-122.33		Seattle	Сиэтл																	
+Asia/Seoul	KR	37.55	126.97	1	Seoul	Сеул	Seul	Soul		Seúl	Séoul	Seul	Szöul	Seul		Seul	ソウル	서울	首尔	首爾	სეული	Սեուլ	
+Europe/Madrid	ES	37.39	-5.99		Seville	Севилья																	
+Asia/Shanghai	CN	31.23	121.47	1	Shanghai	Шанхай	Szanghaj	Šanghaj		Shanghái			Sanghaj	Xangai	Thượng Hải	Şanghay	上海	상하이	上海	上海	შანხაი	Շանհայ	
+Africa/Cairo	EG	27.92	34.33		Sharm El Sheikh	Шарм-эш-Шейх																	
+Asia/Shanghai	CN	22.54	114.06		Shenzhen	Шэньчжэнь																	
+Europe/Simferopol	UA	44.95	34.10		Simferopol	Симферополь	Symferopol			Simferópol		Sinferopoli	Szimferopol				シンフェロポリ	심페로폴	辛菲罗波尔	辛非洛浦	სიმფეროპოლი	Սիմֆերոպոլ	
+Asia/Singapore	SG	1.28	103.85	1	Singapore	Сингапур	Singapur	Singapur	Singapur	Singapur	Singapour		Szingapúr	Singapura		Singapur	シンガポール	싱가포르	新加坡	新加坡	სინგაპური	Սինգապուր	
+Europe/Skopje	MK	41.98	21.43		Skopje	Скопье				Skopie			Szkopje			Üsküp	スコピエ	스코페	斯科普里	史高比耶	სკოპიე	Սկոպյե	
+Europe/Moscow	RU	43.60	39.73		Sochi	Сочи																	
+Europe/Sofia	BG	42.68	23.32		Sofia	София		Sofie		Sofía			Szófia	Sófia		Sofya	ソフィア	소피아	索非亚	索菲亞	სოფია	Սոֆիա	
+America/St_Barthelemy	BL	17.88	-62.85		St. Barthélemy	Сен-Бартелеми	Saint-Barthélemy	Svatý Bartoloměj	Saint-Barthélemy	San Bartolomé	Saint-Barthélemy	Saint-Barthélemy	Saint-Barthélemy	São Bartolomeu		Saint Barthelemy	サン・バルテルミー	생바르텔레미	圣巴泰勒米岛	聖巴托洛繆島	სენ-ბართელემი	Սեն Բարտելմի	
+Atlantic/St_Helena	SH	-15.92	-5.70		St. Helena	о-в Святой Елены	Święta Helena	Svatá Helena		Santa Elena	Sainte-Hélène	Sant’Elena	Szent Ilona	Santa Helena			セントヘレナ	세인트 헬레나	圣赫勒拿	聖赫勒拿島	წმ. ელენეს კუნძული	Սուրբ Հեղինեի կղզի	
+America/St_Johns	CA	47.57	-52.72		St. John’s	Сент-Джонс				San Juan de Terranova	Saint-Jean de Terre-Neuve			Saint John’s			セントジョンズ	세인트존스	圣约翰斯	聖約翰	სენტ-ჯონსი	Սենթ Ջոնս	
+America/St_Kitts	KN	17.30	-62.72		St. Kitts	Сент-Китс	Saint Kitts	Svatý Kryštof		San Cristóbal	Saint-Christophe			São Cristóvão			セントクリストファー	세인트키츠	圣基茨	聖基茨	სენტ-კიტსი	Սենթ Քիտս	
+America/St_Lucia	LC	14.02	-61.00		St. Lucia	Сент-Люсия	Saint Lucia	Svatá Lucie		Santa Lucía	Sainte-Lucie	Santa Lucia		Santa Lúcia			セントルシア	세인트루시아	圣卢西亚	聖露西亞	სენტ-ლუსია	Սենթ Լյուսիա	
+America/St_Thomas	VI	18.35	-64.93		St. Thomas	Сент-Томас	Saint Thomas	Svatý Tomáš (Karibik)			Saint-Thomas	Saint Thomas		Saint Thomas			セントトーマス	세인트토마스	圣托马斯	聖托馬斯	სენ-ტომასი	Սենթ Թոմաս	
+America/St_Vincent	VC	13.15	-61.23		St. Vincent	Сент-Винсент	Saint Vincent	Svatý Vincenc		San Vicente	Saint-Vincent	Saint Vincent		São Vicente			セントビンセント	세인트빈센트	圣文森特	聖文森	სენ-ვინსენტი	Սենթ Վինսենթ	
+Atlantic/Stanley	FK	-51.70	-57.85		Stanley	Стэнли											スタンレー	스탠리	斯坦利	史坦利	სტენლი	Սթենլի	
+Europe/Stockholm	SE	59.33	18.05	1	Stockholm	Стокгольм	Sztokholm			Estocolmo		Stoccolma		Estocolmo		Stokholm	ストックホルム	스톡홀름	斯德哥尔摩	斯德哥爾摩	სტოკჰოლმი	Ստոկհոլմ	
+Australia/Sydney	AU	-33.87	151.22	1	Sydney	Сидней				Sídney						Sidney	シドニー	시드니	悉尼	雪梨	სიდნეი	Սիդնեյ	
+America/Sao_Paulo	BR	-23.53	-46.62	1	São Paulo	Сан-Паулу						San Paolo					サンパウロ	상파울루	圣保罗	聖保羅	სან-პაულუ	Սան Պաուլու	
+Africa/Sao_Tome	ST	0.33	6.73		São Tomé	Сан-Томе		Svatý Tomáš		Santo Tomé							サントメ	상투메	圣多美	聖多美	სენ-ტომე	Սան Տոմե	
+Pacific/Tahiti	PF	-17.53	-149.57		Tahiti	Таити				Tahití				Taiti			タヒチ	타히티	塔希提	大溪地	ტაიტი	Թաիթի	
+Asia/Taipei	TW	25.05	121.50		Taipei	Тайбэй	Tajpej	Tchaj-pej	Taipeh	Taipéi			Tajpej		Đài Bắc		台北	타이베이	台北	台北	ტაიპეი	Թայպեյ	
+Europe/Tallinn	EE	59.42	24.75		Tallinn	Таллин	Tallin			Tallin			Tallin				タリン	탈린	塔林	塔林	ტალინი	Տալլին	
+Pacific/Tarawa	KI	1.42	173.00		Tarawa	Тарава								Taraua			タラワ	타라와	塔拉瓦	塔拉瓦	ტარაუა	Տարավա	
+Asia/Tashkent	UZ	41.33	69.30	1	Tashkent	Ташкент	Taszkient	Taškent	Taschkent	Taskent	Tachkent		Taskent			Taşkent	タシケント	타슈켄트	塔什干	塔什干	ტაშკენტი	Տաշքենդ	
+Asia/Tbilisi	GE	41.72	44.82	1	Tbilisi	Тбилиси			Tiflis	Tiflis	Tbilissi		Tbiliszi			Tiflis	トビリシ	트빌리시	第比利斯	第比利斯	თბილისი	Թբիլիսի	Тбилис
+America/Tegucigalpa	HN	14.10	-87.22		Tegucigalpa	Тегусигальпа											テグシガルパ	테구시갈파	特古西加尔巴	德古斯加巴	ტეგუჩიგალპა	Տեգուսիգալպա	
+Asia/Tehran	IR	35.67	51.43	1	Tehran	Тегеран	Teheran	Teherán	Teheran	Teherán	Téhéran	Teheran	Teherán	Teerã		Tahran	テヘラン	테헤란	德黑兰	德黑蘭	თეირანი	Թեհրան	
+Asia/Jerusalem	IL	32.09	34.78		Tel Aviv	Тель-Авив																	
+Europe/Athens	GR	40.64	22.94		Thessaloniki	Салоники																	
+Asia/Thimphu	BT	27.47	89.65		Thimphu	Тхимпху		Thimbú		Timbu			Timpu				ティンプー	팀부	廷布	廷布	თხიმფხუ	Տհիմպհու	
+America/Tijuana	MX	32.53	-117.02		Tijuana	Тихуана											ティフアナ	티후아나	蒂华纳	提華納	ტიხუანა	Տիխուանա	
+Europe/Tirane	AL	41.33	19.83		Tirana	Тирана										Tiran	ティラナ	티라나	地拉那	地拉那	ტირანა	Տիրանա	
+Asia/Tokyo	JP	35.65	139.74	1	Tokyo	Токио	Tokio	Tokio	Tokio	Tokio			Tokió	Tóquio			東京	도쿄	东京	東京	ტოკიო	Տոկիո	
+Asia/Tomsk	RU	56.50	84.97		Tomsk	Томск							Tomszk				トムスク	톰스크	托木斯克	托木斯克	ტომსკი	Տոմսկ	
+Pacific/Tongatapu	TO	-21.13	-175.20		Tongatapu	Тонгатапу											トンガタプ	통가타푸	东加塔布	東加塔布島	ტონგატაპუ	Տոնգատապու	
+America/Toronto	CA	43.65	-79.38	1	Toronto	Торонто											トロント	토론토	多伦多	多倫多	ტორონტო	Տորոնտո	
+America/Tortola	VG	18.45	-64.62		Tortola	Тортола				Tórtola							トルトーラ	토르톨라	托尔托拉	托爾托拉	ტორტოლა	Թորթոլա	
+Europe/Istanbul	TR	41.00	39.72		Trabzon	Трабзон																	
+Africa/Tripoli	LY	32.90	13.18		Tripoli	Триполи	Trypolis	Tripolis	Tripolis	Trípoli	Tripoli (Libye)			Trípoli		Trablus	トリポリ	트리폴리	的黎波里	的黎波里	ტრიპოლი	Տրիպոլի	
+Europe/Moscow		42.23	43.97		Tskhinvali	Цхинвал																	
+Africa/Tunis	TN	36.80	10.18		Tunis	Тунис				Túnez		Tunisi	Tunisz	Túnis		Tunus	チュニス	튀니스	突尼斯	突尼斯	ტუნისი	Թունիս	
+Asia/Yekaterinburg	RU	54.74	55.97		Ufa	Уфа																	
+Asia/Ulaanbaatar	MN	47.92	106.88	1	Ulaanbaatar	Улан-Батор	Ułan Bator	Ulánbátar		Ulán Bator	Oulan-Bator	Ulan Bator	Ulánbátor	Ulan Bator	Ulan Bator	Ulan Batur	ウランバートル	울란바토르	乌兰巴托	烏蘭巴托	ულანბატარი	Ուլան Բատոր	
+America/Argentina/Ushuaia	AR	-54.80	-68.30		Ushuaia	Ушуая					Ushuaïa						ウシュアイア	우수아이아	乌斯怀亚	烏斯懷亞	უშუაია	Ուշուայա	
+Europe/Vaduz	LI	47.15	9.52		Vaduz	Вадуц											ファドゥーツ	파두츠	瓦杜兹	瓦都茲	ვადუცი	Վադուց	
+Europe/Madrid	ES	39.47	-0.38		Valencia	Валенсия																	
+America/Vancouver	CA	49.27	-123.12		Vancouver	Ванкувер											バンクーバー	벤쿠버	温哥华	溫哥華	ვანკუვერი	Վանկուվեր	
+Europe/Vatican	VA	41.90	12.45		Vatican	Ватикан	Watykan	Vatikán	Vatikan	El Vaticano	Le Vatican	Città del Vaticano	Vatikán	Vaticano		Vatikan	バチカン	바티칸	梵蒂冈	梵蒂岡	ვატიკანი	Վատիկան	
+Europe/Rome	IT	45.44	12.32		Venice	Венеция																	
+Europe/Vienna	AT	48.22	16.33		Vienna	Вена	Wiedeń	Vídeň	Wien	Viena	Vienne		Bécs	Viena		Viyana	ウィーン	비엔나	维也纳	維也納	ვენა	Վիեննա	
+Asia/Vientiane	LA	17.97	102.60		Vientiane	Вьентьян	Wientian			Vientián			Vientián		Viêng Chăn		ビエンチャン	비엔티안	万象	永珍	ვიენტიანი	Վյենտյան	
+Europe/Vilnius	LT	54.68	25.32		Vilnius	Вильнюс	Wilno			Vilna							ヴィリニュス	빌니우스	维尔纽斯	維爾紐斯	ვილნიუსი	Վիլնյուս	
+Europe/Moscow	RU	43.02	44.68	1	Vladikavkaz	Владикавказ																	
+Asia/Vladivostok	RU	43.17	131.93	1	Vladivostok	Владивосток	Władywostok		Wladiwostok				Vlagyivosztok				ウラジオストク	블라디보스토크	海参崴	海參崴	ვლადივოსტოკი	Վլադիվոստոկ	
+Europe/Volgograd	RU	48.73	44.42		Volgograd	Волгоград	Wołgograd		Wolgograd	Volgogrado			Volgográd	Volgogrado			ボルゴグラード	볼고그라트	伏尔加格勒	伏爾加格勒	ვოლგოგრადი	Վոլգոգրադ	
+Pacific/Wake	UM	19.28	166.62		Wake Island	Уэйк							Wake-sziget				ウェーク島	웨이크	威克	威克	უეიკი	Ուեյք կղզի	
+Pacific/Wallis	WF	-13.30	-176.17		Wallis & Futuna	Уоллис		Wallis a Futuna						Wallis e Futuna			ウォリス諸島	월리스	瓦利斯	瓦利斯	ვალისი	Ուոլիս	
+Europe/Warsaw	PL	52.25	21.00		Warsaw	Варшава	Warszawa	Varšava	Warschau	Varsovia	Varsovie	Varsavia	Varsó	Varsóvia		Varşova	ワルシャワ	바르샤바	华沙	華沙	ვარშავა	Վարշավա	
+America/New_York	US	38.91	-77.04		Washington	Вашингтон																	
+Pacific/Auckland	NZ	-41.29	174.78		Wellington	Веллингтон																	
+America/Whitehorse	CA	60.72	-135.05		Whitehorse	Уайтхорс											ホワイトホース	화이트호스	怀特霍斯	懷特霍斯	უაითჰორსი	Ուայթհորս	
+Africa/Windhoek	NA	-22.57	17.10		Windhoek	Виндхук	Windhuk										ウィントフック	빈트후크	温得和克	溫得和克	ვინდხუკი	Վինդհուկ	
+America/Winnipeg	CA	49.88	-97.15		Winnipeg	Виннипег											ウィニペグ	위니펙	温尼伯	溫尼伯	უინიპეგი	Վինիպեգ	
+Asia/Shanghai	CN	30.59	114.31		Wuhan	Ухань																	
+Asia/Shanghai	CN	34.34	108.94		Xi'an	Сиань																	
+Asia/Yakutsk	RU	62.00	129.67		Yakutsk	Якутск	Jakuck	Jakutsk	Jakutsk		Iakoutsk	Jakutsk	Jakutszk				ヤクーツク	야쿠츠크	雅库茨克	雅庫次克	იაკუტსკი	Յակուտսկ	
+Asia/Yangon	MM	16.78	96.17		Yangon	Янгон	Rangun	Rangún	Rangun	Yangón (Rangún)	Rangoun	Rangoon		Rangum	Rangoon		ヤンゴン	랑군	仰光	仰光	რანგუნი	Ռանգուն	
+Asia/Yekaterinburg	RU	56.85	60.60	1	Yekaterinburg	Екатеринбург	Jekaterynburg	Jekatěrinburg	Jekaterinburg	Ekaterimburgo	Ekaterinbourg	Ekaterinburg	Jekatyerinburg	Ecaterimburgo			エカテリンブルグ	예카테린부르크	叶卡捷琳堡	葉卡捷林堡	ეკატერინბურგი	Եկատերինբուրգ	
+Asia/Yerevan	AM	40.18	44.50	1	Yerevan	Ереван	Erywań	Jerevan	Eriwan	Ereván	Erevan		Jereván			Erivan	エレバン	예레반	埃里温	葉里溫	ერევანი	Երևան	
+Asia/Shanghai	CN	29.31	120.07		Yiwu	Иу																	
+Europe/Zagreb	HR	45.80	15.97		Zagreb	Загреб	Zagrzeb	Záhřeb				Zagabria	Zágráb				ザグレブ	자그레브	萨格勒布	札格瑞布	ზაგრები	Զագրեբ	
+Europe/Zurich	CH	47.38	8.53		Zurich	Цюрих	Zurych	Curych	Zürich	Zúrich		Zurigo	Zürich	Zurique		Zürih	チューリッヒ	취리히	苏黎世	蘇黎世	ციურიხი	Ցյուրիխ	
+Asia/Urumqi	CN	43.80	87.58		Ürümqi	Урумчи	Urumczi	Urumči					Ürümcsi			Urumçi	ウルムチ	우루무치	乌鲁木齐	烏魯木齊	ურუმქი	Ուրումչի	

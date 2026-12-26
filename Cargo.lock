@@ -364,6 +364,7 @@ version = "0.6.0"
 dependencies = [
  "ab_glyph",
  "image",
+ "serde_json",
  "smooth-shapes",
  "tiny-skia",
  "windows",

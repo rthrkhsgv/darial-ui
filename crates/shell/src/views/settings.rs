@@ -231,7 +231,9 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
             accent(l);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            let now = if cfg.look.font.is_empty() { tr("Auto") } else { &cfg.look.font };
+            l.select(tr("Typeface"), tr("For the bar, the panels and the widgets on the desktop"), now, 150.0, Menu::Font);
+            l.field(tr("Another typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -255,6 +257,10 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Clock"));
             l.toggle(tr("Clock on the desktop"), tr("Right-click it to choose a face and a size"), cfg.desktop.clock, |c| c.desktop.clock ^= true);
+            l.section(tr("Calendar"));
+            l.toggle(tr("Calendar on the desktop"), tr("Things to do, alarms, birthdays and holidays, right in the days"), cfg.desktop.calendar, |c| c.desktop.calendar ^= true);
+            l.section(tr("Planet"));
+            l.toggle(tr("Planet on the desktop"), tr("Turn it, click a place: the city, its time and weather"), cfg.desktop.world, |c| c.desktop.world ^= true);
             l.section(tr("Notes"));
             l.toggle(tr("Notes on the desktop"), tr("Text, and photos with Ctrl+V"), cfg.desktop.notes, |c| c.desktop.notes ^= true);
             l.button(tr("New note"), tr("Also found in the search of Start"), tr("Create"), Act::NewNote);
@@ -347,11 +353,8 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Search => {
             l.section(tr("Search"));
-            l.pick(
-                tr("Search the web with"),
-                "",
-                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
-            );
+            let widest = Engine::ALL.iter().map(|e| l.ui.p.measure(e.name(), 13.0, 600)).fold(0.0, f32::max);
+            l.select(tr("Search the web with"), "", cfg.search.engine.name(), widest, Menu::Engine);
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);

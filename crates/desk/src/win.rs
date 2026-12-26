@@ -184,3 +184,17 @@ pub fn class_of(h: HWND) -> String {
 pub fn is_desktop(h: HWND) -> bool {
     matches!(class_of(h).as_str(), "Progman" | "WorkerW") && unsafe { IsWindowVisible(h) }.as_bool()
 }
+
+/// Секунды по Гринвичу и сдвиг местного времени от него.
+pub fn clock_now() -> (i64, i64) {
+    use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+    let secs = |t: SYSTEMTIME| crate::days::Day::new(t.wYear as i32, t.wMonth as u8, t.wDay as u8).number() * 86400 + t.wHour as i64 * 3600 + t.wMinute as i64 * 60 + t.wSecond as i64;
+    let (u, l) = unsafe { (secs(GetSystemTime()), secs(GetLocalTime())) };
+    // Между двумя вопросами могла пройти секунда.
+    (u, (l - u + 30).div_euclid(60) * 60)
+}
+/// Миллисекунды от начала местного дня.
+pub fn clock_ms() -> i64 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    ((t.wHour as i64 * 60 + t.wMinute as i64) * 60 + t.wSecond as i64) * 1000 + t.wMilliseconds as i64
+}

@@ -13,6 +13,8 @@ struct Item {
     label: String,
     act: Act,
     bad: bool,
+    /// Shown in this typeface.
+    font: Option<&'static str>,
 }
 const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
@@ -30,8 +32,8 @@ pub fn question(st: &State, id: &str) -> String {
     tr("Uninstall {}?").replace("{}", &name)
 }
 fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, font: None });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, font: None });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -80,7 +82,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, font: None };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
@@ -113,6 +115,21 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![line(smooth_core::i18n::AUTO, tr("Auto"))];
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
+        }
+        Menu::Font => {
+            let now = st.cfg.look.font.as_str();
+            let line = |name: &'static str, label: &str, font| {
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.look.font = name.into()));
+                Some(Item { glyph: if now == name { g::CHECK } else { NONE }, label: label.into(), act, bad: false, font })
+            };
+            let mut v = vec![line("", tr("Auto"), None)];
+            v.extend(st.fonts.iter().map(|f| line(f, f, Some(*f))));
+            v
+        }
+        Menu::Engine => {
+            use smooth_core::config::Engine;
+            let now = st.cfg.search.engine;
+            Engine::ALL.iter().map(|e| i(if now == *e { g::CHECK } else { NONE }, e.name(), Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.search.engine = *e)))).collect()
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
@@ -160,6 +177,50 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     }
 }
 
+/// Typefaces worth a look, the first of them that are installed. Any other can be typed.
+const FONTS: &[&str] = &[
+    "Segoe UI",
+    "Bahnschrift",
+    "Inter",
+    "Manrope",
+    "Montserrat",
+    "Roboto",
+    "Open Sans",
+    "Nunito",
+    "Rubik",
+    "PT Sans",
+    "Ubuntu",
+    "JetBrains Mono",
+    "Calibri",
+    "Candara",
+    "Corbel",
+    "Trebuchet MS",
+    "Verdana",
+    "Tahoma",
+    "Arial",
+    "Century Gothic",
+    "Georgia",
+    "Cambria",
+    "Constantia",
+    "Sitka Text",
+    "Palatino Linotype",
+    "Cascadia Code",
+    "Consolas",
+    "Segoe Print",
+    "Segoe Script",
+    "Comic Sans MS",
+    "Ink Free",
+];
+pub fn fonts(sh: &Shared) -> Vec<&'static str> {
+    // As many as a menu can show on a small screen.
+    let all: Vec<_> = FONTS.iter().copied().filter(|f| sh.has_family(f)).collect();
+    let extra = all.len().saturating_sub(18);
+    // Of the many plain ones that come with Windows some can stay out.
+    let dull = ["Tahoma", "Corbel", "Constantia", "Consolas", "Arial", "Candara", "Palatino Linotype", "Verdana", "Cambria", "Ink Free", "Open Sans", "PT Sans"];
+    let out: Vec<_> = dull.iter().filter(|d| all.contains(d)).take(extra).collect();
+    all.into_iter().filter(|f| !out.contains(&f)).collect()
+}
+
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
@@ -189,6 +250,9 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
         }
         q.cut_left(12.0);
-        ui.text(&i.label, q, 13.0, 400, col);
+        match i.font {
+            Some(f) => ui.p.text_in(f, &i.label, q, 14.0, col),
+            None => ui.text(&i.label, q, 13.0, 400, col),
+        }
     }
 }

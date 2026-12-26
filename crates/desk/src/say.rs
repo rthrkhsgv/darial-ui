@@ -1,0 +1,63 @@
+//! Что части на рабочем столе берут у самой программы: язык, сеть, шрифт. Программа кладёт это сюда до запуска.
+use std::sync::OnceLock;
+
+pub struct Help {
+    /// Перевод английской строки.
+    pub tr: fn(&'static str) -> &'static str,
+    /// Код языка: `ru`, `en`, `zh-cn`.
+    pub code: fn() -> &'static str,
+    /// «Январь 2027» по году и месяцу 1–12.
+    pub month_year: fn(i32, u8) -> String,
+    /// «среда, 3 марта».
+    pub long_date: fn(i32, u8, u8) -> String,
+    /// «пн» по номеру дня, 0 — понедельник.
+    pub weekday_short: fn(usize) -> &'static str,
+    /// `plural(3, "day", "days")`.
+    pub plural: fn(u64, &str, &str) -> String,
+    /// «6ч 30м» из секунд.
+    pub span: fn(i64) -> String,
+    /// Документ из сети.
+    pub get: fn(&str) -> Option<String>,
+    /// Файл шрифта, выбранного в настройках.
+    pub font: Option<std::path::PathBuf>,
+    /// Время в виде 3:05 PM.
+    pub half: bool,
+    /// Градусы Фаренгейта.
+    pub fahrenheit: bool,
+    /// Место погоды из настроек: название, широта, долгота.
+    pub home: Option<(String, f32, f32)>,
+}
+static HELP: OnceLock<Help> = OnceLock::new();
+pub fn help(h: Help) {
+    let _ = HELP.set(h);
+}
+pub(crate) fn from() -> Option<&'static Help> {
+    HELP.get()
+}
+pub(crate) fn tr(s: &'static str) -> &'static str {
+    from().map_or(s, |h| (h.tr)(s))
+}
+pub(crate) fn code() -> &'static str {
+    from().map_or("ru", |h| (h.code)())
+}
+pub(crate) fn get(url: &str) -> Option<String> {
+    (from()?.get)(url)
+}
+pub(crate) fn plural(n: u64, one: &str, many: &str) -> String {
+    from().map_or_else(|| format!("{n} {}", if n == 1 { one } else { many }), |h| (h.plural)(n, one, many))
+}
+pub(crate) fn span(secs: i64) -> String {
+    from().map_or_else(|| format!("{}:{:02}", secs / 3600, secs / 60 % 60), |h| (h.span)(secs))
+}
+/// «15:04» или «3:04 PM».
+pub(crate) fn clock(h: u32, m: u32) -> String {
+    if from().is_some_and(|h| h.half) {
+        format!("{}:{m:02} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" })
+    } else {
+        format!("{h:02}:{m:02}")
+    }
+}
+/// Для адреса в сети.
+pub(crate) fn quote(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}

@@ -370,6 +370,19 @@ impl<'a> Painter<'a> {
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
+    /// One line in another typeface, such as its own name in a list of them.
+    pub fn text_in(&self, family: &str, s: &str, a: Rect, size: f32, color: Color) {
+        let Some(b) = self.brush(color).filter(|_| self.sees(a)) else { return };
+        unsafe {
+            let make = &self.gfx.shared.dwrite;
+            let f = make.CreateTextFormat(&HSTRING::from(family), None, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""));
+            let Ok(f) = f else { return };
+            let _ = f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            let _ = f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            let Ok(l) = make.CreateTextLayout(&s.encode_utf16().collect::<Vec<_>>(), &f, a.w, a.h) else { return };
+            self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
+    }
     pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {
         self.gfx.shared.measure(s, size, weight, None).0
     }

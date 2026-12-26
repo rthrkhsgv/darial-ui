@@ -56,7 +56,7 @@ choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(Engine { Google, Yandex, DuckDuckGo, Bing, Brave });
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -73,6 +73,7 @@ impl Engine {
     pub fn url(self, q: &str) -> String {
         let base = match self {
             Engine::Google => "https://www.google.com/search?q=",
+            Engine::Yandex => "https://yandex.ru/search/?text=",
             Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
             Engine::Brave => "https://search.brave.com/search?q=",
@@ -82,6 +83,7 @@ impl Engine {
     pub fn name(self) -> &'static str {
         match self {
             Engine::Google => "Google",
+            Engine::Yandex => "Yandex",
             Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
             Engine::Brave => "Brave",
@@ -328,6 +330,9 @@ pub struct Desktop {
     pub tiles: bool,
     pub clock: bool,
     pub notes: bool,
+    /// A globe with the time and the weather of cities.
+    pub world: bool,
+    pub calendar: bool,
     /// They used to be programs of their own. Whoever had them keeps them, once.
     pub adopted: bool,
     /// Explorer's windows in our colours.
@@ -337,7 +342,7 @@ pub struct Desktop {
 }
 impl Default for Desktop {
     fn default() -> Self {
-        Self { tiles: false, clock: false, notes: false, adopted: false, folders: true, folders_clear: 4 }
+        Self { tiles: false, clock: false, notes: false, world: false, calendar: false, adopted: false, folders: true, folders_clear: 4 }
     }
 }
 

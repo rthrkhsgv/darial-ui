@@ -70,6 +70,10 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// Typefaces that are installed.
+    Font,
+    /// Where to search the web.
+    Engine,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -441,6 +445,8 @@ pub struct State {
     pub chosen: Option<isize>,
     pub desks: os::desks::Desks,
     pub tiles: smooth_desk::Look,
+    /// Typefaces to choose from.
+    pub fonts: Vec<&'static str>,
     /// The desktop picture of every screen.
     pub backs: HashMap<isize, Rc<Bitmap>>,
     pub news: smooth_core::news::Kept,
@@ -546,6 +552,7 @@ impl State {
             chosen: None,
             desks: Default::default(),
             tiles: smooth_desk::Look { size: 100, names: true },
+            fonts: vec![],
             backs: Default::default(),
             news: Default::default(),
             rates: Default::default(),

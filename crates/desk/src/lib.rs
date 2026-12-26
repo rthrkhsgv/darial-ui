@@ -1,13 +1,21 @@
 //! То, что лежит на самом рабочем столе: плитки вместо значков и часы. Каждая часть работает
 //! отдельным процессом той же программы: что бы с ней ни случилось, панель этого не заметит.
+pub mod calendar;
 mod clock;
+mod days;
 mod desktop;
 pub mod draw;
+mod globe;
 pub mod grid;
+mod host;
+mod ink;
 mod notes;
+pub mod say;
 mod settings;
+mod sheet;
 pub mod tiles;
 mod win;
+mod world;
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::*;
@@ -20,17 +28,22 @@ pub enum Part {
     Tiles,
     Clock,
     Notes,
+    World,
+    Calendar,
 }
 /// С этим кодом часть заканчивает работу, если её убрал сам пользователь.
 pub const DISMISSED: i32 = 7;
 pub(crate) static BY_USER: AtomicBool = AtomicBool::new(false);
 
 impl Part {
+    pub const ALL: [Part; 5] = [Part::Tiles, Part::Clock, Part::Notes, Part::World, Part::Calendar];
     fn class(self) -> PCWSTR {
         match self {
             Part::Tiles => desktop::app::CLASS,
             Part::Clock => clock::CLASS,
             Part::Notes => notes::CLASS,
+            Part::World => world::CLASS,
+            Part::Calendar => calendar::CLASS,
         }
     }
     fn window(self) -> Option<HWND> {
@@ -41,6 +54,7 @@ impl Part {
             Part::Tiles => (desktop::app::BYE, 0),
             Part::Clock => (WM_COMMAND, clock::BYE),
             Part::Notes => (notes::BYE, 0),
+            Part::World | Part::Calendar => (host::BYE, 0),
         }
     }
     /// С каким параметром программа запускает эту часть.
@@ -49,6 +63,8 @@ impl Part {
             Part::Tiles => "--tiles",
             Part::Clock => "--clock",
             Part::Notes => "--notes",
+            Part::World => "--world",
+            Part::Calendar => "--calendar",
         }
     }
     /// Попросить закончить, кто бы её ни запустил.
@@ -65,7 +81,7 @@ impl Part {
         match self {
             Part::Tiles => desktop::settings::Settings::load().is_some(),
             Part::Clock => settings::known(),
-            Part::Notes => false,
+            _ => false,
         }
     }
     /// Работать, пока жив процесс `parent`.
@@ -87,7 +103,7 @@ impl Part {
         match self {
             Part::Tiles => desktop::settings::forget_autostart(),
             Part::Clock => settings::forget_autostart(),
-            Part::Notes => {}
+            _ => {}
         }
         std::thread::spawn(move || unsafe {
             if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, parent) {
@@ -100,6 +116,8 @@ impl Part {
             Part::Tiles => desktop::app::run(),
             Part::Clock => clock::run(),
             Part::Notes => notes::run(),
+            Part::World => world::run(),
+            Part::Calendar => calendar::run(),
         }
         if BY_USER.load(Relaxed) {
             DISMISSED

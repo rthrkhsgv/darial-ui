@@ -185,7 +185,7 @@ pub struct App {
     walls: HashMap<isize, Rc<Bitmap>>,
     pub waking: Option<String>,
     /// Which parts run on the desktop, and how often each ended by itself.
-    running: [(bool, u32); 3],
+    running: [(bool, u32); Part::ALL.len()],
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
@@ -280,6 +280,7 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
+        st.fonts = crate::views::menu::fonts(&gfx.shared);
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
@@ -318,7 +319,7 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             waking: None,
-            running: [(false, 0); 3],
+            running: [(false, 0); Part::ALL.len()],
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
@@ -1243,6 +1244,8 @@ impl App {
                         Part::Tiles => c.desktop.tiles = false,
                         Part::Clock => c.desktop.clock = false,
                         Part::Notes => c.desktop.notes = false,
+                        Part::World => c.desktop.world = false,
+                        Part::Calendar => c.desktop.calendar = false,
                     });
                 } else {
                     self.running[n].1 += 1;
@@ -1591,7 +1594,7 @@ impl App {
             return;
         }
         let d = &self.st.cfg.desktop;
-        for (p, want) in [(Part::Tiles, d.tiles), (Part::Clock, d.clock), (Part::Notes, d.notes)] {
+        for (p, want) in [(Part::Tiles, d.tiles), (Part::Clock, d.clock), (Part::Notes, d.notes), (Part::World, d.world), (Part::Calendar, d.calendar)] {
             let (on, failed) = self.running[p as usize];
             if want && !on && failed < 4 {
                 self.running[p as usize].0 = true;
@@ -2438,6 +2441,15 @@ impl App {
         if was.desktop != now.desktop {
             self.running.iter_mut().for_each(|r| r.1 = 0);
             self.later(Tick::Parts, 0);
+        }
+        // The parts read these when they start.
+        if (&was.general.language, &was.look.font, &was.weather) != (&now.general.language, &now.look.font, &now.weather) {
+            for p in Part::ALL {
+                self.running[p as usize].1 = 0;
+                if self.running[p as usize].0 {
+                    p.stop();
+                }
+            }
         }
         if was.rates != now.rates || was.bar.order != now.bar.order {
             self.dirty |= topic::RATES;
