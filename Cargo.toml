@@ -15,6 +15,7 @@ smooth-core = { path = "crates/core" }
 smooth-motion = { path = "crates/motion" }
 smooth-compose = { path = "crates/compose" }
 smooth-platform = { path = "crates/platform" }
+smooth-desk = { path = "crates/desk" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.9"
@@ -66,3 +67,17 @@ codegen-units = 16
 opt-level = 1
 strip = false
 incremental = true
+
+# These draw with the processor.
+[profile.release.package.smooth-desk]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.tiny-skia-path]
+opt-level = 3
+[profile.release.package.ab_glyph]
+opt-level = 3
+[profile.release.package.ab_glyph_rasterizer]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3

@@ -1,0 +1,136 @@
+//! То, что лежит на самом рабочем столе: плитки вместо значков и часы. Каждая часть работает
+//! отдельным процессом той же программы: что бы с ней ни случилось, панель этого не заметит.
+mod clock;
+mod desktop;
+pub mod draw;
+pub mod grid;
+mod settings;
+pub mod tiles;
+mod win;
+
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Tiles,
+    Clock,
+}
+/// С этим кодом часть заканчивает работу, если её убрал сам пользователь.
+pub const DISMISSED: i32 = 7;
+pub(crate) static BY_USER: AtomicBool = AtomicBool::new(false);
+
+impl Part {
+    fn class(self) -> PCWSTR {
+        match self {
+            Part::Tiles => desktop::app::CLASS,
+            Part::Clock => clock::CLASS,
+        }
+    }
+    fn window(self) -> Option<HWND> {
+        unsafe { FindWindowW(self.class(), None).ok() }
+    }
+    fn bye(self) -> (u32, usize) {
+        match self {
+            Part::Tiles => (desktop::app::BYE, 0),
+            Part::Clock => (WM_COMMAND, clock::BYE),
+        }
+    }
+    /// С каким параметром программа запускает эту часть.
+    pub fn arg(self) -> &'static str {
+        match self {
+            Part::Tiles => "--tiles",
+            Part::Clock => "--clock",
+        }
+    }
+    /// Попросить закончить, кто бы её ни запустил.
+    pub fn stop(self) {
+        if let Some(h) = self.window() {
+            let (m, w) = self.bye();
+            unsafe {
+                let _ = PostMessageW(Some(h), m, WPARAM(w), LPARAM(0));
+            }
+        }
+    }
+    /// Пользовались ли ею раньше, когда она была отдельной программой.
+    pub fn known(self) -> bool {
+        match self {
+            Part::Tiles => desktop::settings::Settings::load().is_some(),
+            Part::Clock => settings::known(),
+        }
+    }
+    /// Работать, пока жив процесс `parent`.
+    pub fn run(self, parent: u32) -> i32 {
+        // Прежняя отдельная программа уступает место, и вместе с Windows ей больше запускаться незачем.
+        self.stop();
+        if let (Part::Clock, Some(h)) = (self, self.window()) {
+            // Отдельные часы знают только пункт «Выход».
+            unsafe {
+                let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(clock::QUIT), LPARAM(0));
+            }
+        }
+        for _ in 0..50 {
+            if self.window().is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        match self {
+            Part::Tiles => desktop::settings::forget_autostart(),
+            Part::Clock => settings::forget_autostart(),
+        }
+        std::thread::spawn(move || unsafe {
+            if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, parent) {
+                WaitForSingleObject(p, INFINITE);
+                let _ = CloseHandle(p);
+            }
+            self.stop();
+        });
+        match self {
+            Part::Tiles => desktop::app::run(),
+            Part::Clock => clock::run(),
+        }
+        if BY_USER.load(Relaxed) {
+            DISMISSED
+        } else {
+            0
+        }
+    }
+}
+
+/// Спящая копия, которая вернёт обычные значки, если плитки закроют силой.
+pub const GUARD: &str = "--tiles-guard";
+pub fn guard(pid: u32) {
+    desktop::shell::guard(pid)
+}
+
+/// Настройки плиток. Они лежат в их собственном файле, потому что меняются и из меню плиток.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub size: u32,
+    pub names: bool,
+}
+impl Look {
+    pub fn load() -> Look {
+        let s = desktop::settings::Settings::load().unwrap_or_default();
+        Look { size: s.size, names: s.names }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wish {
+    Size(u32),
+    Names,
+    Tidy,
+}
+/// Попросить работающие плитки что-то изменить.
+pub fn wish(w: Wish) {
+    if let Some(h) = Part::Tiles.window() {
+        let id = desktop::app::command_of(w);
+        unsafe {
+            let _ = PostMessageW(Some(h), desktop::app::WISH, WPARAM(id as usize), LPARAM(0));
+        }
+    }
+}

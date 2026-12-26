@@ -56,6 +56,8 @@ pub enum Msg {
     Github(Vec<(Date, u8, u32)>),
     /// Posts, and the channels that could not be read.
     News(Vec<smooth_core::news::Post>, Vec<String>),
+    /// Something on the desktop has ended, with this code.
+    Part(smooth_desk::Part, i32),
     /// What a window looks like.
     Snap(isize, Pixels),
     Limits(Vec<Plan>, Found),
@@ -367,6 +369,16 @@ pub fn github(link: &Link, user: &str) {
         if let Ok(t) = os::web::get(&url) {
             link.send(Msg::Github(feeds::contributions(&t)));
         }
+    });
+}
+
+/// Run a part of the desktop and tell when it ends. It is this same program once more.
+pub fn part(link: &Link, p: smooth_desk::Part) {
+    let link = link.clone();
+    thread("desktop part", move || {
+        let me = std::process::id().to_string();
+        let code = std::env::current_exe().and_then(|e| std::process::Command::new(e).args([p.arg(), &me]).status()).ok().and_then(|s| s.code());
+        link.send(Msg::Part(p, code.unwrap_or(1)));
     });
 }
 

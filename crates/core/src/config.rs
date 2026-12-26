@@ -144,6 +144,7 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub news: News,
+    pub desktop: Desktop,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -309,6 +310,17 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+}
+
+/// What lies on the desktop itself, under all windows.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Desktop {
+    /// Glass tiles instead of the icons.
+    pub tiles: bool,
+    pub clock: bool,
+    /// They used to be programs of their own. Whoever had them keeps them, once.
+    pub adopted: bool,
 }
 
 /// Posts of Telegram channels.
@@ -485,6 +497,7 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             news: section(&t, "news"),
+            desktop: section(&t, "desktop"),
         };
         c.repair();
         c

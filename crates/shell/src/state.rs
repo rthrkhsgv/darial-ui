@@ -78,6 +78,7 @@ pub enum Page {
     General,
     Look,
     Bar,
+    Desktop,
     Home,
     Search,
     Alerts,
@@ -88,7 +89,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Desktop, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -200,6 +201,8 @@ pub enum Act {
     /// Another virtual desktop, counted from 0.
     Desk(usize),
     NewDesk,
+    /// Something about the tiles on the desktop.
+    Tiles(smooth_desk::Wish),
     Wifi(bool),
     Bluetooth(bool),
     Connect(String, bool),
@@ -415,6 +418,7 @@ pub struct State {
     /// The one that was chosen there.
     pub chosen: Option<isize>,
     pub desks: os::desks::Desks,
+    pub tiles: smooth_desk::Look,
     /// The desktop picture of every screen.
     pub backs: HashMap<isize, Rc<Bitmap>>,
     pub news: smooth_core::news::Kept,
@@ -513,6 +517,7 @@ impl State {
             snaps: Default::default(),
             chosen: None,
             desks: Default::default(),
+            tiles: smooth_desk::Look { size: 100, names: true },
             backs: Default::default(),
             news: Default::default(),
             news_before: 0,

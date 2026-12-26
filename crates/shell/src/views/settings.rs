@@ -22,6 +22,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
+        Page::Desktop => (g::WINDOW, tr("Desktop")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
@@ -223,6 +224,21 @@ fn rows(l: &mut List, p: Page) {
             if !st.look.animations {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
+        }
+        Page::Desktop => {
+            l.section(tr("Icons"));
+            l.toggle(tr("Glass tiles instead of icons"), tr("Files and shortcuts stay where they are"), cfg.desktop.tiles, |c| c.desktop.tiles ^= true);
+            if cfg.desktop.tiles {
+                use smooth_desk::Wish;
+                if let Some(q) = l.row(tr("Size of the tiles"), "", 340.0) {
+                    let v: Vec<_> = [(80, tr("Small")), (100, tr("Normal")), (125, tr("Large")), (150, tr("Huge"))].into_iter().map(|(s, n)| (n.to_string(), st.tiles.size == s, Act::Tiles(Wish::Size(s)))).collect();
+                    l.ui.segments(rect(q.right() - 330.0, q.cy() - 17.0, 330.0, 34.0), &v);
+                }
+                l.switch(tr("Always show names"), tr("Otherwise only under the pointer"), st.tiles.names, Act::Tiles(Wish::Names));
+                l.button(tr("Order"), tr("Folders first, then everything else by name"), tr("Tidy up"), Act::Tiles(Wish::Tidy));
+            }
+            l.section(tr("Clock"));
+            l.toggle(tr("Clock on the desktop"), tr("Right-click it to choose a face and a size"), cfg.desktop.clock, |c| c.desktop.clock ^= true);
         }
         Page::Bar => {
             l.section(tr("Position"));

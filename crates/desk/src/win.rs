@@ -1,0 +1,182 @@
+//! То, что нужно от Windows и часам, и плиткам.
+use crate::draw::Fit;
+use image::RgbaImage;
+use tiny_skia::Pixmap;
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub fn monitor(m: HMONITOR) -> MONITORINFO {
+    let mut i = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let _ = GetMonitorInfoW(m, &mut i);
+    }
+    i
+}
+
+pub fn scale_of(m: HMONITOR) -> f32 {
+    let (mut x, mut y) = (96, 96);
+    unsafe {
+        let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+    }
+    x as f32 / 96.0
+}
+
+pub fn place(h: HWND) -> RECT {
+    let mut r = RECT::default();
+    unsafe {
+        let _ = GetWindowRect(h, &mut r);
+    }
+    r
+}
+
+/// Файл обоев именно этого экрана и способ, которым Windows его растягивает.
+pub fn wallpaper_of(screen: RECT) -> (Option<String>, Fit, [u8; 3]) {
+    let asked = || -> Result<(String, Fit, [u8; 3])> {
+        unsafe {
+            let d: IDesktopWallpaper = CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL)?;
+            let c = d.GetBackgroundColor()?.0;
+            let fit = match d.GetPosition()? {
+                DWPOS_CENTER => Fit::Center,
+                DWPOS_TILE => Fit::Tile,
+                DWPOS_STRETCH => Fit::Stretch,
+                DWPOS_FIT => Fit::Fit,
+                _ => Fit::Fill,
+            };
+            let mut path = String::new();
+            for i in 0..d.GetMonitorDevicePathCount()? {
+                let id = d.GetMonitorDevicePathAt(i)?;
+                let here = d.GetMonitorRECT(PCWSTR(id.0)).is_ok_and(|r| r == screen);
+                let file = if here {
+                    d.GetWallpaper(PCWSTR(id.0)).ok()
+                } else {
+                    None
+                };
+                CoTaskMemFree(Some(id.0 as _));
+                if let Some(f) = file {
+                    path = f.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(f.0 as _));
+                    break;
+                }
+            }
+            Ok((path, fit, [c as u8, (c >> 8) as u8, (c >> 16) as u8]))
+        }
+    };
+    match asked() {
+        Ok((p, fit, back)) => ((!p.is_empty()).then_some(p), fit, back),
+        Err(_) => {
+            let mut b = [0u16; 260];
+            unsafe {
+                let _ = SystemParametersInfoW(
+                    SPI_GETDESKWALLPAPER,
+                    b.len() as u32,
+                    Some(b.as_mut_ptr() as _),
+                    Default::default(),
+                );
+            }
+            let p = String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]);
+            ((!p.is_empty()).then_some(p), Fit::Fill, [0; 3])
+        }
+    }
+}
+
+/// Имя файла ничего не говорит о формате: копия, которую держит Windows, вовсе без расширения.
+pub fn open(path: &str) -> Option<RgbaImage> {
+    let img = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?;
+    // Больше четырёх тысяч точек размытому фону не нужно, а память они занимают.
+    Some(
+        if img.width().max(img.height()) > 4096 {
+            img.thumbnail(4096, 4096)
+        } else {
+            img
+        }
+        .to_rgba8(),
+    )
+}
+
+/// Включена ли анимация в самой Windows.
+pub fn moves() -> bool {
+    let mut on = BOOL(1);
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut on as *mut _ as _),
+            Default::default(),
+        );
+    }
+    on.as_bool()
+}
+
+/// Показать картинку вместе с прозрачностью.
+pub fn put(h: HWND, p: &Pixmap) {
+    unsafe {
+        let (w, hh) = (p.width() as i32, p.height() as i32);
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -hh,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        if let Ok(b) = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            if !bits.is_null() {
+                let out = std::slice::from_raw_parts_mut(bits as *mut u8, p.data().len());
+                for (o, i) in out.chunks_exact_mut(4).zip(p.data().chunks_exact(4)) {
+                    o.copy_from_slice(&[i[2], i[1], i[0], i[3]]);
+                }
+                let old = SelectObject(dc, b.into());
+                let blend = BLENDFUNCTION {
+                    BlendOp: AC_SRC_OVER as u8,
+                    SourceConstantAlpha: 255,
+                    AlphaFormat: AC_SRC_ALPHA as u8,
+                    ..Default::default()
+                };
+                let _ = UpdateLayeredWindow(
+                    h,
+                    Some(screen),
+                    None,
+                    Some(&SIZE { cx: w, cy: hh }),
+                    Some(dc),
+                    Some(&POINT::default()),
+                    COLORREF(0),
+                    Some(&blend),
+                    ULW_ALPHA,
+                );
+                SelectObject(dc, old);
+            }
+            let _ = DeleteObject(b.into());
+        }
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+    }
+}
+
+pub fn class_of(h: HWND) -> String {
+    let mut b = [0u16; 64];
+    let n = unsafe { GetClassNameW(h, &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
+
+pub fn is_desktop(h: HWND) -> bool {
+    matches!(class_of(h).as_str(), "Progman" | "WorkerW") && unsafe { IsWindowVisible(h) }.as_bool()
+}

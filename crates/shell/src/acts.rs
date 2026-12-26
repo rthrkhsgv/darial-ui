@@ -125,6 +125,16 @@ impl App {
                     smooth_platform::keys::desktop(by);
                 });
             }
+            Act::Tiles(w) => {
+                use smooth_desk::Wish;
+                match w {
+                    Wish::Size(s) => self.st.tiles.size = s,
+                    Wish::Names => self.st.tiles.names ^= true,
+                    Wish::Tidy => {}
+                }
+                smooth_desk::wish(w);
+                self.dirty |= topic::VIEW;
+            }
             Act::NewDesk => {
                 self.close(true);
                 util::thread("desktop", || {

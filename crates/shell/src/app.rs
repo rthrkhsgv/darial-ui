@@ -15,6 +15,7 @@ use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, Motio
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::{tr, Tongue};
 use smooth_core::release::{Memory, News, Version};
+use smooth_desk::Part;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
@@ -64,6 +65,8 @@ pub enum Tick {
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
+    /// The parts on the desktop are as the settings want them.
+    Parts,
     /// Whether a click on its icon brought an app back.
     Waking,
     Apps,
@@ -165,6 +168,8 @@ pub struct App {
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
     pub waking: Option<String>,
+    /// Which parts run on the desktop, and how often each ended by itself.
+    running: [(bool, u32); 2],
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
@@ -238,6 +243,9 @@ impl App {
         let _ = std::fs::create_dir_all(util::data_dir());
         let mut cfg = Config::load(&file("config.toml"));
         cfg.place_news();
+        if !cfg.desktop.adopted {
+            cfg.desktop = smooth_core::config::Desktop { tiles: Part::Tiles.known(), clock: Part::Clock.known(), adopted: true };
+        }
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -281,6 +289,7 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             waking: None,
+            running: [(false, 0); 2],
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
@@ -338,6 +347,7 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        a.at(Tick::Parts, now);
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -595,6 +605,7 @@ impl App {
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Waking => self.woken(),
+            Tick::Parts => self.parts(),
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -1047,6 +1058,19 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::Part(p, code) => {
+                let n = p as usize;
+                self.running[n].0 = false;
+                if code == smooth_desk::DISMISSED {
+                    self.set(|c| match p {
+                        Part::Tiles => c.desktop.tiles = false,
+                        Part::Clock => c.desktop.clock = false,
+                    });
+                } else {
+                    self.running[n].1 += 1;
+                    self.after(Tick::Parts, 1500);
+                }
+            }
             Msg::Snap(h, p) => {
                 if st.owner.contains_key(&h) {
                     st.snaps.insert(h, Bitmap::new(p.w, p.h, p.bgra));
@@ -1317,6 +1341,22 @@ impl App {
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
+    /// Start and end what lies on the desktop.
+    fn parts(&mut self) {
+        if self.run.trial || self.run.hands_off {
+            return;
+        }
+        let d = &self.st.cfg.desktop;
+        for (p, want) in [(Part::Tiles, d.tiles), (Part::Clock, d.clock)] {
+            let (on, failed) = self.running[p as usize];
+            if want && !on && failed < 4 {
+                self.running[p as usize].0 = true;
+                jobs::part(&self.link, p);
+            } else if !want && on {
+                p.stop();
+            }
+        }
+    }
     /// Where the windows are, for the overview.
     fn places(&mut self) {
         let Some((x, y, k)) = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| (s.m.x as f32, s.m.y as f32, s.scale)) else { return };
@@ -1682,6 +1722,7 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
+                self.st.tiles = smooth_desk::Look::load();
             }
             _ => {}
         }
@@ -2080,6 +2121,10 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.desktop != now.desktop {
+            self.running.iter_mut().for_each(|r| r.1 = 0);
+            self.later(Tick::Parts, 0);
         }
         if was.news.channels != now.news.channels || was.bar.order != now.bar.order {
             let names = &now.news.channels;
