@@ -393,7 +393,7 @@ fn order() {
                 if is_desktop(h) {
                     desktop = true;
                 } else {
-                    let ours = matches!(class_of(h).as_str(), "SmoothClock" | "SmoothDeskHost" | "SmoothDeskBand");
+                    let ours = matches!(class_of(h).as_str(), "SmoothClock" | "SmoothNote" | "SmoothNotes" | "SmoothDeskHost" | "SmoothDeskBand");
                     wrong |= seen && !ours && IsWindowVisible(h).as_bool();
                     before = Some(h);
                 }

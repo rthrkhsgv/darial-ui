@@ -176,7 +176,7 @@ pub struct App {
     walls: HashMap<isize, Rc<Bitmap>>,
     pub waking: Option<String>,
     /// Which parts run on the desktop, and how often each ended by itself.
-    running: [(bool, u32); 2],
+    running: [(bool, u32); 3],
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
@@ -299,7 +299,7 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             waking: None,
-            running: [(false, 0); 2],
+            running: [(false, 0); 3],
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
@@ -706,7 +706,7 @@ impl App {
                 self.dirty |= topic::APPS | topic::PILL;
             }
             Tick::Update => {
-                if self.st.cfg.general.updates && !self.st.update.busy() {
+                if smooth_core::release::OURS && self.st.cfg.general.updates && !self.st.update.busy() {
                     crate::update::look(&self.link);
                     self.after(Tick::Update, LOOK);
                 }
@@ -1144,6 +1144,7 @@ impl App {
                     self.set(|c| match p {
                         Part::Tiles => c.desktop.tiles = false,
                         Part::Clock => c.desktop.clock = false,
+                        Part::Notes => c.desktop.notes = false,
                     });
                 } else {
                     self.running[n].1 += 1;
@@ -1461,7 +1462,7 @@ impl App {
             return;
         }
         let d = &self.st.cfg.desktop;
-        for (p, want) in [(Part::Tiles, d.tiles), (Part::Clock, d.clock)] {
+        for (p, want) in [(Part::Tiles, d.tiles), (Part::Clock, d.clock), (Part::Notes, d.notes)] {
             let (on, failed) = self.running[p as usize];
             if want && !on && failed < 4 {
                 self.running[p as usize].0 = true;
@@ -2128,6 +2129,9 @@ impl App {
         }
     }
     pub fn look_for_update(&mut self) {
+        if !smooth_core::release::OURS {
+            return;
+        }
         if !self.st.update.busy() {
             self.st.update.stage = Stage::Looking;
             self.dirty |= topic::UPDATE;

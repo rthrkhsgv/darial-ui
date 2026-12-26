@@ -1,9 +1,19 @@
-//! Football: when the chosen teams play, and how it stands. Read from the pages of ESPN that its own site uses.
+//! Football: when the chosen teams play, and how it stands. Read from what the site of ESPN itself uses, and for the
+//! lower Russian leagues, which ESPN does not know, from what the site of the league, fnl.pro, uses.
 use crate::date::{Date, DAY};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const BASE: &str = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+const FNL: &str = "https://fnl-app.fnl.pro/api/v1";
+/// Its leagues: number, address, name.
+const FNL_LEAGUES: [(u32, &str, &str); 3] = [(100, "pari", "Первая лига"), (200, "leon-a", "Вторая лига А"), (300, "leon-b", "Вторая лига Б")];
+
+/// Teams and matches of fnl.pro are `fnl-200-299`: the league, then the number there.
+fn fnl(id: &str) -> Option<(u32, u32)> {
+    let (league, n) = id.strip_prefix("fnl-")?.split_once('-')?;
+    Some((league.parse().ok()?, n.parse().ok()?))
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -65,7 +75,10 @@ impl Game {
         self.on() && now - self.at < DAY || self.stage == Stage::Ahead && self.timed && (-300..4 * 3600).contains(&(now - self.at))
     }
     pub fn page(&self) -> String {
-        format!("https://www.espn.com/soccer/match/_/gameId/{}", self.id)
+        match fnl(&self.id) {
+            Some((l, n)) => format!("https://fnl.pro/{}/matches/{n}", FNL_LEAGUES.iter().find(|x| x.0 == l).map_or("leon-a", |x| x.1)),
+            None => format!("https://www.espn.com/soccer/match/_/gameId/{}", self.id),
+        }
     }
     pub fn score(&self) -> Option<(u32, u32)> {
         Some((self.home.goals?, self.away.goals?))
@@ -77,18 +90,47 @@ fn plain(s: &str) -> bool {
     !s.is_empty() && s.len() < 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 pub fn schedule_urls(team: &str) -> [String; 2] {
+    if let Some((l, n)) = fnl(team) {
+        return ["matchesResult", "calendar"].map(|w| format!("{FNL}/team/{w}?leagueId={l}&teamId={n}"));
+    }
     let u = format!("{BASE}/all/teams/{team}/schedule");
     [u.clone(), u + "?fixture=true"]
 }
 /// The board of a league on the day of this match. Days there begin at midnight in New York.
 pub fn board_url(g: &Game) -> Option<String> {
+    if let Some((l, _)) = fnl(&g.id) {
+        return Some(format!("{FNL}/center/calendar/matches/slider?leagueId={l}"));
+    }
     let d = Date::of(g.at - 5 * 3600).key().replace('-', "");
     plain(&g.slug).then(|| format!("{BASE}/{}/scoreboard?dates={d}", g.slug))
 }
 pub fn search_url(q: &str) -> String {
     format!("https://site.web.api.espn.com/apis/common/v3/search?type=team&sport=soccer&limit=8&query={}", crate::search::encode(q))
 }
+/// Where to look for a team called this. Russian names are known only there.
+pub fn search_urls(q: &str) -> Vec<String> {
+    if q.chars().any(|c| ('а'..='я').contains(&c.to_lowercase().next().unwrap_or(c))) {
+        FNL_LEAGUES.iter().map(|l| format!("{FNL}/info/teamMap?leagueId={}", l.0)).collect()
+    } else {
+        vec![search_url(q)]
+    }
+}
+/// Teams on such a page. The list of a league holds all of them, so the name is looked for here.
+pub fn found(json: &str, url: &str, q: &str) -> Vec<Found> {
+    let Some(league) = url.strip_prefix(FNL).and_then(|u| u.rsplit('=').next()?.parse::<u32>().ok()) else { return teams(json) };
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    let q = q.trim().to_lowercase();
+    let one = |t: &Value| {
+        let name = words(&t["teamTitle"]);
+        let id = format!("fnl-{league}-{}", t["teamId"].as_u64()?);
+        name.to_lowercase().contains(&q).then(|| Found { team: Team { id, name }, league: FNL_LEAGUES.iter().find(|l| l.0 == league).map_or("", |l| l.2).into() })
+    };
+    v.as_array().into_iter().flatten().filter_map(one).collect()
+}
 pub fn crest_url(team: &str) -> Option<String> {
+    if let Some((l, n)) = fnl(team) {
+        return Some(format!("https://s3.fnl.pro:9000/fnl/team/team-{l}-{n}"));
+    }
     plain(team).then(|| format!("https://a.espncdn.com/i/teamlogos/soccer/500/{team}.png"))
 }
 
@@ -107,7 +149,38 @@ pub fn teams(json: &str) -> Vec<Found> {
 /// Matches of a team or of a day; both are written alike.
 pub fn games(json: &str) -> Vec<Game> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
+    if let Some(all) = v["matches"].as_array() {
+        return all.iter().filter_map(fnl_game).collect();
+    }
     v["events"].as_array().into_iter().flatten().filter_map(game).collect()
+}
+fn fnl_game(m: &Value) -> Option<Game> {
+    let league = m["leagueId"].as_u64()?;
+    let stage = match (m["status"].as_str()?, m["statusExtended"].as_str().unwrap_or("")) {
+        ("END", _) => Stage::Over,
+        ("BEGIN", "END_FIRST_HALF") => Stage::Pause,
+        ("BEGIN", _) => Stage::Playing,
+        _ => Stage::Ahead,
+    };
+    let side = |s: &Value| {
+        let goals = s["score"].as_u64().map(|n| n as u32).filter(|_| stage != Stage::Ahead);
+        Some(Side { id: format!("fnl-{league}-{}", s["teamId"].as_u64()?), name: words(&s["name"]), goals })
+    };
+    // The hour is that of Moscow. Until it is settled there is only the first of the days it may be.
+    let timed = m["date"].is_string();
+    let day = if timed { crate::usage::moment(&m["date"])? } else { crate::usage::moment(&m["estimatedDate"])? + 15 * 3600 };
+    let clock = words(&m["matchTimeStr"]);
+    Some(Game {
+        id: format!("fnl-{league}-{}", m["matchId"].as_u64()?),
+        at: day - 3 * 3600,
+        timed,
+        league: FNL_LEAGUES.iter().find(|l| l.0 as u64 == league).map_or("ФНЛ", |l| l.2).into(),
+        slug: String::new(),
+        home: side(&m["home"])?,
+        away: side(&m["guest"])?,
+        stage,
+        clock: if clock.is_empty() { clock } else { format!("{clock}'") },
+    })
 }
 fn game(e: &Value) -> Option<Game> {
     let id = words(&e["id"]);
@@ -256,6 +329,31 @@ mod tests {
         assert_eq!(main(&m, AT + 9000).unwrap().id, "1");
         assert_eq!(main(&m, AT + DAY).unwrap().id, "2");
         assert!(main(&[], AT).is_none());
+    }
+    #[test]
+    fn the_russian_leagues_have_their_own_source() {
+        let m = |id: u32, date: &str, status: &str, more: &str, time: &str, a: u32, b: u32| {
+            format!(r#"{{"leagueId":200,"matchId":{id},"status":"{status}","statusExtended":"{more}","matchTimeStr":{time},{date},"home":{{"teamId":299,"name":"Алания","score":{a}}},"guest":{{"teamId":294,"name":"Сибирь","score":{b}}}}}"#)
+        };
+        let json = format!(
+            r#"{{"location":{{}},"matches":[{},{},{},{},{{}}]}}"#,
+            m(1, r#""date":"2026-11-08 17:00""#, "END", "END", "\"94\"", 4, 1),
+            m(2, r#""date":"2026-11-08 17:00""#, "BEGIN", "START_SECOND_HALF", "\"67\"", 1, 0),
+            m(3, r#""date":"2026-11-08 17:00""#, "BEGIN", "END_FIRST_HALF", "\"45\"", 1, 0),
+            m(4, r#""date":null,"estimatedDate":"2027-03-05""#, "FUTURE", "FUTURE", "null", 0, 0),
+        );
+        let g = games(&json);
+        assert_eq!(g.iter().map(|g| (g.stage, g.score(), g.timed)).collect::<Vec<_>>(), [(Stage::Over, Some((4, 1)), true), (Stage::Playing, Some((1, 0)), true), (Stage::Pause, Some((1, 0)), true), (Stage::Ahead, None, false)]);
+        // Five in the evening in Moscow.
+        assert_eq!((g[0].at % DAY / 3600, g[1].clock.as_str(), Date::of(g[3].at).key().as_str()), (14, "67'", "2027-03-05"));
+        assert_eq!(g[0].page(), "https://fnl.pro/leon-a/matches/1");
+        assert!(g[0].has("fnl-200-299") && board_url(&g[1]).unwrap().ends_with("slider?leagueId=200"));
+        assert!(schedule_urls("fnl-200-299")[1].ends_with("team/calendar?leagueId=200&teamId=299"));
+        assert!(schedule_urls("363")[1].ends_with("all/teams/363/schedule?fixture=true"));
+        // Names.
+        assert_eq!((search_urls("Алан").len(), search_urls("Chelsea").len()), (3, 1));
+        let f = found(r#"[{"teamId":299,"teamTitle":"Алания"},{"teamId":275,"teamTitle":"Амкар-Пермь"}]"#, &search_urls("алан")[1], " алан");
+        assert_eq!(f, [Found { team: Team { id: "fnl-200-299".into(), name: "Алания".into() }, league: "Вторая лига А".into() }]);
     }
     #[test]
     fn teams_are_found() {

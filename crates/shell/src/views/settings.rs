@@ -241,6 +241,9 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Clock"));
             l.toggle(tr("Clock on the desktop"), tr("Right-click it to choose a face and a size"), cfg.desktop.clock, |c| c.desktop.clock ^= true);
+            l.section(tr("Notes"));
+            l.toggle(tr("Notes on the desktop"), tr("Text, and photos with Ctrl+V"), cfg.desktop.notes, |c| c.desktop.notes ^= true);
+            l.button(tr("New note"), tr("Also found in the search of Start"), tr("Create"), Act::NewNote);
             l.section(tr("Folder windows"));
             l.toggle(tr("Explorer in the colours of the bar"), tr("Title, edge and corners; the files inside keep the theme of Windows"), cfg.desktop.folders, |c| c.desktop.folders ^= true);
             if cfg.desktop.folders {
@@ -511,7 +514,7 @@ fn rows(l: &mut List, p: Page) {
                 let gone = t.id.clone();
                 l.button(&t.name, "", tr("Remove"), Act::Set(Rc::new(move |c| c.matches.teams.retain(|x| x.id != gone))));
             }
-            l.field(tr("Add a team"), tr("Its name in Latin letters"), Field::Team, "Chelsea");
+            l.field(tr("Add a team"), tr("Chelsea in Latin letters, Russian leagues in Russian"), Field::Team, "Chelsea");
             for f in st.teams_found.iter().take(6) {
                 // Many clubs have a women's team of the same name.
                 let sub = if f.league.contains(".w.") { format!("{} · {}", f.league, tr("women")) } else { f.league.clone() };
@@ -542,7 +545,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN). Web searches open in your browser."));
+            l.note(tr("Only what you switch on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
@@ -551,6 +554,7 @@ fn rows(l: &mut List, p: Page) {
             let title = format!("{} {}", tr("Version"), Version::own());
             let last = || u.looked.map_or(String::new(), |t| format!("{} {}", tr("looked at"), st.clock(minutes(t))));
             match (&u.stage, u.newer()) {
+                _ if !smooth_core::release::OURS => drop(l.row(&title, "", 0.0)),
                 (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
                 (_, Some(r)) => l.button(&title, &tr("Darial UI {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
                 (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
@@ -558,7 +562,9 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
-            l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            if smooth_core::release::OURS {
+                l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            }
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Based on Smooth"), tr("By fursonek and contributors, GPL 3.0 licence"), tr("Open page"), Act::Url("https://github.com/fursonek/smooth".into()));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);

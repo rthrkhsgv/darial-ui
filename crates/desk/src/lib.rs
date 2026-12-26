@@ -4,6 +4,7 @@ mod clock;
 mod desktop;
 pub mod draw;
 pub mod grid;
+mod notes;
 mod settings;
 pub mod tiles;
 mod win;
@@ -18,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Part {
     Tiles,
     Clock,
+    Notes,
 }
 /// С этим кодом часть заканчивает работу, если её убрал сам пользователь.
 pub const DISMISSED: i32 = 7;
@@ -28,6 +30,7 @@ impl Part {
         match self {
             Part::Tiles => desktop::app::CLASS,
             Part::Clock => clock::CLASS,
+            Part::Notes => notes::CLASS,
         }
     }
     fn window(self) -> Option<HWND> {
@@ -37,6 +40,7 @@ impl Part {
         match self {
             Part::Tiles => (desktop::app::BYE, 0),
             Part::Clock => (WM_COMMAND, clock::BYE),
+            Part::Notes => (notes::BYE, 0),
         }
     }
     /// С каким параметром программа запускает эту часть.
@@ -44,6 +48,7 @@ impl Part {
         match self {
             Part::Tiles => "--tiles",
             Part::Clock => "--clock",
+            Part::Notes => "--notes",
         }
     }
     /// Попросить закончить, кто бы её ни запустил.
@@ -60,6 +65,7 @@ impl Part {
         match self {
             Part::Tiles => desktop::settings::Settings::load().is_some(),
             Part::Clock => settings::known(),
+            Part::Notes => false,
         }
     }
     /// Работать, пока жив процесс `parent`.
@@ -81,6 +87,7 @@ impl Part {
         match self {
             Part::Tiles => desktop::settings::forget_autostart(),
             Part::Clock => settings::forget_autostart(),
+            Part::Notes => {}
         }
         std::thread::spawn(move || unsafe {
             if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, parent) {
@@ -92,12 +99,23 @@ impl Part {
         match self {
             Part::Tiles => desktop::app::run(),
             Part::Clock => clock::run(),
+            Part::Notes => notes::run(),
         }
         if BY_USER.load(Relaxed) {
             DISMISSED
         } else {
             0
         }
+    }
+}
+
+/// Попросить новую заметку. `false`, если заметки ещё не запущены.
+pub fn new_note() -> bool {
+    let Some(h) = Part::Notes.window() else { return false };
+    unsafe {
+        // Писать начнут сразу, значит, заметке нужна клавиатура, а отдать её может только тот, кого нажали.
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        PostMessageW(Some(h), notes::NEW, WPARAM(0), LPARAM(0)).is_ok()
     }
 }
 

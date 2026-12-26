@@ -497,8 +497,9 @@ pub fn board(link: &Link, urls: Vec<String>) {
     });
 }
 pub fn teams(link: &Link, name: &str) {
-    let (link, url) = (link.clone(), smooth_core::matches::search_url(name));
-    thread("teams", move || link.send(Msg::Teams(os::web::get(&url).map(|j| smooth_core::matches::teams(&j)).unwrap_or_default())));
+    use smooth_core::matches as m;
+    let (link, name) = (link.clone(), name.to_string());
+    thread("teams", move || link.send(Msg::Teams(m::search_urls(&name).iter().filter_map(|u| Some(m::found(&os::web::get(u).ok()?, u, &name))).flatten().collect())));
 }
 /// The pages of the channels, one after the other.
 pub fn news(link: &Link, channels: Vec<String>) {

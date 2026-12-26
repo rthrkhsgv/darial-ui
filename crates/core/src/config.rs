@@ -325,6 +325,7 @@ pub struct Desktop {
     /// Glass tiles instead of the icons.
     pub tiles: bool,
     pub clock: bool,
+    pub notes: bool,
     /// They used to be programs of their own. Whoever had them keeps them, once.
     pub adopted: bool,
     /// Explorer's windows in our colours.
@@ -334,7 +335,7 @@ pub struct Desktop {
 }
 impl Default for Desktop {
     fn default() -> Self {
-        Self { tiles: false, clock: false, adopted: false, folders: true, folders_clear: 4 }
+        Self { tiles: false, clock: false, notes: false, adopted: false, folders: true, folders_clear: 4 }
     }
 }
 
@@ -374,10 +375,12 @@ pub struct Matches {
     /// Say when there is a goal.
     pub tell: bool,
     pub placed: bool,
+    /// The club of Vladikavkaz has been offered to those who read its news.
+    pub local: bool,
 }
 impl Default for Matches {
     fn default() -> Self {
-        Self { teams: vec![], tell: true, placed: false }
+        Self { teams: vec![], tell: true, placed: false, local: false }
     }
 }
 
@@ -600,6 +603,12 @@ impl Config {
     pub fn place_more(&mut self) {
         if !std::mem::replace(&mut self.rates.placed, true) && !self.bar.order.contains(&Island::Rates) {
             self.bar.order.push(Island::Rates);
+        }
+        if !std::mem::replace(&mut self.matches.local, true) && self.news.channels.iter().any(|c| c.name == "newsvladikavkaz") {
+            self.matches.teams.push(crate::matches::Team { id: "fnl-200-299".into(), name: "Алания".into() });
+            if !self.bar.order.contains(&Island::Matches) {
+                self.bar.order.push(Island::Matches);
+            }
         }
         if std::mem::replace(&mut self.matches.placed, true) {
             return;

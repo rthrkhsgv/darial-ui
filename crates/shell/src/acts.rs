@@ -135,6 +135,20 @@ impl App {
                 smooth_desk::wish(w);
                 self.dirty |= topic::VIEW;
             }
+            Act::NewNote => {
+                self.close(true);
+                if !smooth_desk::new_note() {
+                    self.set(|c| c.desktop.notes = true);
+                    util::thread("new note", || {
+                        for _ in 0..40 {
+                            std::thread::sleep(Duration::from_millis(100));
+                            if smooth_desk::new_note() {
+                                break;
+                            }
+                        }
+                    });
+                }
+            }
             Act::NewDesk => {
                 self.close(true);
                 util::thread("desktop", || {

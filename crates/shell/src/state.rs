@@ -204,6 +204,8 @@ pub enum Act {
     /// Another virtual desktop, counted from 0.
     Desk(usize),
     NewDesk,
+    /// A new note on the desktop.
+    NewNote,
     /// Something about the tiles on the desktop.
     Tiles(smooth_desk::Wish),
     Wifi(bool),

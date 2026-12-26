@@ -620,12 +620,12 @@ fn matches(ui: &mut Ui, mut a: Rect) {
     a.cut_top(10.0);
     let n = games(st).len();
     if n == 0 {
-        ui.empty(a, g::TROPHY, tr("Nothing here yet"), if st.games_failed { tr("ESPN does not answer") } else { "" });
+        ui.empty(a, g::TROPHY, tr("Nothing here yet"), if st.games_failed { tr("The source does not answer") } else { "" });
         return;
     }
     let foot = a.cut_bottom(18.0);
     a.cut_bottom(6.0);
-    ui.right(tr("Source: ESPN"), foot, 11.5, 400, ui.c.faint);
+    ui.right(tr("Sources: ESPN, fnl.pro"), foot, 11.5, 400, ui.c.faint);
     ui.out.body = Some((a, n as f32 * GAME));
 }
 fn games_list(ui: &mut Ui, mut a: Rect) {

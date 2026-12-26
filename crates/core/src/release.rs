@@ -5,6 +5,9 @@ use std::fmt;
 
 /// Where releases come from.
 pub const REPO: &str = "fursonek/smooth";
+/// Whether new versions of this program come from there. They do not: that is the original, which would take the
+/// place of this one. Until Darial UI has a page of its own nobody is asked.
+pub const OURS: bool = false;
 /// The file of a release that is the program.
 const FILE: &str = "smooth.exe";
 /// Nothing this program has a reason to be bigger than.

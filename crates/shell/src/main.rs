@@ -55,7 +55,7 @@ fn main() {
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     // The parts on the desktop need nothing of all that follows.
-    for p in [smooth_desk::Part::Tiles, smooth_desk::Part::Clock] {
+    for p in [smooth_desk::Part::Tiles, smooth_desk::Part::Clock, smooth_desk::Part::Notes] {
         if first == p.arg() {
             std::process::exit(p.run(arg(1).parse().unwrap_or(0)));
         }
