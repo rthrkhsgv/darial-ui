@@ -21,6 +21,9 @@ const HINTS: &[&str] = &[
     "logowani",
     "autoryz",
     "uwierzyteln",
+    "код",
+    "пароль",
+    "подтвержд",
     "código",
     "codigo",
     "codice",
@@ -83,6 +86,8 @@ mod tests {
         assert_eq!(find("482 913 to Twój kod weryfikacyjny").as_deref(), Some("482913"));
         assert_eq!(find("Verification code: 7KQ2XM").as_deref(), Some("7KQ2XM"));
         assert_eq!(find("Kod: 0042. Ważny 10 minut").as_deref(), Some("0042"));
+        assert_eq!(find("Код подтверждения: 4829. Никому его не сообщайте").as_deref(), Some("4829"));
+        assert_eq!(find("Ваш пароль для входа 482 913").as_deref(), Some("482913"));
         assert_eq!(find("G-123456 is your Google verification code").as_deref(), Some("123456"));
     }
     #[test]
