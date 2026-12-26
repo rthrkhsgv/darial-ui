@@ -540,7 +540,13 @@ fn rates_list(ui: &mut Ui, mut a: Rect) {
         };
         let change = q.cut_right(62.0);
         if let Some(d) = f.change {
-            let col = if d.abs() < 0.05 { c.faint } else if d > 0.0 { c.good } else { c.bad };
+            let col = if d.abs() < 0.05 {
+                c.faint
+            } else if d > 0.0 {
+                c.good
+            } else {
+                c.bad
+            };
             ui.right(&smooth_core::i18n::decimal(format!("{d:+.1}%")), change, 12.0, 600, col);
         }
         ui.right(&money(f.value, &f.quote), q, 14.0, 600, c.text);
@@ -652,7 +658,13 @@ fn games_list(ui: &mut Ui, mut a: Rect) {
                 let (day, near) = (Date::of(at), kick_off(st, g));
                 let date = format!("{:02}.{:02}", day.d, day.m);
                 let soon = (0..=6).contains(&(day.days() - st.today().days()));
-                let clock = if g.timed && g.stage == Stage::Ahead && !soon { format!("{date} {}", st.clock(smooth_core::date::minutes(at))) } else if soon { near } else { date };
+                let clock = if g.timed && g.stage == Stage::Ahead && !soon {
+                    format!("{date} {}", st.clock(smooth_core::date::minutes(at)))
+                } else if soon {
+                    near
+                } else {
+                    date
+                };
                 ui.right(&clock, top, 12.5, 600, c.text)
             }
         }

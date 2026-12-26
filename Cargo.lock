@@ -339,7 +339,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "smooth-compose"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -350,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-desk"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "ab_glyph",
  "image",
@@ -373,11 +373,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.6.0"
+version = "1.0.0"
 
 [[package]]
 name = "smooth-platform"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "smooth-core",
  "windows",
@@ -387,14 +387,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "serde_json",
  "smooth-compose",

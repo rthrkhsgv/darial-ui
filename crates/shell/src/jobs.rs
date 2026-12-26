@@ -1,11 +1,11 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
-use smooth_core::matches::Game;
 use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
+use smooth_core::matches::Game;
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};

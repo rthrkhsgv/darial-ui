@@ -448,7 +448,8 @@ fn field(h: HWND, f: Field) {
         let line = (size * 1.36).round() as i32;
         let style = WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_AUTOHSCROLL as u32);
         LOOK.set((bgr(f.back), bgr(f.ink)));
-        let Ok(e) = CreateWindowExW(Default::default(), w!("EDIT"), &HSTRING::from(f.text.as_str()), style, 0, ((hh - line) / 2).max(0), w, line.min(hh), Some(win), None, Some(hi.into()), None) else {
+        let Ok(e) = CreateWindowExW(Default::default(), w!("EDIT"), &HSTRING::from(f.text.as_str()), style, 0, ((hh - line) / 2).max(0), w, line.min(hh), Some(win), None, Some(hi.into()), None)
+        else {
             let _ = DestroyWindow(win);
             return;
         };

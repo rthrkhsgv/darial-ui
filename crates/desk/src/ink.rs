@@ -72,7 +72,11 @@ impl Ink {
     /// Самый крупный кегль не больше `size`, при котором строка помещается.
     pub fn fit(&self, s: &str, w: Weight, size: f32, room: f32) -> f32 {
         let wide = self.width(s, w, size);
-        if wide <= room { size } else { size * room / wide }
+        if wide <= room {
+            size
+        } else {
+            size * room / wide
+        }
     }
     #[allow(clippy::too_many_arguments)]
     pub fn put(&self, p: &mut Pixmap, s: &str, w: Weight, mut x: f32, base: f32, size: f32, col: Color) -> f32 {
@@ -137,7 +141,11 @@ fn lines(p: &mut Pixmap, x: f32, y: f32, k: f32, w: f32, c: Color, all: &[&[(f32
     for l in all {
         for (n, (a, o)) in l.iter().enumerate() {
             let (a, o) = (x + (a - 12.0) * k, y + (o - 12.0) * k);
-            if n == 0 { b.move_to(a, o) } else { b.line_to(a, o) }
+            if n == 0 {
+                b.move_to(a, o)
+            } else {
+                b.line_to(a, o)
+            }
         }
     }
     if let Some(b) = b.finish() {
@@ -180,7 +188,11 @@ pub fn sign(p: &mut Pixmap, s: Sign, x: f32, y: f32, side: f32, c: Color) {
                 let r = if i % 2 == 0 { 8.8 } else { 3.9 };
                 let (sn, cs) = (i as f32 * 36.0).to_radians().sin_cos();
                 let (a, o) = at(12.0 + r * sn, 12.6 - r * cs);
-                if i == 0 { b.move_to(a, o) } else { b.line_to(a, o) }
+                if i == 0 {
+                    b.move_to(a, o)
+                } else {
+                    b.line_to(a, o)
+                }
             }
             b.close();
             if let Some(b) = b.finish() {
@@ -224,7 +236,15 @@ pub fn sign(p: &mut Pixmap, s: Sign, x: f32, y: f32, side: f32, c: Color) {
             }
             lines(p, x, y, k, 1.4, c, &[&[(4.0, 12.0), (20.0, 12.0)]]);
         }
-        Sign::Repeat => lines(p, x, y, k, 1.9, c, &[&[(6.0, 11.0), (6.0, 8.0), (17.5, 8.0)], &[(14.8, 5.2), (17.8, 8.0), (14.8, 10.8)], &[(18.0, 13.0), (18.0, 16.0), (6.5, 16.0)], &[(9.2, 13.2), (6.2, 16.0), (9.2, 18.8)]]),
+        Sign::Repeat => lines(
+            p,
+            x,
+            y,
+            k,
+            1.9,
+            c,
+            &[&[(6.0, 11.0), (6.0, 8.0), (17.5, 8.0)], &[(14.8, 5.2), (17.8, 8.0), (14.8, 10.8)], &[(18.0, 13.0), (18.0, 16.0), (6.5, 16.0)], &[(9.2, 13.2), (6.2, 16.0), (9.2, 18.8)]],
+        ),
     }
 }
 
@@ -272,7 +292,11 @@ pub fn moon(p: &mut Pixmap, x: f32, y: f32, r: f32) {
     let at = |deg: f32, r: f32, dx: f32| ((deg.to_radians()).cos() * r + x + dx, (deg.to_radians()).sin() * r + y);
     for i in 0..=40 {
         let (a, o) = at(-60.0 - i as f32 * 6.0, r, 0.0);
-        if i == 0 { b.move_to(a, o) } else { b.line_to(a, o) }
+        if i == 0 {
+            b.move_to(a, o)
+        } else {
+            b.line_to(a, o)
+        }
     }
     let (x0, y0) = at(-60.0, r, 0.0);
     let (x1, y1) = at(-300.0, r, 0.0);
@@ -312,7 +336,11 @@ pub fn weather(p: &mut Pixmap, s: Sky, day: bool, x: f32, y: f32, side: f32) {
         Sky::Clear if day => sun(p, x, y, k * 1.12),
         Sky::Clear => moon(p, x, y, 7.4 * k),
         Sky::Partly => {
-            if day { sun(p, x + 4.0 * k, y - 3.6 * k, k * 0.86) } else { moon(p, x + 4.4 * k, y - 3.6 * k, 5.2 * k) }
+            if day {
+                sun(p, x + 4.0 * k, y - 3.6 * k, k * 0.86)
+            } else {
+                moon(p, x + 4.4 * k, y - 3.6 * k, 5.2 * k)
+            }
             cloud(p, x - 1.4 * k, y + 3.4 * k, k * 0.95, grey);
         }
         Sky::Cloudy => {

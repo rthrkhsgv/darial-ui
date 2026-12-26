@@ -16,22 +16,12 @@ pub struct Settings {
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self {
-            face: Face::Digits,
-            seconds: false,
-            size: 100,
-            locked: false,
-            at: None,
-        }
+        Self { face: Face::Digits, seconds: false, size: 100, locked: false, at: None }
     }
 }
 
 fn file() -> Option<PathBuf> {
-    Some(
-        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-            .join("DarialUI")
-            .join("clock.txt"),
-    )
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("DarialUI").join("clock.txt"))
 }
 /// Там, где настройки лежали под прежним именем.
 fn before() -> Option<PathBuf> {
@@ -49,13 +39,7 @@ impl Settings {
         for (k, v) in s.lines().filter_map(|l| l.split_once('=')) {
             let v = v.trim();
             match k.trim() {
-                "face" => {
-                    out.face = if v == "hands" {
-                        Face::Hands
-                    } else {
-                        Face::Digits
-                    }
-                }
+                "face" => out.face = if v == "hands" { Face::Hands } else { Face::Digits },
                 "seconds" => out.seconds = v == "1",
                 "locked" => out.locked = v == "1",
                 "size" => out.size = v.parse().unwrap_or(100).clamp(50, 300),
@@ -68,27 +52,15 @@ impl Settings {
         out
     }
     pub fn text(&self) -> String {
-        let face = if self.face == Face::Hands {
-            "hands"
-        } else {
-            "digits"
-        };
-        let mut s = format!(
-            "face={face}\nseconds={}\nlocked={}\nsize={}\n",
-            self.seconds as u8, self.locked as u8, self.size
-        );
+        let face = if self.face == Face::Hands { "hands" } else { "digits" };
+        let mut s = format!("face={face}\nseconds={}\nlocked={}\nsize={}\n", self.seconds as u8, self.locked as u8, self.size);
         if let Some((x, y)) = self.at {
             s += &format!("x={x}\ny={y}\n");
         }
         s
     }
     pub fn load() -> Settings {
-        [file(), before()]
-            .into_iter()
-            .flatten()
-            .find_map(|f| std::fs::read_to_string(f).ok())
-            .map(|s| Settings::parse(&s))
-            .unwrap_or_default()
+        [file(), before()].into_iter().flatten().find_map(|f| std::fs::read_to_string(f).ok()).map(|s| Settings::parse(&s)).unwrap_or_default()
     }
     pub fn save(&self) {
         if let Some(f) = file() {
@@ -113,13 +85,7 @@ mod tests {
     use super::*;
     #[test]
     fn settings_survive_a_restart() {
-        let s = Settings {
-            face: Face::Hands,
-            seconds: true,
-            size: 130,
-            locked: true,
-            at: Some((-1200, 40)),
-        };
+        let s = Settings { face: Face::Hands, seconds: true, size: 130, locked: true, at: Some((-1200, 40)) };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse(""), Settings::default());
         assert_eq!(Settings::parse("size=abc\nx=5\nмусор"), Settings::default());

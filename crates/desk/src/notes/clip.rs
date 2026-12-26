@@ -83,7 +83,15 @@ fn from_dib(d: &[u8]) -> Option<image::RgbaImage> {
     let bits = u16::from_le_bytes(d.get(14..16)?.try_into().ok()?);
     let (how, colours) = (int(16)?, int(32)?);
     let masks = if how == 3 && head == 40 { 12 } else { 0 };
-    let table = if bits <= 8 { if colours == 0 { 1 << bits } else { colours.min(256) } } else { colours.min(256) } * 4;
+    let table = if bits <= 8 {
+        if colours == 0 {
+            1 << bits
+        } else {
+            colours.min(256)
+        }
+    } else {
+        colours.min(256)
+    } * 4;
     let start = 14 + head + masks + table;
     let mut f = b"BM".to_vec();
     f.extend((14 + d.len() as u32).to_le_bytes());

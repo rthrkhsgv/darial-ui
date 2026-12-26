@@ -228,7 +228,8 @@ mod tests {
     fn windows_spread_out_and_never_touch() {
         for area in [rect(40.0, 60.0, 1800.0, 860.0), rect(0.0, 0.0, 1200.0, 560.0), rect(5.0, 5.0, 900.0, 1500.0)] {
             for n in 0..50usize {
-                let wins: Vec<Rect> = (0..n).map(|i| [rect(0.0, 0.0, 1920.0, 1030.0), rect(300.0, 200.0, 500.0, 800.0), rect(900.0, 500.0, 360.0, 240.0), rect(-1900.0, 10.0, 1300.0, 700.0)][i * 7 % 4]).collect();
+                let wins: Vec<Rect> =
+                    (0..n).map(|i| [rect(0.0, 0.0, 1920.0, 1030.0), rect(300.0, 200.0, 500.0, 800.0), rect(900.0, 500.0, 360.0, 240.0), rect(-1900.0, 10.0, 1300.0, 700.0)][i * 7 % 4]).collect();
                 let v = expose(&wins, 1080.0, area, 34.0, 26.0, 0.8);
                 assert_eq!(v.len(), n);
                 for (i, a) in v.iter().enumerate() {

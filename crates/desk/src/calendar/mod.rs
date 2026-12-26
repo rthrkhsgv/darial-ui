@@ -132,7 +132,13 @@ fn country() -> String {
     let mut n = size_of_val(&b) as u32;
     let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Control Panel\International\Geo"), w!("Name"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) }.is_ok();
     let s = String::from_utf16_lossy(&b).trim_end_matches('\0').to_uppercase();
-    if ok && s.len() == 2 { s } else if matches!(say::code(), "ru" | "os") { "RU".into() } else { String::new() }
+    if ok && s.len() == 2 {
+        s
+    } else if matches!(say::code(), "ru" | "os") {
+        "RU".into()
+    } else {
+        String::new()
+    }
 }
 
 impl Calendar {
@@ -143,7 +149,23 @@ impl Calendar {
             book.seen = minute;
         }
         let near = say::from().and_then(|h| h.home.as_ref()).is_some_and(|(_, lat, lon)| (lat - 43.0).abs() < 0.9 && (lon - 44.3).abs() < 1.0);
-        let c = Calendar { ink: host::ink()?, frost: None, book, years: feasts::remembered(), asked: HashSet::new(), country: country(), near_ossetia: near, month: Day { d: 1, ..today }, day: today, over: Spot::None, held: Spot::None, typing: None, top: 0, todos: vec![], events: vec![] };
+        let c = Calendar {
+            ink: host::ink()?,
+            frost: None,
+            book,
+            years: feasts::remembered(),
+            asked: HashSet::new(),
+            country: country(),
+            near_ossetia: near,
+            month: Day { d: 1, ..today },
+            day: today,
+            over: Spot::None,
+            held: Spot::None,
+            typing: None,
+            top: 0,
+            todos: vec![],
+            events: vec![],
+        };
         Some(Spec { class: CLASS, title: "Calendar", file: Some("calendar.txt"), remove: "Remove the calendar", first: (14.0, 190.0), widget: Box::new(c) })
     }
     fn save(&self) {
@@ -391,7 +413,13 @@ impl Calendar {
             let here = d.m == self.month.m;
             let (year, feasts) = &years[&d.y];
             let feast = feasts.iter().any(|f| f.day == d);
-            let off = if self.book.feasts { year.work(d) } else if d.weekday() > 4 { Work::Off } else { Work::Work };
+            let off = if self.book.feasts {
+                year.work(d)
+            } else if d.weekday() > 4 {
+                Work::Off
+            } else {
+                Work::Work
+            };
             let r = 14.5 * k;
             if d == self.day && d != today {
                 dot(&mut p, x, y - 1.5 * k, r, c.text.alpha(0.13));
@@ -406,7 +434,17 @@ impl Calendar {
                 }
             }
             let a = if here { 1.0 } else { 0.32 };
-            let col = if d == today { if c.accent.luminance() > 0.45 { Color::BLACK } else { Color::WHITE } } else if off == Work::Off { red.alpha(a) } else { c.text.alpha(a) };
+            let col = if d == today {
+                if c.accent.luminance() > 0.45 {
+                    Color::BLACK
+                } else {
+                    Color::WHITE
+                }
+            } else if off == Work::Off {
+                red.alpha(a)
+            } else {
+                c.text.alpha(a)
+            };
             i.mid(&mut p, &d.d.to_string(), if d == today || feast { Weight::Bold } else { Weight::Text }, x, y + 3.4 * k, 14.0 * k, col);
             // Точки: по одной на вид, и праздник, который не выходной.
             let mut kinds: Vec<Color> = vec![];
@@ -571,7 +609,11 @@ impl Calendar {
         for n in 0..=24 {
             let a = (n as f32 / 24.0 - 0.5) * std::f32::consts::PI;
             let (px, py) = (x + side * a.cos() * r, y + a.sin() * r);
-            if n == 0 { b.move_to(px, py) } else { b.line_to(px, py) }
+            if n == 0 {
+                b.move_to(px, py)
+            } else {
+                b.line_to(px, py)
+            }
         }
         for n in (0..=24).rev() {
             let a = (n as f32 / 24.0 - 0.5) * std::f32::consts::PI;
@@ -620,7 +662,11 @@ impl Widget for Calendar {
             Spot::Cell(n) => {
                 let d = self.first_cell().plus(n as i64);
                 // Второй щелчок по тому же дню сразу начинает дело.
-                if d == self.day && self.typing.is_none() { self.begin(Kind::Todo, None, cx) } else { self.go(d, cx) }
+                if d == self.day && self.typing.is_none() {
+                    self.begin(Kind::Todo, None, cx)
+                } else {
+                    self.go(d, cx)
+                }
             }
             Spot::New(n) => self.begin(Kind::ALL[n], None, cx),
             Spot::Check(n) => {

@@ -194,7 +194,11 @@ fn solid(p: &mut Pixmap, b: &Ball, sun: Option<V>, c: &Paints, k: f32) {
             for v in pts {
                 let (x, y, z) = b.at(v);
                 if (z > 0.0) == side {
-                    if on { g.line_to(x, y) } else { g.move_to(x, y) }
+                    if on {
+                        g.line_to(x, y)
+                    } else {
+                        g.move_to(x, y)
+                    }
                     on = true;
                 } else {
                     on = false;

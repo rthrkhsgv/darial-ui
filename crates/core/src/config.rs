@@ -402,15 +402,7 @@ pub struct News {
 }
 impl Default for News {
     fn default() -> Self {
-        let of = |(topic, names): (&str, &[&str])| names.iter().map(|n| crate::news::Channel { name: n.to_string(), topic: topic.into() }).collect::<Vec<_>>();
-        let all: [(&str, &[&str]); 5] = [
-            ("ИИ", &["ai_machinelearning_big_data", "data_secrets", "hiaimedia"]),
-            ("АПЛ", &["tg_epl"]),
-            ("Челси", &["tg_chelsea_news"]),
-            ("Атлетико", &["amfans"]),
-            ("Осетия", &["newsvladikavkaz", "region15_info", "chpvladik", "amsvld"]),
-        ];
-        Self { hide_ads: true, placed: false, channels: all.into_iter().flat_map(of).collect() }
+        Self { hide_ads: true, placed: false, channels: vec![] }
     }
 }
 
@@ -608,6 +600,10 @@ impl Config {
     }
     /// Once, the news take the place of the AI limits.
     pub fn place_news(&mut self) {
+        // Nobody to hear from yet.
+        if self.news.channels.is_empty() {
+            return;
+        }
         if std::mem::replace(&mut self.news.placed, true) || self.bar.order.contains(&Island::News) {
             return;
         }
@@ -675,12 +671,15 @@ mod tests {
     fn news_replace_the_limits_once() {
         let mut c = Config::default();
         c.place_news();
+        assert!(!c.bar.order.contains(&Island::News), "without channels there is nothing to show");
+        c.news.channels.push(crate::news::Channel { name: "a".into(), topic: "b".into() });
+        c.place_news();
         assert!(c.bar.order.contains(&Island::News) && !c.bar.order.contains(&Island::Ai));
         c.bar.order.retain(|i| *i != Island::News);
         c.place_news();
         assert!(!c.bar.order.contains(&Island::News), "taken off by the user, it stays off");
         let again = Config::parse(&toml::to_string_pretty(&c).unwrap());
-        assert_eq!((again.news.placed, again.news.channels.len()), (true, 10));
+        assert_eq!((again.news.placed, again.news.channels.len()), (true, 1));
     }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {

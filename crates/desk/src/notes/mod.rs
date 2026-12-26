@@ -382,7 +382,8 @@ fn delete(h: HWND) {
     save_text(h);
     let Some((empty, dir)) = card(h, |c| (c.note.empty(), c.note.dir.clone())) else { return };
     BUSY.set(true);
-    let sure = empty || unsafe { MessageBoxW(Some(h), &HSTRING::from(tr("Delete this note? It goes to the bin together with its photos.")), &HSTRING::from(tr("Notes")), MB_YESNO | MB_ICONQUESTION) } == IDYES;
+    let sure = empty
+        || unsafe { MessageBoxW(Some(h), &HSTRING::from(tr("Delete this note? It goes to the bin together with its photos.")), &HSTRING::from(tr("Notes")), MB_YESNO | MB_ICONQUESTION) } == IDYES;
     BUSY.set(false);
     if !sure {
         return;
@@ -536,7 +537,9 @@ fn stand(note: Note) -> Option<HWND> {
         });
         let (x, y) = (x.min(a.right - w).max(a.left), y.min(a.bottom - h).max(a.top));
         let e = (EDGE * k).round() as i32;
-        let win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES | WS_EX_LAYERED, NOTE, &HSTRING::from(tr("Notes")), WS_POPUP, x - e, y - e, w + 2 * e, h + 2 * e, None, None, Some(hi.into()), None).ok()?;
+        let win =
+            CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES | WS_EX_LAYERED, NOTE, &HSTRING::from(tr("Notes")), WS_POPUP, x - e, y - e, w + 2 * e, h + 2 * e, None, None, Some(hi.into()), None)
+                .ok()?;
         let sheet = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_ACCEPTFILES | WS_EX_LAYERED, TEXT, w!(""), WS_POPUP | WS_CLIPCHILDREN, x, y, 10, 10, Some(win), None, Some(hi.into()), None).ok()?;
         let style = WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | ES_NOHIDESEL) as u32);
         let edit = CreateWindowExW(Default::default(), w!("RICHEDIT50W"), w!(""), style, 0, 0, 10, 10, Some(sheet), None, Some(hi.into()), None).ok()?;
@@ -617,7 +620,14 @@ unsafe extern "system" fn typing(e: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize
                         let mut b = RECT::default();
                         let _ = GetClientRect(e, &mut b);
                         b.left += (2.0 * k) as i32;
-                        words(dc, &format!("{}\n{}", tr("Write something"), tr("or paste a photo: Ctrl+V")), b, 14.0 * k * f as f32 / 100.0, Color { r: 0.62, g: 0.62, b: 0.66, a: 1.0 }, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+                        words(
+                            dc,
+                            &format!("{}\n{}", tr("Write something"), tr("or paste a photo: Ctrl+V")),
+                            b,
+                            14.0 * k * f as f32 / 100.0,
+                            Color { r: 0.62, g: 0.62, b: 0.66, a: 1.0 },
+                            DT_LEFT | DT_WORDBREAK | DT_NOPREFIX,
+                        );
                         ReleaseDC(Some(e), dc);
                     }
                 }
@@ -699,7 +709,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     _ => {
                         let (cx, cy) = (x - r.left, y - r.top);
                         let on = buttons(client(h).0, k).iter().any(|b| inside(b, cx, cy));
-                        if cy < (HEAD * k) as i32 && !on { HTCAPTION } else { HTCLIENT }
+                        if cy < (HEAD * k) as i32 && !on {
+                            HTCAPTION
+                        } else {
+                            HTCLIENT
+                        }
                     }
                 };
                 return LRESULT(hit as isize);

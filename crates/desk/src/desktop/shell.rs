@@ -92,7 +92,11 @@ fn wanted(key: &str, homes: &[String]) -> bool {
     let path = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel");
     let known = unsafe { RegGetValueW(HKEY_CURRENT_USER, path, &HSTRING::from(class), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as _), Some(&mut n)) } == ERROR_SUCCESS;
     // Корзина видна, пока её не спрятали; остальное наоборот.
-    if known { v == 0 } else { class.eq_ignore_ascii_case("{645FF040-5081-101B-9F08-00AA002F954E}") }
+    if known {
+        v == 0
+    } else {
+        class.eq_ignore_ascii_case("{645FF040-5081-101B-9F08-00AA002F954E}")
+    }
 }
 
 pub fn list(f: &IShellFolder) -> Vec<Item> {
@@ -162,11 +166,13 @@ pub fn art(key: &str, folder: bool, px: i32) -> Art {
     }
     unsafe {
         let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItemImageFactory>(&HSTRING::from(key), None) else { return Art::Empty };
-        let get = |how: SIIGBF| i.GetImage(SIZE { cx: px, cy: px }, how).ok().and_then(|b| {
-            let p = pixels(b);
-            let _ = DeleteObject(b.into());
-            p
-        });
+        let get = |how: SIIGBF| {
+            i.GetImage(SIZE { cx: px, cy: px }, how).ok().and_then(|b| {
+                let p = pixels(b);
+                let _ = DeleteObject(b.into());
+                p
+            })
+        };
         // Пустая картинка хуже никакой.
         let good = |p: &RgbaImage| p.pixels().any(|p| p[3] > 12 && (p[0] | p[1] | p[2]) > 0);
         let end = key.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -213,7 +219,10 @@ fn pixels(b: HBITMAP) -> Option<RgbaImage> {
             return None;
         }
         let (w, h) = (m.bmWidth, m.bmHeight.abs());
-        let mut i = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let mut i = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
+            ..Default::default()
+        };
         let mut px = vec![0u8; (w * h * 4) as usize];
         let dc = GetDC(None);
         let n = GetDIBits(dc, b, 0, h as u32, Some(px.as_mut_ptr() as _), &mut i, DIB_RGB_COLORS);
@@ -271,7 +280,13 @@ pub fn set_name(h: HWND, key: &str, name: &str) -> Result<String> {
 
 pub fn launch(h: HWND, id: &Id) {
     unsafe {
-        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_IDLIST | SEE_MASK_ASYNCOK | SEE_MASK_FLAG_LOG_USAGE, hwnd: h, nShow: SW_SHOWNORMAL.0, ..Default::default() };
+        let mut i = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_IDLIST | SEE_MASK_ASYNCOK | SEE_MASK_FLAG_LOG_USAGE,
+            hwnd: h,
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
         // Место на рабочем столе и есть полное место: выше него ничего нет.
         i.lpIDList = id.get() as _;
         let _ = ShellExecuteExW(&mut i);
@@ -340,13 +355,16 @@ pub fn old_places(f: &IShellFolder, items: &[Item]) -> Vec<Option<(i32, i32)>> {
             let v: IFolderView = b.QueryActiveShellView()?.cast()?;
             let own = icons_window();
             let _ = f;
-            Ok(items.iter().map(|i| {
-                let mut p = v.GetItemPosition(i.id.get()).ok()?;
-                if let Some(o) = own {
-                    let _ = ClientToScreen(o, &mut p);
-                }
-                Some((p.x, p.y))
-            }).collect())
+            Ok(items
+                .iter()
+                .map(|i| {
+                    let mut p = v.GetItemPosition(i.id.get()).ok()?;
+                    if let Some(o) = own {
+                        let _ = ClientToScreen(o, &mut p);
+                    }
+                    Some((p.x, p.y))
+                })
+                .collect())
         }
     };
     read().unwrap_or_else(|_| vec![None; items.len()])

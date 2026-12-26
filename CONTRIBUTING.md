@@ -1,7 +1,8 @@
-# Changing Smooth
+# Changing Darial UI
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
-Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
+Bugs and changes belong here on GitHub. What concerns Smooth itself, and works the same there, is best sent to
+[Smooth](https://github.com/fursonek/smooth), so that everybody gets it.
 
 ## Building
 
@@ -9,10 +10,10 @@ Questions about the code are welcome in `#development` on [Discord](https://disc
 
 ```
 cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
-target\fast\smooth.exe --try                   beside your taskbar, no keys taken
+target\fast\darial-ui.exe --try                   beside your taskbar, no keys taken
 ```
 
-Please use `--try` while working. If you do hide the taskbar and something goes wrong, `smooth --restore` brings it back.
+Please use `--try` while working. If you do hide the taskbar and something goes wrong, `darial-ui --restore` brings it back.
 
 ## Before you send a change
 
@@ -23,7 +24,7 @@ cargo test --workspace
 ```
 
 - Logic belongs in `core`, with a test. A bug that can be tested gets a test that failed before the fix.
-- A change to a view comes with a picture: `smooth --render home out.png`, dark and light, and once with `de` or `ru`, whose texts are
+- A change to a view comes with a picture: `darial-ui --render home out.png`, dark and light, and once with `de` or `ru`, whose texts are
   longer. It also says which texts did not fit.
 - Nothing may run while nothing happens. After a change to timers or animations, look at the processor time of an idle copy.
 - Anything near the taskbar must survive `taskkill /F` at any moment.
@@ -45,7 +46,7 @@ everything the others have. At the top of a file:
 - `@add_…`: words that are understood when somebody adds an appointment or starts a timer, with commas between them. `@add_short` are those names of days
   that are also ordinary words, `@add_joiners` the words in front of a day or a time ("on", "at"), `@add_at` those of them that only stand before a time.
 
-Look at the result with `smooth --render settings-general out.png de`, and at narrow places such as `quick`, `home`, `settings-bar` and `settings-ai`.
+Look at the result with `darial-ui --render settings-general out.png de`, and at narrow places such as `quick`, `home`, `settings-bar` and `settings-ai`.
 The command names the texts that were cut.
 
 ## Making a release

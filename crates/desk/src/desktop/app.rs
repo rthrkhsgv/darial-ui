@@ -152,7 +152,11 @@ impl App {
             let image = image.map(|i| {
                 // Под размытием не видно, что обои уменьшены, а памяти уходит вчетверо меньше.
                 let big = i.width().max(i.height()) > 1600 && !matches!(fit, Fit::Center | Fit::Tile);
-                if big { image::imageops::thumbnail(&i, 1600, (1600 * i.height() / i.width().max(1)).max(1)) } else { i }
+                if big {
+                    image::imageops::thumbnail(&i, 1600, (1600 * i.height() / i.width().max(1)).max(1))
+                } else {
+                    i
+                }
             });
             let image = image.or_else(|| path.is_none().then(|| RgbaImage::from_pixel(1, 1, image::Rgba([back[0], back[1], back[2], 255]))));
             let hue = image.as_ref().and_then(|i| accent(i)).unwrap_or(rgb(0x7aa2f7));
@@ -635,7 +639,16 @@ fn invoke(m: &IContextMenu, host: HWND, verb: PCSTR, wide: PCWSTR) {
     if held(VK_CONTROL) {
         mask |= CMIC_MASK_CONTROL_DOWN;
     }
-    let i = CMINVOKECOMMANDINFOEX { cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32, fMask: mask, hwnd: host, lpVerb: verb, lpVerbW: wide, nShow: SW_SHOWNORMAL.0, ptInvoke: cursor(), ..Default::default() };
+    let i = CMINVOKECOMMANDINFOEX {
+        cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+        fMask: mask,
+        hwnd: host,
+        lpVerb: verb,
+        lpVerbW: wide,
+        nShow: SW_SHOWNORMAL.0,
+        ptInvoke: cursor(),
+        ..Default::default()
+    };
     BUSY.set(true);
     unsafe {
         let _ = m.InvokeCommand(&i as *const _ as _);
@@ -1040,7 +1053,9 @@ pub fn run() {
             RegisterClassW(&c);
         }
         // Невидимое окно держит клавиатуру, пока на рабочем столе что-то выделено.
-        let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, CLASS, &HSTRING::from(tr("Tiles of the desktop")), WS_POPUP, -32000, -32000, 1, 1, None, None, Some(hi.into()), None) else { return };
+        let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, CLASS, &HSTRING::from(tr("Tiles of the desktop")), WS_POPUP, -32000, -32000, 1, 1, None, None, Some(hi.into()), None) else {
+            return;
+        };
         let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
         let _ = ShowWindow(h, SW_SHOWNA);
         let f = fonts();

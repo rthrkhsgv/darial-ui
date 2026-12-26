@@ -294,7 +294,17 @@ impl World {
         let t = self.air.get(&c.key())?.temp;
         let t = if say::from().is_some_and(|h| h.fahrenheit) { t * 1.8 + 32.0 } else { t };
         let n = t.round() as i32;
-        Some(format!("{}{}°", if n < 0 { "−" } else if n > 0 { "+" } else { "" }, n.abs()))
+        Some(format!(
+            "{}{}°",
+            if n < 0 {
+                "−"
+            } else if n > 0 {
+                "+"
+            } else {
+                ""
+            },
+            n.abs()
+        ))
     }
     fn weather_sign(&self, p: &mut Pixmap, c: &City, x: f32, y: f32, side: f32) {
         // Подвинутое время погоды не знает, но день там или ночь — знает.
@@ -319,7 +329,13 @@ impl World {
             let l = hits(s.hits.len());
             f.pane(&mut p, z(l), 18.0 * k, None);
             if s.hits.is_empty() {
-                let t = if s.waits { tr("Searching…") } else if s.q.is_empty() { tr("Type the name of a city") } else { tr("No such city") };
+                let t = if s.waits {
+                    tr("Searching…")
+                } else if s.q.is_empty() {
+                    tr("Type the name of a city")
+                } else {
+                    tr("No such city")
+                };
                 i.mid(&mut p, t, Weight::Text, W / 2.0 * k, (l[1] + 28.0) * k, 12.5 * k, c.dim);
             }
             for (n, city) in s.hits.iter().enumerate() {
@@ -357,7 +373,13 @@ impl World {
         }
         let s = star();
         let on = self.starred().is_some();
-        let col = if on { c.accent.mix(Color::WHITE, 0.15) } else if self.over == Spot::Star { c.text } else { c.faint };
+        let col = if on {
+            c.accent.mix(Color::WHITE, 0.15)
+        } else if self.over == Spot::Star {
+            c.text
+        } else {
+            c.faint
+        };
         sign(&mut p, Sign::Star(on), (s[0] + s[2] / 2.0) * k, (s[1] + s[3] / 2.0) * k, 19.0 * k, col);
         for (n, city) in self.favs.iter().enumerate() {
             let r = row(n);

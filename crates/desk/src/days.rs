@@ -143,14 +143,23 @@ pub fn offset(tz: &str, unix: i64) -> i64 {
         return std;
     }
     let after = name(rest);
-    let (dst, rules) = if after.starts_with(',') { (std + 3600, after) } else { let (v, r) = time(after); (-v, r) };
+    let (dst, rules) = if after.starts_with(',') {
+        (std + 3600, after)
+    } else {
+        let (v, r) = time(after);
+        (-v, r)
+    };
     let mut r = rules.trim_start_matches(',').split(',');
     let (Some(on), Some(off)) = (r.next(), r.next()) else { return std };
     let y = Day::of((unix + std).div_euclid(86400)).y;
     let start = Day::new(y, 1, 1).number() * 86400;
     let (on, off) = (start + moment(on, y) - std, start + moment(off, y) - dst);
     let summer = if on < off { unix >= on && unix < off } else { unix >= on || unix < off };
-    if summer { dst } else { std }
+    if summer {
+        dst
+    } else {
+        std
+    }
 }
 
 #[cfg(test)]
@@ -184,7 +193,15 @@ mod tests {
     #[test]
     fn zones() {
         let (winter, summer) = (1_798_372_800, 1_781_956_800);
-        for (tz, w, s) in [("MSK-3", 3.0, 3.0), ("EST5EDT,M3.2.0,M11.1.0", -5.0, -4.0), ("IST-5:30", 5.5, 5.5), ("CET-1CEST,M3.5.0,M10.5.0/3", 1.0, 2.0), ("AEST-10AEDT,M10.1.0,M4.1.0/3", 11.0, 10.0), ("<+00>0", 0.0, 0.0), ("<+0545>-5:45", 5.75, 5.75)] {
+        for (tz, w, s) in [
+            ("MSK-3", 3.0, 3.0),
+            ("EST5EDT,M3.2.0,M11.1.0", -5.0, -4.0),
+            ("IST-5:30", 5.5, 5.5),
+            ("CET-1CEST,M3.5.0,M10.5.0/3", 1.0, 2.0),
+            ("AEST-10AEDT,M10.1.0,M4.1.0/3", 11.0, 10.0),
+            ("<+00>0", 0.0, 0.0),
+            ("<+0545>-5:45", 5.75, 5.75),
+        ] {
             assert_eq!((offset(tz, winter), offset(tz, summer)), ((w * 3600.0) as i64, (s * 3600.0) as i64), "{tz}");
         }
         // Последнее воскресенье марта 2027 — 28-е, в час ночи по Гринвичу.

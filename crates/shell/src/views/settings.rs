@@ -249,7 +249,10 @@ fn rows(l: &mut List, p: Page) {
             if cfg.desktop.tiles {
                 use smooth_desk::Wish;
                 if let Some(q) = l.row(tr("Size of the tiles"), "", 340.0) {
-                    let v: Vec<_> = [(80, tr("Small")), (100, tr("Normal")), (125, tr("Large")), (150, tr("Huge"))].into_iter().map(|(s, n)| (n.to_string(), st.tiles.size == s, Act::Tiles(Wish::Size(s)))).collect();
+                    let v: Vec<_> = [(80, tr("Small")), (100, tr("Normal")), (125, tr("Large")), (150, tr("Huge"))]
+                        .into_iter()
+                        .map(|(s, n)| (n.to_string(), st.tiles.size == s, Act::Tiles(Wish::Size(s))))
+                        .collect();
                     l.ui.segments(rect(q.right() - 330.0, q.cy() - 17.0, 330.0, 34.0), &v);
                 }
                 l.switch(tr("Always show names"), tr("Otherwise only under the pointer"), st.tiles.names, Act::Tiles(Wish::Names));

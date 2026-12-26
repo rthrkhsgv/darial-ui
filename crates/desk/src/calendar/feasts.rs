@@ -88,7 +88,11 @@ fn russia(y: i32) -> Vec<Feast> {
 pub fn ossetia(y: i32) -> Vec<Feast> {
     let ru = say::code() == "ru" || say::code() == "os";
     let f = |day, a: &str, b: &str| Feast { day, name: if ru { a } else { b }.into(), off: false };
-    let mut out = vec![f(Day::new(y, 1, 14), "Ног бон", "Nog Bon, Ossetian New Year"), f(Day::new(y, 5, 15), "День осетинского языка и литературы", "Day of the Ossetian language"), f(Day::new(y, 10, 15), "День рождения Коста Хетагурова", "Birthday of Kosta Khetagurov")];
+    let mut out = vec![
+        f(Day::new(y, 1, 14), "Ног бон", "Nog Bon, Ossetian New Year"),
+        f(Day::new(y, 5, 15), "День осетинского языка и литературы", "Day of the Ossetian language"),
+        f(Day::new(y, 10, 15), "День рождения Коста Хетагурова", "Birthday of Kosta Khetagurov"),
+    ];
     let start = nth(y, 11, 6, 3);
     out.extend((0..8).map(|n| f(start.plus(n), "Джеоргуыба", "Dzheorguyba")));
     out
@@ -118,10 +122,18 @@ pub fn known(cc: &str, y: i32) -> Year {
 fn parse(json: &str) -> Vec<Feast> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
     let en = say::code() == "en";
-    v.as_array().into_iter().flatten().filter_map(|f| {
-        let everywhere = f["global"].as_bool().unwrap_or(true);
-        Some(Feast { day: Day::parse(f["date"].as_str()?)?, name: f[if en { "name" } else { "localName" }].as_str()?.into(), off: everywhere && f["types"].as_array().is_none_or(|t| t.iter().any(|t| t == "Public")) })
-    }).collect()
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            let everywhere = f["global"].as_bool().unwrap_or(true);
+            Some(Feast {
+                day: Day::parse(f["date"].as_str()?)?,
+                name: f[if en { "name" } else { "localName" }].as_str()?.into(),
+                off: everywhere && f["types"].as_array().is_none_or(|t| t.iter().any(|t| t == "Public")),
+            })
+        })
+        .collect()
 }
 /// Спросить сеть. Долго, поэтому не в окне.
 pub fn ask(cc: &str, y: i32) -> Option<Year> {
@@ -145,10 +157,15 @@ pub fn ask(cc: &str, y: i32) -> Option<Year> {
 const FILE: &str = "holidays.json";
 pub fn remembered() -> HashMap<(String, i32), (Year, i64)> {
     let v: Value = host::read(FILE).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    v.as_array().into_iter().flatten().filter(|y| y["language"] == say::code()).filter_map(|y| {
-        let feasts = y["feasts"].as_array()?.iter().filter_map(|f| Some(Feast { day: Day::parse(f[0].as_str()?)?, name: f[1].as_str()?.into(), off: f[2].as_bool()? })).collect();
-        Some(((y["country"].as_str()?.to_string(), y["year"].as_i64()? as i32), (Year { feasts, work: y["work"].as_str()?.into() }, y["at"].as_i64()?)))
-    }).collect()
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter(|y| y["language"] == say::code())
+        .filter_map(|y| {
+            let feasts = y["feasts"].as_array()?.iter().filter_map(|f| Some(Feast { day: Day::parse(f[0].as_str()?)?, name: f[1].as_str()?.into(), off: f[2].as_bool()? })).collect();
+            Some(((y["country"].as_str()?.to_string(), y["year"].as_i64()? as i32), (Year { feasts, work: y["work"].as_str()?.into() }, y["at"].as_i64()?)))
+        })
+        .collect()
 }
 pub fn remember(all: &HashMap<(String, i32), (Year, i64)>) {
     let v: Vec<Value> = all.iter().map(|((c, y), (l, at))| json!({ "language": say::code(), "country": c, "year": y, "at": at, "work": l.work, "feasts": l.feasts.iter().map(|f| json!([f.day.iso(), f.name, f.off])).collect::<Vec<_>>() })).collect();
@@ -182,7 +199,9 @@ mod tests {
     }
     #[test]
     fn answers_are_read() {
-        let l = parse(r#"[{"date":"2027-01-01","localName":"Neujahr","name":"New Year's Day","global":true,"types":["Public"]},{"date":"2027-01-06","localName":"Heilige Drei Könige","name":"Epiphany","global":false,"types":["Public"]}]"#);
+        let l = parse(
+            r#"[{"date":"2027-01-01","localName":"Neujahr","name":"New Year's Day","global":true,"types":["Public"]},{"date":"2027-01-06","localName":"Heilige Drei Könige","name":"Epiphany","global":false,"types":["Public"]}]"#,
+        );
         assert_eq!((l.len(), l[0].name.as_str(), l[0].off, l[1].off), (2, "Neujahr", true, false));
         assert!(parse("").is_empty());
     }

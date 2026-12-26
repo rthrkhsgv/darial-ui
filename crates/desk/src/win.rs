@@ -11,10 +11,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub fn monitor(m: HMONITOR) -> MONITORINFO {
-    let mut i = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe {
         let _ = GetMonitorInfoW(m, &mut i);
     }
@@ -54,11 +51,7 @@ pub fn wallpaper_of(screen: RECT) -> (Option<String>, Fit, [u8; 3]) {
             for i in 0..d.GetMonitorDevicePathCount()? {
                 let id = d.GetMonitorDevicePathAt(i)?;
                 let here = d.GetMonitorRECT(PCWSTR(id.0)).is_ok_and(|r| r == screen);
-                let file = if here {
-                    d.GetWallpaper(PCWSTR(id.0)).ok()
-                } else {
-                    None
-                };
+                let file = if here { d.GetWallpaper(PCWSTR(id.0)).ok() } else { None };
                 CoTaskMemFree(Some(id.0 as _));
                 if let Some(f) = file {
                     path = f.to_string().unwrap_or_default();
@@ -74,12 +67,7 @@ pub fn wallpaper_of(screen: RECT) -> (Option<String>, Fit, [u8; 3]) {
         Err(_) => {
             let mut b = [0u16; 260];
             unsafe {
-                let _ = SystemParametersInfoW(
-                    SPI_GETDESKWALLPAPER,
-                    b.len() as u32,
-                    Some(b.as_mut_ptr() as _),
-                    Default::default(),
-                );
+                let _ = SystemParametersInfoW(SPI_GETDESKWALLPAPER, b.len() as u32, Some(b.as_mut_ptr() as _), Default::default());
             }
             let p = String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]);
             ((!p.is_empty()).then_some(p), Fit::Fill, [0; 3])
@@ -89,33 +77,16 @@ pub fn wallpaper_of(screen: RECT) -> (Option<String>, Fit, [u8; 3]) {
 
 /// Имя файла ничего не говорит о формате: копия, которую держит Windows, вовсе без расширения.
 pub fn open(path: &str) -> Option<RgbaImage> {
-    let img = image::ImageReader::open(path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?;
+    let img = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?;
     // Больше четырёх тысяч точек размытому фону не нужно, а память они занимают.
-    Some(
-        if img.width().max(img.height()) > 4096 {
-            img.thumbnail(4096, 4096)
-        } else {
-            img
-        }
-        .to_rgba8(),
-    )
+    Some(if img.width().max(img.height()) > 4096 { img.thumbnail(4096, 4096) } else { img }.to_rgba8())
 }
 
 /// Включена ли анимация в самой Windows.
 pub fn moves() -> bool {
     let mut on = BOOL(1);
     unsafe {
-        let _ = SystemParametersInfoW(
-            SPI_GETCLIENTAREAANIMATION,
-            0,
-            Some(&mut on as *mut _ as _),
-            Default::default(),
-        );
+        let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as _), Default::default());
     }
     on.as_bool()
 }
@@ -131,14 +102,7 @@ pub fn put_at(h: HWND, p: &Pixmap, at: Option<POINT>) {
         let screen = GetDC(None);
         let dc = CreateCompatibleDC(Some(screen));
         let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -hh,
-                biPlanes: 1,
-                biBitCount: 32,
-                ..Default::default()
-            },
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -hh, biPlanes: 1, biBitCount: 32, ..Default::default() },
             ..Default::default()
         };
         let mut bits = std::ptr::null_mut();
@@ -149,23 +113,9 @@ pub fn put_at(h: HWND, p: &Pixmap, at: Option<POINT>) {
                     o.copy_from_slice(&[i[2], i[1], i[0], i[3]]);
                 }
                 let old = SelectObject(dc, b.into());
-                let blend = BLENDFUNCTION {
-                    BlendOp: AC_SRC_OVER as u8,
-                    SourceConstantAlpha: 255,
-                    AlphaFormat: AC_SRC_ALPHA as u8,
-                    ..Default::default()
-                };
-                let _ = UpdateLayeredWindow(
-                    h,
-                    Some(screen),
-                    at.as_ref().map(|p| p as *const _),
-                    Some(&SIZE { cx: w, cy: hh }),
-                    Some(dc),
-                    Some(&POINT::default()),
-                    COLORREF(0),
-                    Some(&blend),
-                    ULW_ALPHA,
-                );
+                let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
+                let _ =
+                    UpdateLayeredWindow(h, Some(screen), at.as_ref().map(|p| p as *const _), Some(&SIZE { cx: w, cy: hh }), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
                 SelectObject(dc, old);
             }
             let _ = DeleteObject(b.into());

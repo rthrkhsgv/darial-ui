@@ -2,7 +2,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=res");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("res/smooth.ico")
+    r.set_icon("res/darial.ico")
         .set_manifest_file("res/smooth.manifest")
         .set("ProductName", "Darial UI")
         .set("FileDescription", "Darial UI")

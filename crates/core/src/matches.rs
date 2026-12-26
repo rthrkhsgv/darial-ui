@@ -294,7 +294,10 @@ mod tests {
             event("5", "2026-12-20T20:00Z", "post", "POSTPONED", "\"0\"|\"0\""),
             event("../6", "2026-12-20T20:00Z", "post", "FULL_TIME", "\"0\"|\"0\""),
         ]);
-        assert_eq!(g.iter().map(|g| (g.stage, g.score())).collect::<Vec<_>>(), [(Stage::Ahead, None), (Stage::Playing, Some((1, 2))), (Stage::Over, Some((0, 3))), (Stage::Pause, Some((1, 1))), (Stage::Off, None)]);
+        assert_eq!(
+            g.iter().map(|g| (g.stage, g.score())).collect::<Vec<_>>(),
+            [(Stage::Ahead, None), (Stage::Playing, Some((1, 2))), (Stage::Over, Some((0, 3))), (Stage::Pause, Some((1, 1))), (Stage::Off, None)]
+        );
         assert_eq!((g[0].at, g[1].clock.as_str(), g[0].home.name.as_str()), (AT, "45'+2'", "Newcastle"));
         assert!(board_url(&g[0]).unwrap().ends_with("/eng.1/scoreboard?dates=20261226"));
         // Two in the morning in London is still the evening before in New York.
@@ -333,7 +336,9 @@ mod tests {
     #[test]
     fn the_russian_leagues_have_their_own_source() {
         let m = |id: u32, date: &str, status: &str, more: &str, time: &str, a: u32, b: u32| {
-            format!(r#"{{"leagueId":200,"matchId":{id},"status":"{status}","statusExtended":"{more}","matchTimeStr":{time},{date},"home":{{"teamId":299,"name":"Алания","score":{a}}},"guest":{{"teamId":294,"name":"Сибирь","score":{b}}}}}"#)
+            format!(
+                r#"{{"leagueId":200,"matchId":{id},"status":"{status}","statusExtended":"{more}","matchTimeStr":{time},{date},"home":{{"teamId":299,"name":"Алания","score":{a}}},"guest":{{"teamId":294,"name":"Сибирь","score":{b}}}}}"#
+            )
         };
         let json = format!(
             r#"{{"location":{{}},"matches":[{},{},{},{},{{}}]}}"#,
@@ -343,7 +348,10 @@ mod tests {
             m(4, r#""date":null,"estimatedDate":"2027-03-05""#, "FUTURE", "FUTURE", "null", 0, 0),
         );
         let g = games(&json);
-        assert_eq!(g.iter().map(|g| (g.stage, g.score(), g.timed)).collect::<Vec<_>>(), [(Stage::Over, Some((4, 1)), true), (Stage::Playing, Some((1, 0)), true), (Stage::Pause, Some((1, 0)), true), (Stage::Ahead, None, false)]);
+        assert_eq!(
+            g.iter().map(|g| (g.stage, g.score(), g.timed)).collect::<Vec<_>>(),
+            [(Stage::Over, Some((4, 1)), true), (Stage::Playing, Some((1, 0)), true), (Stage::Pause, Some((1, 0)), true), (Stage::Ahead, None, false)]
+        );
         // Five in the evening in Moscow.
         assert_eq!((g[0].at % DAY / 3600, g[1].clock.as_str(), Date::of(g[3].at).key().as_str()), (14, "67'", "2027-03-05"));
         assert_eq!(g[0].page(), "https://fnl.pro/leon-a/matches/1");

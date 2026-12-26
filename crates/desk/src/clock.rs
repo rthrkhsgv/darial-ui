@@ -1,7 +1,7 @@
 //! Окно на рабочем столе.
-use crate::settings::Settings;
-use crate::say::{self, tr};
 use crate::draw::{self, Face, Fit, Fonts, Glass, Time};
+use crate::say::{self, tr};
+use crate::settings::Settings;
 use crate::win::*;
 use image::RgbaImage;
 use std::cell::RefCell;
@@ -16,8 +16,8 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Accessibility::*;
-use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -71,36 +71,23 @@ fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 fn fonts() -> Option<Fonts> {
-    let dir =
-        PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
+    let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let read = |n: &str| std::fs::read(dir.join(n)).ok();
     if let Some(f) = read("SegUIVar.ttf") {
         if let Some(f) = Fonts::new(f.clone(), f) {
             return Some(f);
         }
     }
-    let text = read("segoeui.ttf")
-        .or_else(|| read("arial.ttf"))
-        .or_else(|| read("tahoma.ttf"))?;
+    let text = read("segoeui.ttf").or_else(|| read("arial.ttf")).or_else(|| read("tahoma.ttf"))?;
     Fonts::new(read("segoeuisl.ttf").unwrap_or(text.clone()), text)
 }
 
 fn now() -> (Time, u32) {
     let t = unsafe { GetLocalTime() };
-    let time = Time {
-        hour: t.wHour as u32,
-        minute: t.wMinute as u32,
-        second: t.wSecond as u32,
-        weekday: (t.wDayOfWeek as usize + 6) % 7,
-        day: t.wDay as u32,
-        month: t.wMonth as usize,
-        year: t.wYear as i32,
-    };
+    let time =
+        Time { hour: t.wHour as u32, minute: t.wMinute as u32, second: t.wSecond as u32, weekday: (t.wDayOfWeek as usize + 6) % 7, day: t.wDay as u32, month: t.wMonth as usize, year: t.wYear as i32 };
     (time, t.wMilliseconds as u32)
 }
-
-
-
 
 impl App {
     fn size(&self, m: HMONITOR) -> (f32, (u32, u32)) {
@@ -111,9 +98,7 @@ impl App {
     /// Прочесть обои, если они сменились.
     fn wallpaper(&mut self, screen: RECT) {
         let (path, fit, back) = wallpaper_of(screen);
-        let changed = path
-            .as_ref()
-            .and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+        let changed = path.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
         if let (Some(w), Some(p)) = (&mut self.wall, &path) {
             if w.path == *p && w.changed == changed {
                 (w.fit, w.back) = (fit, back);
@@ -122,29 +107,15 @@ impl App {
         }
         self.wall = match path {
             // HEIC и другие редкие форматы: Windows держит рядом свою копию в JPEG.
-            Some(p) => open(&p)
-                .or_else(|| {
-                    open(
-                        &PathBuf::from(std::env::var_os("APPDATA")?)
-                            .join(r"Microsoft\Windows\Themes\TranscodedWallpaper")
-                            .to_string_lossy(),
-                    )
-                })
-                .map(|image| Wall {
-                    path: p,
-                    changed,
-                    image,
-                    fit,
-                    back,
-                }),
-            // Обоев нет, только цвет.
-            None => Some(Wall {
-                path: String::new(),
-                changed: None,
-                image: RgbaImage::from_pixel(1, 1, image::Rgba([back[0], back[1], back[2], 255])),
-                fit: Fit::Stretch,
+            Some(p) => open(&p).or_else(|| open(&PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper").to_string_lossy())).map(|image| Wall {
+                path: p,
+                changed,
+                image,
+                fit,
                 back,
             }),
+            // Обоев нет, только цвет.
+            None => Some(Wall { path: String::new(), changed: None, image: RgbaImage::from_pixel(1, 1, image::Rgba([back[0], back[1], back[2], 255])), fit: Fit::Stretch, back }),
         };
     }
 
@@ -153,27 +124,12 @@ impl App {
         let m = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) };
         let (k, size) = self.size(m);
         let (r, s) = (place(h), monitor(m).rcMonitor);
-        let screen = (
-            (s.right - s.left).max(1) as u32,
-            (s.bottom - s.top).max(1) as u32,
-        );
+        let screen = ((s.right - s.left).max(1) as u32, (s.bottom - s.top).max(1) as u32);
         let behind = self.wall.as_ref().map(|w| {
             // Уменьшенные при чтении обои в режимах без растяжения чуть сместятся; под размытием этого не видно.
-            draw::behind(
-                &w.image,
-                w.fit,
-                w.back,
-                screen,
-                (r.left - s.left, r.top - s.top),
-                size,
-            )
+            draw::behind(&w.image, w.fit, w.back, screen, (r.left - s.left, r.top - s.top), size)
         });
-        self.glass = Some(Glass::new(
-            self.set.face,
-            self.set.seconds,
-            k,
-            behind.as_ref(),
-        ));
+        self.glass = Some(Glass::new(self.set.face, self.set.seconds, k, behind.as_ref()));
         if let Some(g) = &mut self.glass {
             g.numbers(&self.fonts);
         }
@@ -252,8 +208,6 @@ impl App {
     }
 }
 
-
-
 /// Win+D поднимает рабочий стол над окнами. Часы должны остаться сразу над ним и под всем остальным.
 pub fn above_desktop(h: HWND) {
     unsafe {
@@ -270,31 +224,12 @@ pub fn above_desktop(h: HWND) {
             }
         }
         if let Some(d) = desktop {
-            let after = GetWindow(d, GW_HWNDPREV)
-                .ok()
-                .filter(|w| !w.is_invalid())
-                .unwrap_or(HWND_TOP);
-            let _ = SetWindowPos(
-                h,
-                Some(after),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-            );
+            let after = GetWindow(d, GW_HWNDPREV).ok().filter(|w| !w.is_invalid()).unwrap_or(HWND_TOP);
+            let _ = SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         }
     }
 }
-unsafe extern "system" fn front_changed(
-    _: HWINEVENTHOOK,
-    _: u32,
-    _: HWND,
-    _: i32,
-    _: i32,
-    _: u32,
-    _: u32,
-) {
+unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
     if let Ok(h) = unsafe { FindWindowW(CLASS, None) } {
         above_desktop(h);
         // Порядок окон меняется и после этого события.
@@ -307,11 +242,7 @@ unsafe extern "system" fn front_changed(
 fn next_tick(h: HWND) {
     let seconds = with(|a| a.set.seconds).unwrap_or(false);
     let (t, ms) = now();
-    let wait = if seconds {
-        1000 - ms
-    } else {
-        (60 - t.second) * 1000 - ms
-    };
+    let wait = if seconds { 1000 - ms } else { (60 - t.second) * 1000 - ms };
     unsafe {
         // Чуть позже границы, чтобы не проснуться на миг раньше.
         SetTimer(Some(h), TICK, wait + 5, None);
@@ -328,32 +259,12 @@ fn menu(h: HWND) {
         for (id, size, name) in SIZES {
             let _ = AppendMenuW(sizes, MF_STRING | check(size == s.size), id, &HSTRING::from(tr(name)));
         }
-        let _ = AppendMenuW(
-            m,
-            MF_STRING | check(s.face == Face::Digits),
-            DIGITS,
-            &HSTRING::from(tr("Digits")),
-        );
-        let _ = AppendMenuW(
-            m,
-            MF_STRING | check(s.face == Face::Hands),
-            HANDS,
-            &HSTRING::from(tr("With hands")),
-        );
+        let _ = AppendMenuW(m, MF_STRING | check(s.face == Face::Digits), DIGITS, &HSTRING::from(tr("Digits")));
+        let _ = AppendMenuW(m, MF_STRING | check(s.face == Face::Hands), HANDS, &HSTRING::from(tr("With hands")));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(
-            m,
-            MF_STRING | check(s.seconds),
-            SECONDS,
-            &HSTRING::from(tr("Show the seconds")),
-        );
+        let _ = AppendMenuW(m, MF_STRING | check(s.seconds), SECONDS, &HSTRING::from(tr("Show the seconds")));
         let _ = AppendMenuW(m, MF_POPUP, sizes.0 as usize, &HSTRING::from(tr("Size")));
-        let _ = AppendMenuW(
-            m,
-            MF_STRING | check(s.locked),
-            LOCK,
-            &HSTRING::from(tr("Keep in place")),
-        );
+        let _ = AppendMenuW(m, MF_STRING | check(s.locked), LOCK, &HSTRING::from(tr("Keep in place")));
         let _ = AppendMenuW(m, MF_STRING, WORLD, &HSTRING::from(tr("Planet: the time in other cities")));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(m, MF_STRING, QUIT, &HSTRING::from(tr("Remove the clock")));
@@ -361,16 +272,7 @@ fn menu(h: HWND) {
         let _ = GetCursorPos(&mut p);
         // Иначе меню не закроется щелчком мимо него.
         let _ = SetForegroundWindow(h);
-        let id = TrackPopupMenu(
-            m,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
-            p.x,
-            p.y,
-            None,
-            h,
-            None,
-        )
-        .0 as usize;
+        let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, None, h, None).0 as usize;
         let _ = DestroyMenu(m);
         choose(h, id);
     }
@@ -435,10 +337,7 @@ fn settle(h: HWND) {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let (x, y) = (
-        (l.0 & 0xffff) as i16 as i32,
-        (l.0 >> 16 & 0xffff) as i16 as i32,
-    );
+    let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
     unsafe {
         match m {
             WM_TIMER if w.0 == TICK => {
@@ -471,10 +370,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
             WM_LBUTTONDOWN => {
-                if with(|a| (!a.set.locked).then(|| a.grab = Some((x, y))))
-                    .flatten()
-                    .is_some()
-                {
+                if with(|a| (!a.set.locked).then(|| a.grab = Some((x, y)))).flatten().is_some() {
                     SetCapture(h);
                 }
             }
@@ -486,15 +382,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 if let Some((gx, gy)) = with(|a| a.grab).flatten().filter(|g| (x - g.0).abs() + (y - g.1).abs() > 3 || with(|a| a.moved) == Some(true)) {
                     with(|a| a.moved = true);
                     let r = place(h);
-                    let _ = SetWindowPos(
-                        h,
-                        None,
-                        r.left + x - gx,
-                        r.top + y - gy,
-                        0,
-                        0,
-                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                    );
+                    let _ = SetWindowPos(h, None, r.left + x - gx, r.top + y - gy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                     // Стекло на ходу показывает то, что под ним.
                     with(|a| a.cut(h));
                 }
@@ -531,89 +419,34 @@ pub fn run() {
         }
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let Some(fonts) = fonts() else {
-            MessageBoxW(
-                None,
-                &HSTRING::from(tr("There is no typeface to write with.")),
-                &HSTRING::from(tr("Clock")),
-                MB_ICONERROR,
-            );
+            MessageBoxW(None, &HSTRING::from(tr("There is no typeface to write with.")), &HSTRING::from(tr("Clock")), MB_ICONERROR);
             return;
         };
         let set = Settings::load();
         let Ok(hi) = GetModuleHandleW(None) else {
             return;
         };
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(proc),
-            hInstance: hi.into(),
-            lpszClassName: CLASS,
-            hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            ..Default::default()
-        };
+        let class = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: CLASS, hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), ..Default::default() };
         RegisterClassW(&class);
 
         // В первый раз — справа вверху главного экрана.
         let (x, y) = set.at.unwrap_or_else(|| {
             let m = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
             let (a, k) = (monitor(m).rcWork, scale_of(m));
-            (
-                a.right
-                    - ((draw::card(set.face, set.seconds).0 + draw::MARGIN * 2.0 + 16.0) * k)
-                        as i32,
-                a.top + (16.0 * k) as i32,
-            )
+            (a.right - ((draw::card(set.face, set.seconds).0 + draw::MARGIN * 2.0 + 16.0) * k) as i32, a.top + (16.0 * k) as i32)
         });
         let style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let Ok(h) = CreateWindowExW(
-            style,
-            CLASS,
-            &HSTRING::from(tr("Clock")),
-            WS_POPUP,
-            x,
-            y,
-            10,
-            10,
-            None,
-            None,
-            Some(hi.into()),
-            None,
-        ) else {
+        let Ok(h) = CreateWindowExW(style, CLASS, &HSTRING::from(tr("Clock")), WS_POPUP, x, y, 10, 10, None, None, Some(hi.into()), None) else {
             return;
         };
-        APP.set(Some(App {
-            set,
-            fonts,
-            wall: None,
-            glass: None,
-            shown: None,
-            from: None,
-            grab: None,
-            over: false,
-            moved: false,
-        }));
+        APP.set(Some(App { set, fonts, wall: None, glass: None, shown: None, from: None, grab: None, over: false, moved: false }));
         settle(h);
-        let _ = SetWindowPos(
-            h,
-            Some(HWND_BOTTOM),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        );
+        let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         // Показанное впервые окно может всё-таки оказаться наверху.
         let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         above_desktop(h);
         next_tick(h);
-        let hook = SetWinEventHook(
-            EVENT_SYSTEM_FOREGROUND,
-            EVENT_SYSTEM_FOREGROUND,
-            None,
-            Some(front_changed),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT,
-        );
+        let hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT);
 
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {

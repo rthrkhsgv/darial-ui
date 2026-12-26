@@ -31,7 +31,14 @@ impl Kind {
     }
 }
 impl Every {
-    pub const ALL: [(Every, &'static str, &'static str); 6] = [(Every::Once, "once", "Never"), (Every::Day, "day", "Every day"), (Every::Workday, "workday", "On working days"), (Every::Week, "week", "Every week"), (Every::Month, "month", "Every month"), (Every::Year, "year", "Every year")];
+    pub const ALL: [(Every, &'static str, &'static str); 6] = [
+        (Every::Once, "once", "Never"),
+        (Every::Day, "day", "Every day"),
+        (Every::Workday, "workday", "On working days"),
+        (Every::Week, "week", "Every week"),
+        (Every::Month, "month", "Every month"),
+        (Every::Year, "year", "Every year"),
+    ];
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,7 +82,11 @@ impl Item {
     }
     pub fn toggle(&mut self, d: Day) {
         let n = d.number();
-        if self.is_done(d) { self.done.retain(|x| *x != n) } else { self.done.push(n) }
+        if self.is_done(d) {
+            self.done.retain(|x| *x != n)
+        } else {
+            self.done.push(n)
+        }
         // Прошлогодние отметки ни к чему.
         self.done.retain(|x| *x > n - 400);
     }
@@ -177,7 +188,12 @@ pub struct Book {
 impl Book {
     pub fn parse(s: &str) -> Book {
         let v: Value = serde_json::from_str(s).unwrap_or_default();
-        Book { items: v["items"].as_array().into_iter().flatten().filter_map(Item::load).collect(), seen: v["seen"].as_i64().unwrap_or(0), feasts: v["feasts"].as_bool().unwrap_or(true), local: v["local"].as_bool() }
+        Book {
+            items: v["items"].as_array().into_iter().flatten().filter_map(Item::load).collect(),
+            seen: v["seen"].as_i64().unwrap_or(0),
+            feasts: v["feasts"].as_bool().unwrap_or(true),
+            local: v["local"].as_bool(),
+        }
     }
     pub fn text(&self) -> String {
         json!({ "items": self.items.iter().map(Item::save).collect::<Vec<_>>(), "seen": self.seen, "feasts": self.feasts, "local": self.local }).to_string()
@@ -242,7 +258,14 @@ mod tests {
     }
     #[test]
     fn times_are_found_in_the_text() {
-        for (s, t, r) in [("15:30 позвонить", Some(930), "позвонить"), ("позвонить маме в 9.05", Some(545), "позвонить маме"), ("Lunch at 1:15 pm today", Some(795), "Lunch today"), ("версия 25.99", None, "версия 25.99"), ("просто дело", None, "просто дело"), ("7:00", Some(420), "")] {
+        for (s, t, r) in [
+            ("15:30 позвонить", Some(930), "позвонить"),
+            ("позвонить маме в 9.05", Some(545), "позвонить маме"),
+            ("Lunch at 1:15 pm today", Some(795), "Lunch today"),
+            ("версия 25.99", None, "версия 25.99"),
+            ("просто дело", None, "просто дело"),
+            ("7:00", Some(420), ""),
+        ] {
             assert_eq!(split(s), (t, r.to_string()), "{s}");
         }
         assert_eq!(born("Мама 1970", 2026), (Some(1970), "Мама".into()));

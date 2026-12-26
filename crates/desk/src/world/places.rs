@@ -37,7 +37,13 @@ pub fn countries() -> &'static HashMap<&'static str, String> {
     C.get_or_init(|| {
         let all = include_str!("../../data/countries.txt");
         let n = column(all.lines().next().unwrap_or(""));
-        all.lines().skip(1).filter_map(|l| { let c: Vec<_> = l.split('\t').collect(); Some((*c.first()?, named(&c[1..], n))) }).collect()
+        all.lines()
+            .skip(1)
+            .filter_map(|l| {
+                let c: Vec<_> = l.split('\t').collect();
+                Some((*c.first()?, named(&c[1..], n)))
+            })
+            .collect()
     })
 }
 pub fn cities() -> &'static [City] {
@@ -49,7 +55,14 @@ pub fn cities() -> &'static [City] {
             .skip(1)
             .filter_map(|l| {
                 let c: Vec<_> = l.split('\t').collect();
-                Some(City { name: named(c.get(5..)?, n), country: countries().get(c[1]).cloned().unwrap_or_default(), zone: c[0].into(), lat: c[2].parse().ok()?, lon: c[3].parse().ok()?, known: c[4] == "1" })
+                Some(City {
+                    name: named(c.get(5..)?, n),
+                    country: countries().get(c[1]).cloned().unwrap_or_default(),
+                    zone: c[0].into(),
+                    lat: c[2].parse().ok()?,
+                    lon: c[3].parse().ok()?,
+                    known: c[4] == "1",
+                })
             })
             .collect()
     })
@@ -88,7 +101,20 @@ pub fn nearest(v: [f32; 3]) -> Option<&'static City> {
 }
 
 fn plain(s: &str) -> String {
-    s.to_lowercase().chars().map(|c| match c { 'ё' => 'е', 'é' | 'è' | 'ê' => 'e', 'á' | 'ã' | 'â' => 'a', 'ó' | 'õ' | 'ö' => 'o', 'í' => 'i', 'ú' | 'ü' => 'u', 'ç' => 'c', '-' => ' ', c => c }).collect()
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'ё' => 'е',
+            'é' | 'è' | 'ê' => 'e',
+            'á' | 'ã' | 'â' => 'a',
+            'ó' | 'õ' | 'ö' => 'o',
+            'í' => 'i',
+            'ú' | 'ü' => 'u',
+            'ç' => 'c',
+            '-' => ' ',
+            c => c,
+        })
+        .collect()
 }
 /// Свои города по началу слова на любом языке.
 pub fn find(q: &str) -> Vec<City> {
@@ -100,7 +126,23 @@ pub fn find(q: &str) -> Vec<City> {
     let mut out: Vec<(u8, &City)> = rows
         .zip(cities())
         .filter_map(|(l, c)| {
-            let best = l.split('\t').skip(5).filter(|n| !n.is_empty()).map(plain).filter_map(|n| if n == q { Some(0) } else if n.starts_with(&q) { Some(1) } else if n.split(' ').any(|w| w.starts_with(&q)) { Some(2) } else { None }).min()?;
+            let best = l
+                .split('\t')
+                .skip(5)
+                .filter(|n| !n.is_empty())
+                .map(plain)
+                .filter_map(|n| {
+                    if n == q {
+                        Some(0)
+                    } else if n.starts_with(&q) {
+                        Some(1)
+                    } else if n.split(' ').any(|w| w.starts_with(&q)) {
+                        Some(2)
+                    } else {
+                        None
+                    }
+                })
+                .min()?;
             Some((best * 2 + !c.known as u8, c))
         })
         .collect();
@@ -120,7 +162,14 @@ fn parse_search(s: &str) -> Vec<City> {
         .into_iter()
         .flatten()
         .filter_map(|r| {
-            let c = City { name: r["name"].as_str()?.into(), country: r["country"].as_str().or(r["admin1"].as_str()).unwrap_or("").into(), zone: r["timezone"].as_str()?.into(), lat: r["latitude"].as_f64()? as f32, lon: r["longitude"].as_f64()? as f32, known: false };
+            let c = City {
+                name: r["name"].as_str()?.into(),
+                country: r["country"].as_str().or(r["admin1"].as_str()).unwrap_or("").into(),
+                zone: r["timezone"].as_str()?.into(),
+                lat: r["latitude"].as_f64()? as f32,
+                lon: r["longitude"].as_f64()? as f32,
+                known: false,
+            };
             Some(c)
         })
         .collect()

@@ -1,7 +1,31 @@
 # Changes
 
-What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+What is under a version here becomes the text of its release. It is written for those who use Darial UI: what they will notice, in plain words.
+
+## 1.0.0
+
+The first version under its own name, built on Smooth 0.6.
+
+### New
+
+- A planet on the desktop: spin it, click a place, see the city, its time and weather. Keep up to eight cities beside it.
+- A calendar on the desktop: things to do, events, alarms and birthdays right in the days, with holidays and the moon.
+- A clock with digits or hands, and digits around the dial.
+- Notes of glass, with text and photos.
+- Glass tiles instead of desktop icons. Drag a band around several to choose them.
+- Rates of currencies and coins, football matches, and news from public Telegram channels on the bar.
+- All windows at once on Win+Tab; minimised windows look as they were.
+- Explorer in the colours of the bar.
+- A choice of typefaces, and Yandex among the search engines.
+
+### Good to know
+
+- Alarms ring only while the computer is on and awake.
+- This version does not look for updates by itself.
+
+# Smooth, before Darial UI
+
+These are the changes of [Smooth](https://github.com/fursonek/smooth), written by its authors.
 
 ## 0.6.0
 

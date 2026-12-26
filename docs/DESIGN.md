@@ -1,5 +1,8 @@
 # How Smooth works
 
+> Written by the authors of Smooth, and still true for what Darial UI took over from it. The widgets of the desktop live in
+> `crates/desk`: each runs as a process of its own, so that whatever happens to one, the bar does not notice.
+
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
 
 ## Rules
