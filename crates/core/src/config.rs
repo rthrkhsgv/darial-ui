@@ -300,7 +300,8 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
-            updates: true,
+            // Своя сборка: официальное обновление заменило бы её вместе с нашими правками.
+            updates: false,
         }
     }
 }
