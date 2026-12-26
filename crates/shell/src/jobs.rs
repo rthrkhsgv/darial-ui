@@ -65,7 +65,8 @@ pub enum Msg {
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
-    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    /// Small, its colour, blurred for glass, and one for every screen.
+    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
@@ -510,7 +511,7 @@ fn codex() -> Option<Plan> {
 }
 
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
-pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>, all: Vec<(isize, i32, i32, i32, i32)>) {
     let link = link.clone();
     thread("wallpaper", move || {
         let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
@@ -523,7 +524,9 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
                 (id, p)
             })
             .collect();
-        link.send(Msg::Wallpaper(small, accent, blurred));
+        // Half as large is sharp enough behind other things, and needs a quarter of the memory.
+        let backs = all.into_iter().map(|(id, x, y, w, h)| (id, os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 2).max(1) as u32, (h / 2).max(1) as u32))).collect();
+        link.send(Msg::Wallpaper(small, accent, blurred, backs));
     });
 }
 

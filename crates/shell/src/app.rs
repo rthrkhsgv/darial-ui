@@ -1081,7 +1081,8 @@ impl App {
                     self.agents(now);
                 }
             }
-            Msg::Wallpaper(small, accent, blurred) => {
+            Msg::Wallpaper(small, accent, blurred, backs) => {
+                st.backs = backs.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
@@ -1155,7 +1156,8 @@ impl App {
     pub fn wallpaper(&self) {
         let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-        jobs::wallpaper(&self.link, main, v);
+        let all = self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect();
+        jobs::wallpaper(&self.link, main, v, all);
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {
@@ -1295,9 +1297,11 @@ impl App {
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
-    /// How wide the windows are for their height.
-    fn shapes(&mut self) {
-        self.st.shapes = self.st.wins.iter().filter(|w| !w.minimized).filter_map(|w| wins::shape(w.hwnd).map(|(x, y)| (w.hwnd, x / y))).collect();
+    /// Where the windows are, for the overview.
+    fn places(&mut self) {
+        let Some((x, y, k)) = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| (s.m.x as f32, s.m.y as f32, s.scale)) else { return };
+        let of = |h| wins::place(h).map(|(l, t, w, h)| rect((l - x) / k, (t - y) / k, w / k, h / k));
+        self.st.places = self.st.wins.iter().filter(|w| !w.minimized).filter_map(|w| Some((w.hwnd, of(w.hwnd)?))).collect();
     }
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
@@ -1339,7 +1343,7 @@ impl App {
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         if self.panel() == Some(&What::Overview) {
-            self.shapes();
+            self.places();
         }
         self.activated();
         if let Some(p) = &self.passing {
@@ -1607,8 +1611,10 @@ impl App {
             What::Clips => self.open_clips(),
             What::Overview => {
                 self.st.drafts.remove(&Field::Filter);
+                self.st.chosen = None;
+                self.st.desks = smooth_platform::desks::list();
                 self.windows();
-                self.shapes();
+                self.places();
             }
             What::Home => {
                 self.st.day = self.st.today();

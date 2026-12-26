@@ -83,48 +83,53 @@ pub fn move_item<T>(v: &mut Vec<T>, from: usize, to: usize) {
     }
 }
 
-/// Pictures of any shape in rows of the same height, as big as they fit into `area` and centred in it.
-/// `shapes` are widths divided by heights. Each gets `head` above it for its name; the places include that.
-pub fn gather(shapes: &[f32], area: Rect, head: f32, gap: f32, tallest: f32) -> Vec<Rect> {
-    let n = shapes.len();
-    if n == 0 {
-        return vec![];
-    }
-    // Cut into rows that are about as wide as each other.
-    let cut = |rows: usize| -> Vec<std::ops::Range<usize>> {
-        let all: f32 = shapes.iter().sum();
-        let (mut out, mut from, mut sum) = (vec![], 0, 0.0);
-        for (i, s) in shapes.iter().enumerate() {
-            sum += s;
-            let left = rows - out.len();
-            // The middle of the next one decides on which side of the cut it is.
-            let full = shapes.get(i + 1).is_some_and(|next| sum + next / 2.0 > all * (out.len() + 1) as f32 / rows as f32);
-            if left > 1 && (full || n - i - 1 == left - 1) {
-                out.push(from..i + 1);
-                from = i + 1;
+/// Every window made smaller by the same amount and spread out so that none covers another. Who is
+/// further up or left on the screen stays so. `cap` is kept free under each for its name.
+pub fn expose(wins: &[Rect], screen: f32, area: Rect, cap: f32, gap: f32, biggest: f32) -> Vec<Rect> {
+    let n = wins.len();
+    // Small ones would get lost next to the others, so they shrink less.
+    let sizes: Vec<(f32, f32)> = wins.iter().map(|w| (w, 1.6 - 0.6 * (w.h / screen).clamp(0.0, 1.0))).map(|(w, k)| (w.w.max(1.0) * k, w.h.max(1.0) * k)).collect();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|a, b| wins[*a].cy().total_cmp(&wins[*b].cy()));
+    let all: f32 = sizes.iter().map(|s| s.0).sum();
+    let cut = |rows: usize| -> Vec<Vec<usize>> {
+        let mut out: Vec<Vec<usize>> = vec![vec![]];
+        let mut sum = 0.0;
+        for (at, i) in order.iter().enumerate() {
+            let done = out.len();
+            let over = sum + sizes[*i].0 / 2.0 > all * done as f32 / rows as f32;
+            // Every row that is still to come needs one.
+            if done < rows && !out[done - 1].is_empty() && (over || n - at == rows - done) {
+                out.push(vec![]);
             }
+            out.last_mut().unwrap().push(*i);
+            sum += sizes[*i].0;
         }
-        out.push(from..n);
+        out.iter_mut().for_each(|r| r.sort_by(|a, b| wins[*a].cx().total_cmp(&wins[*b].cx())));
         out
     };
-    let height = |rows: &[std::ops::Range<usize>]| {
+    let tall = |r: &[usize]| r.iter().map(|i| sizes[*i].1).fold(0.0, f32::max);
+    let scale = |rows: &[Vec<usize>]| {
         let k = rows.len() as f32;
-        let room = (area.h - gap * (k - 1.0)) / k - head;
-        let wide = rows.iter().map(|r| (area.w - gap * (r.len() - 1) as f32) / shapes[r.clone()].iter().sum::<f32>()).fold(f32::MAX, f32::min);
-        room.min(wide).min(tallest)
+        let down = (area.h - k * cap - (k - 1.0) * gap) / rows.iter().map(|r| tall(r)).sum::<f32>();
+        let across = rows.iter().map(|r| (area.w - gap * (r.len() - 1) as f32) / r.iter().map(|i| sizes[*i].0).sum::<f32>()).fold(f32::MAX, f32::min);
+        down.min(across).min(biggest)
     };
-    let best = (1..=n).map(cut).max_by(|a, b| height(a).total_cmp(&height(b)).then(b.len().cmp(&a.len()))).unwrap_or_default();
-    let h = height(&best).max(1.0);
-    let mut y = area.y + ((area.h - best.len() as f32 * (h + head + gap) + gap) / 2.0).max(0.0);
-    let mut out = Vec::with_capacity(n);
-    for r in best {
-        let w: f32 = shapes[r.clone()].iter().sum::<f32>() * h + gap * (r.len() - 1) as f32;
+    let mut out = vec![Rect::default(); n];
+    let Some(rows) = (1..=n).map(cut).max_by(|a, b| scale(a).total_cmp(&scale(b)).then(b.len().cmp(&a.len()))) else { return out };
+    let k = scale(&rows).max(0.01);
+    let high = rows.iter().map(|r| tall(r) * k + cap + gap).sum::<f32>() - gap;
+    let mut y = area.y + ((area.h - high) / 2.0).max(0.0);
+    for r in rows {
+        let h = tall(&r) * k;
+        let w = r.iter().map(|i| sizes[*i].0 * k + gap).sum::<f32>() - gap;
         let mut x = area.cx() - w / 2.0;
-        for s in &shapes[r] {
-            out.push(rect(x, y, s * h, h + head));
-            x += s * h + gap;
+        for i in r {
+            let (sw, sh) = (sizes[i].0 * k, sizes[i].1 * k);
+            out[i] = rect(x, y + (h - sh) / 2.0, sw, sh);
+            x += sw + gap;
         }
-        y += h + head + gap;
+        y += h + cap + gap;
     }
     out
 }
@@ -199,21 +204,23 @@ mod tests {
         assert_eq!(v, [2, 3, 1, 4]);
     }
     #[test]
-    fn pictures_fill_the_room_and_never_touch() {
-        for area in [rect(20.0, 60.0, 1800.0, 860.0), rect(0.0, 0.0, 1200.0, 560.0), rect(5.0, 5.0, 900.0, 1500.0)] {
-            for n in 0..60 {
-                let shapes: Vec<f32> = (0..n).map(|i| [1.78, 0.6, 1.2, 2.4, 1.6][i * 7 % 5]).collect();
-                let v = gather(&shapes, area, 30.0, 14.0, 460.0);
+    fn windows_spread_out_and_never_touch() {
+        for area in [rect(40.0, 60.0, 1800.0, 860.0), rect(0.0, 0.0, 1200.0, 560.0), rect(5.0, 5.0, 900.0, 1500.0)] {
+            for n in 0..50usize {
+                let wins: Vec<Rect> = (0..n).map(|i| [rect(0.0, 0.0, 1920.0, 1030.0), rect(300.0, 200.0, 500.0, 800.0), rect(900.0, 500.0, 360.0, 240.0), rect(-1900.0, 10.0, 1300.0, 700.0)][i * 7 % 4]).collect();
+                let v = expose(&wins, 1080.0, area, 34.0, 26.0, 0.8);
                 assert_eq!(v.len(), n);
                 for (i, a) in v.iter().enumerate() {
-                    assert!(a.x >= area.x - 0.6 && a.right() <= area.right() + 0.6 && a.y >= area.y - 0.6 && a.bottom() <= area.bottom() + 0.6, "{n}: {a:?} in {area:?}");
-                    assert!(a.h - 30.0 > 20.0, "{n}: too small");
+                    assert!(a.x >= area.x - 0.6 && a.right() <= area.right() + 0.6 && a.y >= area.y - 0.6 && a.bottom() + 34.0 <= area.bottom() + 0.6, "{n}: {a:?} in {area:?}");
+                    assert!((a.w / a.h - wins[i].w / wins[i].h).abs() < 0.02, "the shape stays");
                     let clear = |b: &Rect| a.right() <= b.x + 0.1 || b.right() <= a.x + 0.1 || a.bottom() <= b.y + 0.1 || b.bottom() <= a.y + 0.1;
                     assert!(v[i + 1..].iter().all(clear), "{n}: overlap");
                 }
             }
         }
-        let two = gather(&[1.6, 1.6], rect(0.0, 0.0, 1600.0, 800.0), 30.0, 14.0, 900.0);
-        assert_eq!(two[0].y, two[1].y, "side by side on a wide screen");
+        // Left stays left, and one alone is smaller than it was.
+        let v = expose(&[rect(960.0, 0.0, 960.0, 1040.0), rect(0.0, 0.0, 960.0, 1040.0)], 1080.0, rect(40.0, 60.0, 1840.0, 900.0), 34.0, 26.0, 0.8);
+        assert!(v[1].x < v[0].x && v[0].y == v[1].y);
+        assert!(expose(&[rect(0.0, 0.0, 1920.0, 1080.0)], 1080.0, rect(0.0, 0.0, 1920.0, 1200.0), 34.0, 26.0, 0.8)[0].w <= 1536.5);
     }
 }

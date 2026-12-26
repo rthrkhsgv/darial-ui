@@ -222,6 +222,10 @@ impl Motion {
             self.time(560.0)
         }
     }
+    /// All windows on their way to where they can be seen side by side, or back.
+    pub fn expose(&self) -> Duration {
+        self.time(270.0)
+    }
     /// Hover and press feedback drawn by the app itself.
     pub fn feedback(&self) -> Option<Spring> {
         self.spring(32.0, 1.0)

@@ -1,6 +1,7 @@
 //! Live pictures of other windows, drawn by the window manager on top of everything else in ours.
 use smooth_shapes::{rect, Rect};
 use std::ffi::c_void;
+use std::time::Duration;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::DirectComposition::*;
@@ -37,6 +38,8 @@ struct Pic {
     at: Rect,
     fills: Rect,
     k: f32,
+    /// How large the window itself is.
+    whole: (f32, f32),
     id: isize,
     /// Only with rounded corners.
     page: Option<IDCompositionVisual2>,
@@ -84,6 +87,82 @@ impl Thumbs {
             unsafe {
                 let _ = t.dev.Commit();
             }
+        }
+    }
+    /// Like `show`, but they travel: a new one from where its window is, the others from where they
+    /// were. The last of the list lies on top.
+    pub fn go(&mut self, list: &[(isize, Rect, Option<Rect>)], radius: f32, time: Duration) {
+        if self.shown.len() == list.len() && self.shown.iter().zip(list).all(|(a, b)| a.source == b.0 && a.at == b.1) {
+            return;
+        }
+        let mut old = std::mem::take(&mut self.shown);
+        for (source, at, home) in list {
+            let (pic, from) = match old.iter().position(|p| p.source == *source) {
+                Some(i) => {
+                    let p = old.remove(i);
+                    let from = p.fills;
+                    (Some(p), Some(from))
+                }
+                None => (self.add(*source, *at, radius), *home),
+            };
+            let Some(mut p) = pic else { continue };
+            p.fit(*at);
+            self.travel(&p, from, time);
+            self.shown.push(p);
+        }
+        for p in old {
+            self.drop_pic(p);
+        }
+        self.commit();
+    }
+    /// Back to where the windows are. `first` comes to the front on the way.
+    pub fn home(&mut self, places: impl Fn(isize) -> Option<Rect>, first: Option<isize>, time: Duration) {
+        let mut all = std::mem::take(&mut self.shown);
+        for p in &mut all {
+            let from = p.fills;
+            if let Some(to) = places(p.source) {
+                p.fit(to);
+                self.travel(p, Some(from), time);
+            }
+            if let (true, Some(v), Some(t)) = (Some(p.source) == first, &p.page, &self.tree) {
+                unsafe {
+                    let _ = t.host.RemoveVisual(v).and_then(|_| t.host.AddVisual(v, false, None));
+                }
+            }
+        }
+        self.shown = all;
+        self.commit();
+    }
+    fn commit(&self) {
+        if let Some(t) = &self.tree {
+            unsafe {
+                let _ = t.dev.Commit();
+            }
+        }
+    }
+    /// Quick at first and gentle at the end. Without that, it is simply there.
+    fn travel(&self, p: &Pic, from: Option<Rect>, time: Duration) {
+        let moved = (|| {
+            let (v, t, from) = (p.page.as_ref()?, self.tree.as_ref()?, from.filter(|f| *f != p.fills && !time.is_zero())?);
+            let s = time.as_secs_f32();
+            unsafe {
+                let m = t.dev.CreateMatrixTransform().ok()?;
+                let (k0, k1) = (from.w / p.whole.0, p.k);
+                for (row, col, a, b) in [(0, 0, k0, k1), (1, 1, k0, k1), (2, 0, from.x, p.fills.x), (2, 1, from.y, p.fills.y)] {
+                    let x = t.dev.CreateAnimation().ok()?;
+                    let d = b - a;
+                    // a + d (1 - (1 - t/s)^3), written out.
+                    x.AddCubic(0.0, a, 3.0 * d / s, -3.0 * d / (s * s), d / (s * s * s)).ok()?;
+                    x.End(s as f64, b).ok()?;
+                    m.SetMatrixElement(row, col, &x).ok()?;
+                }
+                m.SetMatrixElement2(0, 1, 0.0).ok()?;
+                m.SetMatrixElement2(1, 0, 0.0).ok()?;
+                v.SetTransform(&m).ok()
+            }
+        })();
+        if moved.is_none() {
+            p.put();
         }
     }
     pub fn clear(&mut self) {
@@ -137,12 +216,12 @@ impl Thumbs {
                     let v = IUnknown::from_raw(v);
                     if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
                         let _ = DwmUnregisterThumbnail(plain);
-                        return Some(Pic { source: src, at, fills: q, k, id, page: Some(page) });
+                        return Some(Pic { source: src, at, fills: q, k, whole: (w, h), id, page: Some(page) });
                     }
                     let _ = DwmUnregisterThumbnail(id);
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None };
+            let p = Pic { source: src, at, fills: q, k, whole: (w, h), id: plain, page: None };
             p.put();
             Some(p)
         }
@@ -150,6 +229,13 @@ impl Thumbs {
 }
 
 impl Pic {
+    /// Another place, perhaps of another size. It is not put there yet.
+    fn fit(&mut self, at: Rect) {
+        let (w, h) = self.whole;
+        self.k = (at.w / w).min(at.h / h).min(1.0);
+        let q = at.center((w * self.k).round(), (h * self.k).round());
+        (self.at, self.fills) = (at, rect(q.x.round(), q.y.round(), q.w, q.h));
+    }
     fn moved(mut self, at: Rect) -> Pic {
         self.fills = self.fills.offset(at.x - self.at.x, at.y - self.at.y);
         self.at = at;

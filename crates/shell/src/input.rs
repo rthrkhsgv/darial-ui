@@ -355,6 +355,10 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
+        if slot == Slot::Sheet && place.is_none() && self.panel() == Some(&What::Overview) {
+            // Beside the windows is the desktop: back to where one was.
+            return self.close(true);
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {

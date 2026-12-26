@@ -145,6 +145,10 @@ pub struct Overlay {
     lens: Lens,
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
+    /// The overview has spread the pictures out.
+    spread: bool,
+    /// When they are back on their windows and can go.
+    home_at: Option<Instant>,
     strip: Option<Strip>,
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
@@ -211,6 +215,8 @@ impl Overlay {
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
             thumbs_at: None,
+            spread: false,
+            home_at: None,
             strip: None,
             bar: vec![],
             carriers: vec![],
@@ -386,6 +392,8 @@ impl Overlay {
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
+                // The rim of the glass is just outside of the screen.
+                What::Overview => rect(-1.0, -1.0, s.0, s.1),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
@@ -396,6 +404,18 @@ impl Overlay {
         };
         let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         for (slot, want, anchor) in slots {
+            let full = |w: &What| *w == What::Overview;
+            // It lies under the bar, the others above it: one cannot turn into the other.
+            if slot.as_ref().is_some_and(|s| full(&s.what) != want.as_ref().is_some_and(|p| full(&p.what))) {
+                let s = slot.take().unwrap();
+                if full(&s.what) {
+                    let time = motion.expose();
+                    s.glass.veil_out(time.mul_f32(0.85), time.mul_f32(0.25))?;
+                } else {
+                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                }
+                self.leaving.push((s, None));
+            }
             match (slot.as_mut(), want) {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p);
@@ -405,13 +425,19 @@ impl Overlay {
                 (None, Some(p)) => {
                     let r = rect_of(&p);
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
+                    if full(&p.what) {
+                        self.bars.Children()?.InsertAtBottom(&s.glass.root)?;
+                        s.glass.veil_in(motion.expose().mul_f32(0.22))?;
+                        *slot = Some(s);
+                        continue;
+                    }
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
-                    let time = if matches!(p.what, What::Switcher | What::Overview) { motion.popover().mul_f32(0.6) } else { motion.popover() };
+                    let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
                     s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)?;
                     *slot = Some(s);
                 }
@@ -425,7 +451,7 @@ impl Overlay {
         }
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
         if self.cargo.is_none() {
-            self.pictures(motion);
+            self.pictures(st, motion);
         }
         self.mask(st);
         Ok(())
@@ -509,8 +535,25 @@ impl Overlay {
         Some(px(r, self.scale).offset(self.m.x as f32, self.m.y as f32))
     }
     /// Live pictures of windows belong to the compositor, not to our glass, so they are placed by hand.
-    fn pictures(&mut self, motion: Motion) {
+    fn pictures(&mut self, st: &State, motion: Motion) {
         let list = self.wanted_pictures();
+        let k = self.scale;
+        let home = |h: isize| st.places.get(&h).map(|r| px(*r, k));
+        if self.sheet.as_ref().is_some_and(|s| s.what == What::Overview) {
+            let list: Vec<_> = list.into_iter().map(|(h, r)| (h, r, home(h))).collect();
+            self.thumbs.go(&list, 9.0 * k, motion.expose());
+            (self.spread, self.thumbs_at, self.home_at) = (true, None, None);
+            return;
+        }
+        if std::mem::take(&mut self.spread) && list.is_empty() {
+            let time = motion.expose();
+            self.thumbs.home(home, st.chosen, time);
+            self.home_at = Some(Instant::now() + time + Duration::from_millis(40));
+        }
+        if list.is_empty() && self.home_at.is_some() {
+            return;
+        }
+        self.home_at = None;
         if list.is_empty() {
             self.thumbs.clear();
             self.thumbs_at = None;
@@ -602,6 +645,11 @@ impl Overlay {
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
+        if self.sheet.as_ref().is_some_and(|s| s.what == What::Overview) {
+            // It is the ground everything else stands on.
+            slots.retain(|s| *s != Slot::Sheet);
+            slots.push(Slot::Sheet);
+        }
         slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
             let below = || matches!(f.what, What::Island(_)).then(|| self.to_the_edge(st, f.rect)).filter(|e| e.contains(x, y)).map(|_| (x - f.rect.x, f.rect.h / 2.0));
@@ -818,6 +866,7 @@ impl Overlay {
             if !keep {
                 let _ = match c {
                     Some(c) => self.bars.Children().and_then(|k| k.Remove(&c.visual)),
+                    None if s.what == What::Overview => self.bars.Children().and_then(|k| k.Remove(&s.glass.root)),
                     None => self.panels.Children().and_then(|k| k.Remove(&s.glass.root)),
                 };
             }
@@ -829,6 +878,11 @@ impl Overlay {
             self.thumbs.show(&list, 9.0 * self.scale);
         }
         soon(self.thumbs_at);
+        if self.home_at.is_some_and(|t| now >= t) {
+            self.home_at = None;
+            self.thumbs.clear();
+        }
+        soon(self.home_at);
         let panels = &self.panels;
         self.fading_drags.retain(|(v, t)| {
             if now >= *t {
@@ -837,6 +891,10 @@ impl Overlay {
             now < *t
         });
         soon(self.fading_drags.iter().map(|f| f.1).min());
+        if let (Some(t), Some(back)) = (self.hide_at, self.home_at) {
+            // Not before the pictures are back on their windows.
+            self.hide_at = Some(t.max(back));
+        }
         if self.hide_at.is_some_and(|t| now >= t) {
             self.hide_at = None;
             win::visible(self.show, false);

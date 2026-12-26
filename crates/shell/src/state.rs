@@ -197,6 +197,9 @@ pub enum Act {
     Slide(Slide),
     Result(usize),
     Session(Session),
+    /// Another virtual desktop, counted from 0.
+    Desk(usize),
+    NewDesk,
     Wifi(bool),
     Bluetooth(bool),
     Connect(String, bool),
@@ -405,8 +408,13 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
-    /// Width by height of the windows, while the overview shows them.
-    pub shapes: std::collections::HashMap<isize, f32>,
+    /// Where the windows are on the screen of the overview, in units of the interface.
+    pub places: HashMap<isize, smooth_core::Rect>,
+    /// The one that was chosen there.
+    pub chosen: Option<isize>,
+    pub desks: os::desks::Desks,
+    /// The desktop picture of every screen.
+    pub backs: HashMap<isize, Rc<Bitmap>>,
     pub news: smooth_core::news::Kept,
     /// What is newer than this was not there when the list was open before.
     pub news_before: i64,
@@ -499,7 +507,10 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
-            shapes: Default::default(),
+            places: Default::default(),
+            chosen: None,
+            desks: Default::default(),
+            backs: Default::default(),
             news: Default::default(),
             news_before: 0,
             news_topic: None,

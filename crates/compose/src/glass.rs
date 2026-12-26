@@ -381,6 +381,20 @@ impl Glass {
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
         zoom(&self.root, None, 0.96, time)
     }
+    /// For what fills the screen: it appears where it is.
+    pub fn veil_in(&self, time: Duration) -> Result<()> {
+        self.show()?;
+        fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)
+    }
+    /// It stays for `rest` while something in front of it still moves.
+    pub fn veil_out(&self, rest: Duration, time: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + rest + time));
+        fade(&self.root, Some(1.0), 0.0, time, rest)
+    }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {
         self.fade_until.get().is_some()

@@ -240,6 +240,22 @@ pub fn paste() {
         SendInput(&[press(VK_CONTROL, false), press(VK_V, false), press(VK_V, true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32);
     }
 }
+/// So many virtual desktops to the right, or to the left when negative.
+pub fn desktop(by: i32) {
+    let k = if by < 0 { VK_LEFT } else { VK_RIGHT };
+    for _ in 0..by.unsigned_abs().min(30) {
+        with_ctrl_win(k);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+}
+pub fn new_desktop() {
+    with_ctrl_win(VK_D);
+}
+fn with_ctrl_win(k: VIRTUAL_KEY) {
+    unsafe {
+        SendInput(&[press(VK_LCONTROL, false), press(VK_LWIN, false), press(k, false), press(k, true), press(VK_LWIN, true), press(VK_LCONTROL, true)], size_of::<INPUT>() as i32);
+    }
+}
 /// Is something held down that would turn Ctrl+V into something else, or Enter, which would repeat?
 pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)

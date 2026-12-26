@@ -299,8 +299,8 @@ pub fn minimize(h: isize) {
         }
     }
 }
-/// Width and height as it is seen, for one that is not minimised.
-pub fn shape(h: isize) -> Option<(f32, f32)> {
+/// Where it is seen on the desktop, for one that is not minimised: `x, y, width, height`.
+pub fn place(h: isize) -> Option<(f32, f32, f32, f32)> {
     let mut r = RECT::default();
     unsafe {
         let w = hwnd(h);
@@ -309,7 +309,7 @@ pub fn shape(h: isize) -> Option<(f32, f32)> {
         }
     }
     let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
-    (w > 1.0 && h > 1.0).then_some((w, h))
+    (w > 1.0 && h > 1.0).then_some((r.left as f32, r.top as f32, w, h))
 }
 pub fn close(h: isize) {
     unsafe {

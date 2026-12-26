@@ -117,7 +117,23 @@ impl App {
                     self.say(tr("Windows did not allow it"), "");
                 }
             }
+            Act::Desk(n) => {
+                let by = n as i32 - self.st.desks.current as i32;
+                self.close(true);
+                util::thread("desktop", move || {
+                    std::thread::sleep(Duration::from_millis(80));
+                    smooth_platform::keys::desktop(by);
+                });
+            }
+            Act::NewDesk => {
+                self.close(true);
+                util::thread("desktop", || {
+                    std::thread::sleep(Duration::from_millis(80));
+                    smooth_platform::keys::new_desktop();
+                });
+            }
             Act::Window(h) => {
+                self.st.chosen = Some(h);
                 self.close(false);
                 wins::activate(h);
             }
