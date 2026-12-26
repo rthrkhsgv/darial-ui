@@ -106,8 +106,16 @@ impl Thumbs {
                 None => (self.add(*source, *at, radius), *home),
             };
             let Some(mut p) = pic else { continue };
-            p.fit(*at);
-            self.travel(&p, from, time);
+            // A minimised window may have only its title left.
+            if p.whole.1 < 100.0 && at.h > 100.0 {
+                self.drop_pic(p);
+                continue;
+            }
+            // One that stays may still be on its way there.
+            if p.at != *at || from != Some(p.fills) {
+                p.fit(*at);
+                self.travel(&p, from, time);
+            }
             self.shown.push(p);
         }
         for p in old {

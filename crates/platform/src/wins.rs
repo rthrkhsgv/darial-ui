@@ -299,6 +299,22 @@ pub fn minimize(h: isize) {
         }
     }
 }
+/// Where a minimised one goes when it comes back: `x, y, width, height`.
+pub fn rest(h: isize) -> Option<(f32, f32, f32, f32)> {
+    let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    let mut r = unsafe {
+        GetWindowPlacement(hwnd(h), &mut p).ok()?;
+        p.rcNormalPosition
+    };
+    if p.flags.contains(WPF_RESTORETOMAXIMIZED) {
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if unsafe { GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mut i) }.as_bool() {
+            r = i.rcWork;
+        }
+    }
+    let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    (w > 1.0 && h > 1.0).then_some((r.left as f32, r.top as f32, w, h))
+}
 /// Where it is seen on the desktop, for one that is not minimised: `x, y, width, height`.
 pub fn place(h: isize) -> Option<(f32, f32, f32, f32)> {
     let mut r = RECT::default();

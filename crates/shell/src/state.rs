@@ -410,6 +410,8 @@ pub struct State {
     pub github: Vec<(Date, u8, u32)>,
     /// Where the windows are on the screen of the overview, in units of the interface.
     pub places: HashMap<isize, smooth_core::Rect>,
+    /// What the windows looked like last, for those that are minimised.
+    pub snaps: HashMap<isize, Rc<Bitmap>>,
     /// The one that was chosen there.
     pub chosen: Option<isize>,
     pub desks: os::desks::Desks,
@@ -508,6 +510,7 @@ impl State {
             found: Default::default(),
             github: vec![],
             places: Default::default(),
+            snaps: Default::default(),
             chosen: None,
             desks: Default::default(),
             backs: Default::default(),

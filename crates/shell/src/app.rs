@@ -131,6 +131,7 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub stats: Sender<Option<bool>>,
     pub clips: Sender<()>,
+    snaps: Sender<jobs::Look>,
     pub loader: Loader,
 }
 
@@ -258,6 +259,7 @@ impl App {
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
+            snaps: jobs::snaps(&link),
             loader: Loader::new(&link),
         };
         let mut a = App {
@@ -855,6 +857,11 @@ impl App {
         }
         if self.st.active != h {
             self.screen_time();
+            if !self.game {
+                // At the first look, everything that can be seen.
+                let take = if self.st.active == 0 { self.st.wins.iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect() } else { vec![self.st.active] };
+                let _ = self.to.snaps.send(jobs::Look { take, front: h });
+            }
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
@@ -1034,6 +1041,14 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Snap(h, p) => {
+                if st.owner.contains_key(&h) {
+                    st.snaps.insert(h, Bitmap::new(p.w, p.h, p.bgra));
+                    if self.panel() == Some(&What::Overview) {
+                        self.dirty |= topic::VIEW;
+                    }
+                }
             }
             Msg::News(posts, failed) => {
                 let now = util::now();
@@ -1300,8 +1315,8 @@ impl App {
     /// Where the windows are, for the overview.
     fn places(&mut self) {
         let Some((x, y, k)) = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| (s.m.x as f32, s.m.y as f32, s.scale)) else { return };
-        let of = |h| wins::place(h).map(|(l, t, w, h)| rect((l - x) / k, (t - y) / k, w / k, h / k));
-        self.st.places = self.st.wins.iter().filter(|w| !w.minimized).filter_map(|w| Some((w.hwnd, of(w.hwnd)?))).collect();
+        let of = |w: &wins::Win| if w.minimized { wins::rest(w.hwnd) } else { wins::place(w.hwnd) }.map(|(l, t, w, h)| rect((l - x) / k, (t - y) / k, w / k, h / k));
+        self.st.places = self.st.wins.iter().filter_map(|w| Some((w.hwnd, of(w)?))).collect();
     }
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
@@ -1341,6 +1356,7 @@ impl App {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
+        st.snaps.retain(|h, _| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         if self.panel() == Some(&What::Overview) {
             self.places();
@@ -1376,6 +1392,7 @@ impl App {
         };
         if game != self.game {
             self.game = game;
+            let _ = self.to.snaps.send(jobs::Look { take: vec![], front: if game { 0 } else { self.st.active } });
             if game {
                 self.close(false);
                 keys::stop();

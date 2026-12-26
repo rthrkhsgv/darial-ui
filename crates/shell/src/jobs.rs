@@ -56,6 +56,8 @@ pub enum Msg {
     Github(Vec<(Date, u8, u32)>),
     /// Posts, and the channels that could not be read.
     News(Vec<smooth_core::news::Post>, Vec<String>),
+    /// What a window looks like.
+    Snap(isize, Pixels),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -366,6 +368,43 @@ pub fn github(link: &Link, user: &str) {
             link.send(Msg::Github(feeds::contributions(&t)));
         }
     });
+}
+
+/// Windows to take a picture of at once, and the one in front from now on; 0 for none.
+pub struct Look {
+    pub take: Vec<isize>,
+    pub front: isize,
+}
+/// Keeps pictures of windows for when they are minimised: then it is too late to take one. The one
+/// in front is looked at soon after it came, now and then, and when another takes its place.
+pub fn snaps(link: &Link) -> Sender<Look> {
+    let (tx, rx) = channel::<Look>();
+    let link = link.clone();
+    thread("window pictures", move || {
+        let (mut front, mut wait) = (0, 1500);
+        let look = |h: isize| {
+            if let Some(p) = os::snap::take(h) {
+                link.send(Msg::Snap(h, p));
+            }
+        };
+        loop {
+            match rx.recv_timeout(Duration::from_millis(wait)) {
+                Ok(l) => {
+                    l.take.into_iter().for_each(look);
+                    (front, wait) = (l.front, 1500);
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    // Videos and games are left in peace.
+                    if front != 0 && os::wins::fullscreen(front).is_none() {
+                        look(front);
+                    }
+                    wait = if front == 0 { 3_600_000 } else { 20_000 };
+                }
+                Err(_) => return,
+            }
+        }
+    });
+    tx
 }
 
 /// Pictures of news: `news:channel/id address`.

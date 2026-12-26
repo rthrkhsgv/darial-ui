@@ -1,5 +1,6 @@
 //! Win+Tab: the windows leave their places and lie side by side on the desktop. A click goes to one,
-//! the cross closes it, typing finds it. Above them the virtual desktops, below what is minimised.
+//! the cross closes it, typing finds it. Minimised ones come back for as long as this is open. Above
+//! them are the virtual desktops.
 use crate::layout::STRIP;
 use crate::state::*;
 use crate::ui::*;
@@ -54,36 +55,43 @@ pub fn draw(ui: &mut Ui) {
         ui.field(t.cut_right(280.0f32.min(top.w * 0.4)), Field::Filter, tr("Find a window"), Some(g::SEARCH), 13.5);
     }
 
-    let (away, open): (Vec<&Win>, Vec<&Win>) = listed(st).into_iter().partition(|w| w.minimized || !st.places.contains_key(&w.hwnd));
-    if away.is_empty() && open.is_empty() {
+    let list: Vec<&Win> = listed(st).into_iter().filter(|w| st.places.contains_key(&w.hwnd)).collect();
+    if list.is_empty() {
         ui.p.icon(g::WINDOW, rect(a.x, a.cy() - 40.0, a.w, 30.0), 26.0, WHITE.alpha(0.55));
         return ui.center(if st.draft(Field::Filter).is_empty() { tr("No windows") } else { tr("Nothing matches") }, rect(a.x, a.cy(), a.w, 24.0), 14.0, 600, WHITE.alpha(0.8));
     }
-    if !away.is_empty() {
-        let (w, h) = if open.is_empty() { (250.0, 160.0) } else { (164.0, 92.0) };
-        let place = if open.is_empty() { a } else { a.cut_bottom(h) };
-        if !open.is_empty() {
-            a.cut_bottom(18.0);
-        }
-        tiles(ui, &away, place, w, h);
-    }
-    let places: Vec<Rect> = open.iter().map(|w| st.places[&w.hwnd]).collect();
+    let places: Vec<Rect> = list.iter().map(|w| st.places[&w.hwnd]).collect();
     let spread = expose(&places, ui.ctx.h, a, NAME, GAP, BIGGEST);
-    for (w, r) in open.iter().zip(&spread) {
+    for (w, r) in list.iter().zip(&spread) {
         window(ui, w, *r);
     }
-    // The one on top on the desktop lies on top on the way as well, so it comes last.
-    ui.out.thumbs.extend(open.iter().zip(&spread).rev().map(|(w, r)| (w.hwnd, *r)));
+    // The one on top on the desktop lies on top on the way as well, so it comes last. A minimised one
+    // is only asked for its picture when we have none ourselves.
+    let live = |w: &Win| !w.minimized || !st.snaps.contains_key(&w.hwnd);
+    ui.out.thumbs.extend(list.iter().zip(&spread).rev().filter(|(w, _)| live(w)).map(|(w, r)| (w.hwnd, *r)));
 }
 
 fn window(ui: &mut Ui, w: &Win, r: Rect) {
     let st = ui.st;
     let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
     // The picture lies above everything of ours, so what lights up shows around it.
-    ui.p.fill(r, 9.0, Color::BLACK.alpha(0.35));
+    match st.snaps.get(&w.hwnd).filter(|_| w.minimized) {
+        Some(b) => ui.p.image(b, r, 9.0, 0.9),
+        None => {
+            ui.p.fill(r, 9.0, Color::BLACK.alpha(0.35));
+            if w.minimized {
+                // Until there is anything better to show.
+                ui.p.fill(r, 9.0, WHITE.alpha(0.10));
+                let side = (r.h * 0.3).clamp(24.0, 72.0);
+                ui.picture(&IconRef::App(id.clone()), r.center(side, side));
+            }
+        }
+    }
     let s = ui.spot(r.inset(-7.0, -7.0), &w.title, 15.0, Act::Window(w.hwnd));
     s.role = Role::Radio(w.hwnd == st.active);
-    s.detail = st.app_name(&id);
+    s.detail = if w.minimized { format!("{}, {}", st.app_name(&id), tr("Minimised")) } else { st.app_name(&id) };
+    // Fainter while it is away.
+    let ink = if w.minimized { 0.6 } else { 0.92 };
     // Its name, as wide as it needs, in the middle under it.
     let most = r.w.max(150.0);
     let words = ui.p.measure(&w.title, 12.5, 600).min((most - 60.0).max(40.0)).ceil() + 2.0;
@@ -91,36 +99,9 @@ fn window(ui: &mut Ui, w: &Win, r: Rect) {
     ui.picture(&IconRef::App(id), n.cut_left(20.0).center(19.0, 19.0));
     n.cut_left(8.0);
     let x = n.cut_right(24.0).center(24.0, 24.0);
-    ui.text(&w.title, n, 12.5, 600, WHITE.alpha(0.92));
+    ui.text(&w.title, n, 12.5, 600, WHITE.alpha(ink));
     ui.p.icon(g::CLOSE, x, 10.5, WHITE.alpha(0.6));
     ui.spot(x, &format!("{} {}", tr("Close"), w.title), 12.0, Act::CloseWindow(w.hwnd));
-}
-
-/// Minimised windows have no picture to show.
-fn tiles(ui: &mut Ui, list: &[&Win], a: Rect, w: f32, h: f32) {
-    const GAP: f32 = 14.0;
-    let st = ui.st;
-    let cols = (((a.w + GAP) / (w + GAP)) as usize).clamp(1, list.len());
-    let rows = (((a.h + GAP) / (h + GAP)) as usize).clamp(1, list.len().div_ceil(cols));
-    // Rather narrower than left out.
-    let cols = if list.len() > cols * rows { list.len().div_ceil(rows) } else { cols };
-    let w = w.min((a.w + GAP) / cols as f32 - GAP);
-    let top = a.cy() - (rows as f32 * (h + GAP) - GAP) / 2.0;
-    for (n, row) in list.chunks(cols).enumerate() {
-        let left = a.cx() - (row.len() as f32 * (w + GAP) - GAP) / 2.0;
-        for (i, win) in row.iter().enumerate() {
-            let r = rect(left + i as f32 * (w + GAP), top + n as f32 * (h + GAP), w, h);
-            ui.p.fill(r, 16.0, WHITE.alpha(0.10));
-            let id = st.owner.get(&win.hwnd).cloned().unwrap_or_default();
-            ui.spot(r, &win.title, 16.0, Act::Window(win.hwnd)).detail = tr("Minimised").into();
-            let side = (h * 0.40).min(w * 0.7);
-            let y = r.y + (h - side - 26.0) / 2.0;
-            ui.picture(&IconRef::App(id), rect(r.cx() - side / 2.0, y, side, side));
-            if w > 60.0 {
-                ui.center(&win.title, rect(r.x + 10.0, y + side + 8.0, r.w - 20.0, 18.0), 12.0, 400, WHITE.alpha(0.88));
-            }
-        }
-    }
 }
 
 fn desks(ui: &mut Ui, a: Rect) {

@@ -538,7 +538,13 @@ impl Overlay {
     fn pictures(&mut self, st: &State, motion: Motion) {
         let list = self.wanted_pictures();
         let k = self.scale;
-        let home = |h: isize| st.places.get(&h).map(|r| px(*r, k));
+        // A minimised window comes out of the bar and goes back there, unless it was chosen.
+        let dock = self.island(Island::Apps).filter(|_| self.side.shows(Island::Apps)).unwrap_or(rect(self.ctx.w / 2.0, self.ctx.h, 0.0, 0.0));
+        let home = |h: isize| {
+            let r = *st.places.get(&h)?;
+            let small = st.chosen != Some(h) && st.wins.iter().any(|w| w.hwnd == h && w.minimized);
+            Some(px(if small { rect(dock.cx() - 24.0, dock.cy() - 12.0, 48.0, 48.0 * r.h / r.w) } else { r }, k))
+        };
         if self.sheet.as_ref().is_some_and(|s| s.what == What::Overview) {
             let list: Vec<_> = list.into_iter().map(|(h, r)| (h, r, home(h))).collect();
             self.thumbs.go(&list, 9.0 * k, motion.expose());
