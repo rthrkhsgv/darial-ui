@@ -21,13 +21,23 @@ connected with its authors. Please do not send them reports about this version.
 
 - **Planet.** A round globe of glass. Drag to spin it, click it: the nearest city, its time and weather. A star keeps the city
   on the desktop, the magnifier finds any other. Turn the wheel over it to see what time it will be there later. Night falls
-  where it is night.
+  where it is night. Click the card of a city for the forecast by hours and days.
 - **Calendar.** Click a day and add something to do, an event, an alarm or a birthday, right there: `18:30 Dinner`,
-  `Mum 1970`. Repeats, holidays of your country, moved working days in Russia, the moon, what comes next.
+  `Mum 1970`. Repeats, holidays of your country, moved working days in Russia, the moon, what comes next,
+  and the events of the calendars you have added. Reminders can also come to Telegram, through a bot of your own.
 - **Clock** with digits or hands, **notes** with text and photos, **tiles** of glass instead of icons.
 
 **On the bar:** rates of currencies and coins, football matches with live scores, news from public Telegram channels. Islands
 can be moved from the settings too.
+
+**In games** the widgets hide, notifications wait and nothing is fetched; alarms still ring. *Settings → General → Game mode*.
+
+**Black cursors:** three sets of our own and Bibata Modern Classic. Yours come back with one click.
+
+![Four sets of black cursors](docs/images/cursors.png)
+
+**A backup** of settings, notes, calendar and cities in one file: *Settings → About*. It holds the private addresses of your
+calendars, so keep it to yourself.
 
 **Around it:** all windows at once on <kbd>Win</kbd>+<kbd>Tab</kbd>, with the minimised ones as they were; Explorer in the
 colours of the bar; a choice of typefaces; Yandex among the search engines; Russian news and leagues.
@@ -58,8 +68,9 @@ back when Darial UI quits, crashes or is killed. No system file is touched, noth
 
 ## Privacy
 
-There is no telemetry and no account. This version does not look for updates by itself. The network is used only for what you
-switch on:
+There is no telemetry and no account. One thing is on from the start and can be switched off under *Settings → About*: a few times
+a day GitHub is asked whether there is a new version. Copies you build yourself do not ask. Everything else is used only once
+you switch it on:
 
 | | |
 |---|---|
@@ -68,6 +79,7 @@ switch on:
 | News | the names of the channels you add, to `t.me` |
 | Rates | [jsDelivr](https://www.jsdelivr.com) and [Kraken](https://www.kraken.com) |
 | Matches | the leagues of your teams, to ESPN and fnl.pro |
+| Reminders in Telegram | what is due, to `api.telegram.org`, with the key of your own bot, which stays on your computer encrypted by Windows |
 | GitHub, calendars, AI limits | the names and addresses you enter |
 
 Alarms ring only while the computer is on and awake.
@@ -80,7 +92,8 @@ Alarms ring only while the computer is on and awake.
 
 ## Languages
 
-The languages of Smooth 0.6. Russian is written by us; the other translations of the new parts were made by Claude and
+The languages of Smooth 0.6, and Georgian, Armenian and Ossetian (a beginning: what is missing is in Russian). Russian is written
+by us; the other translations of the new parts were made by Claude and
 have not been read by native speakers. Czech, Hungarian, Italian and Vietnamese still show some of the new texts in English.
 Corrections are welcome: one text per line in [`crates/core/src/lang`](crates/core/src/lang).
 
@@ -92,4 +105,7 @@ Free software under the [GNU GPL, version 3](LICENSE), like Smooth itself. If yo
 Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. The map is made from [Natural Earth](https://www.naturalearthdata.com),
 public domain. Names of cities and countries come from [Unicode CLDR](https://cldr.unicode.org), Unicode License v3.
 
-Not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
+The cursors Bibata Modern Classic are by [Abdulkaiz Khatri](https://github.com/ful1e5/Bibata_Cursor), GPL-3.0. Ours are drawn by
+[`art/cursors/build.py`](art/cursors/build.py).
+
+Not affiliated with or endorsed by Microsoft, Telegram or Anthropic. Windows is a trademark of Microsoft.

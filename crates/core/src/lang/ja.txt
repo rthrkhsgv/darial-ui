@@ -786,3 +786,5 @@ What is due tomorrow = 明日の予定
 What should lie on the desktop? = デスクトップに何を置きますか？
 While you were playing = プレイ中に
 Write it any word, so that it knows you = 何かひと言送ると、あなたを認識します
+Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them. = 使う場合は、祝日（Nager.Date、isdayoff.ru）、都市と予報（Open-Meteo）、Telegram ボットのリマインダーも通信します。
+GitHub is asked for new versions a few times a day. You can switch that off under About. = 1 日に数回、GitHub に新しいバージョンを問い合わせます。「情報」でオフにできます。

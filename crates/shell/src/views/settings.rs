@@ -245,7 +245,7 @@ fn rows(l: &mut List, p: Page) {
                 let Some(q) = l.row(tr(name), "", w + 176.0) else { continue };
                 l.ui.picture(&IconRef::File(format!("{}{set}", crate::icons::CURSORS)), rect(q.right() - w - 168.0, q.cy() - 18.0, 144.0, 36.0));
                 let kind = if on { Kind::Primary } else { Kind::Normal };
-                l.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, kind, Act::Set(Rc::new(move |c| c.look.cursor = set.into()))).detail = tr(name).into();
+                l.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, kind, Act::Cursors(set)).detail = tr(name).into();
             }
             if !cfg.look.cursor.is_empty() {
                 l.button(tr("My cursors from before"), tr("Those that were there before the first change"), tr("Bring back"), Act::Set(Rc::new(|c| c.look.cursor.clear())));
@@ -600,6 +600,10 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("Only what you switch on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
+            l.note(tr("Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them."));
+            if smooth_core::release::OURS {
+                l.note(tr("GitHub is asked for new versions a few times a day. You can switch that off under About."));
+            }
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

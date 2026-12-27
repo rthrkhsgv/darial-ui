@@ -238,7 +238,7 @@ macro_rules! languages {
     };
 }
 // English first, then by name. A new language is added here and gets its file in `lang/`.
-languages!("en" "cs" "de" "es" "fr" "it" "hu" "pl" "pt" "vi" "tr" "ru" "ja" "zh-cn" "zh-tw" "ko");
+languages!("en" "cs" "de" "es" "fr" "it" "hu" "pl" "pt" "vi" "tr" "ru" "ja" "zh-cn" "zh-tw" "ko" "ka" "hy" "os");
 
 pub fn locales() -> &'static [Locale] {
     &LOCALES
@@ -247,7 +247,7 @@ pub fn find(code: &str) -> Option<&'static Locale> {
     LOCALES.iter().find(|l| l.code == code)
 }
 
-const WHOLE: [&str; 11] = ["ru", "pl", "es", "pt", "de", "fr", "tr", "ja", "ko", "zh-cn", "zh-tw"];
+const WHOLE: [&str; 14] = ["ka", "hy", "os", "ru", "pl", "es", "pt", "de", "fr", "tr", "ja", "ko", "zh-cn", "zh-tw"];
 static LANGUAGE: AtomicUsize = AtomicUsize::new(SOURCE);
 
 fn current() -> &'static Locale {

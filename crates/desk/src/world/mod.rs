@@ -72,7 +72,7 @@ struct Search {
 enum News {
     Air(Vec<(String, Air)>),
     Cities(String, Vec<City>),
-    Ahead(String, Option<Ahead>),
+    Ahead(String, Option<(String, Ahead)>),
 }
 pub struct World {
     ink: Rc<Ink>,
@@ -140,6 +140,13 @@ fn remembered() -> HashMap<String, Air> {
     v["air"].as_object().into_iter().flatten().filter_map(|(k, a)| Some((k.clone(), Air { temp: a[0].as_f64()? as f32, code: a[1].as_i64()?, day: a[2].as_bool()?, offset: a[3].as_i64()? }))).collect()
 }
 
+/// И прогноз последнего города.
+fn remembered_ahead() -> HashMap<String, (Ahead, i64)> {
+    let v: Value = host::read("ahead.json").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let one = || Some((v["key"].as_str()?.to_string(), (places::parse_ahead(v["text"].as_str()?)?, v["at"].as_i64()?)));
+    one().filter(|x| (crate::win::clock_now().0 - x.1 .1).abs() < 3 * 3600).into_iter().collect()
+}
+
 impl World {
     pub fn spec() -> Option<Spec> {
         let v: Value = host::read("world.json").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
@@ -175,7 +182,7 @@ impl World {
             moved: false,
             shift: 0,
             wide: v["wide"].as_bool().unwrap_or(false),
-            ahead: HashMap::new(),
+            ahead: remembered_ahead(),
             rests: false,
         };
         Some(Spec { class: CLASS, title: "Planet", file: Some("world.txt"), remove: "Remove the planet", first: (300.0, 4.0), widget: Box::new(w) })
@@ -730,7 +737,9 @@ impl Widget for World {
                 return cx.resize();
             }
             Ok(News::Ahead(key, Some(a))) => {
-                self.ahead.insert(key, (a, crate::win::clock_now().0));
+                let at = crate::win::clock_now().0;
+                host::write("ahead.json", &json!({ "key": key, "at": at, "text": a.0 }).to_string());
+                self.ahead.insert(key, (a.1, at));
             }
             Ok(News::Ahead(_, None)) | Err(_) => return,
         }

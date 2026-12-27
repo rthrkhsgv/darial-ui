@@ -205,11 +205,13 @@ pub struct Ahead {
     pub hours: Vec<Hour>,
     pub days: Vec<Date>,
 }
-pub fn ahead(c: &City) -> Option<Ahead> {
+/// Ответ сервера как есть и разобранный.
+pub fn ahead(c: &City) -> Option<(String, Ahead)> {
     let what = "hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=8&timezone=auto";
-    parse_ahead(&get(&format!("https://api.open-meteo.com/v1/forecast?latitude={:.2}&longitude={:.2}&{what}", c.lat, c.lon))?)
+    let text = get(&format!("https://api.open-meteo.com/v1/forecast?latitude={:.2}&longitude={:.2}&{what}", c.lat, c.lon))?;
+    parse_ahead(&text).map(|a| (text, a))
 }
-fn parse_ahead(s: &str) -> Option<Ahead> {
+pub fn parse_ahead(s: &str) -> Option<Ahead> {
     let v: Value = serde_json::from_str(s).ok()?;
     let hour = |n: usize, t: &Value| {
         let (h, t) = (&v["hourly"], t.as_str()?);

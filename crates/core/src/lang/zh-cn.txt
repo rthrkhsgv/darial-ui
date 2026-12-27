@@ -786,3 +786,5 @@ What is due tomorrow = 明天的安排
 What should lie on the desktop? = 桌面上要放什么？
 While you were playing = 在您游戏期间
 Write it any word, so that it knows you = 给它发任意一个词，让它认识您
+Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them. = 如果您使用，还包括节假日（Nager.Date、isdayoff.ru）、城市和预报（Open-Meteo）以及通过您的 Telegram 机器人发送的提醒。
+GitHub is asked for new versions a few times a day. You can switch that off under About. = 每天会向 GitHub 询问几次是否有新版本。可在“关于”中关闭。

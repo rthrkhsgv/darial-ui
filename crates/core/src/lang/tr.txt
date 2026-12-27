@@ -786,3 +786,5 @@ What is due tomorrow = Yarın olacaklar
 What should lie on the desktop? = Masaüstünde ne olsun?
 While you were playing = Siz oynarken
 Write it any word, so that it knows you = Sizi tanıması için ona herhangi bir kelime yazın
+Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them. = Ayrıca kullanırsanız tatiller (Nager.Date, isdayoff.ru), şehirler ve tahminler (Open-Meteo) ve Telegram botunuzdan hatırlatıcılar.
+GitHub is asked for new versions a few times a day. You can switch that off under About. = Günde birkaç kez GitHub'a yeni sürüm sorulur. Bunu Hakkında bölümünden kapatabilirsiniz.

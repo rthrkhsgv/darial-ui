@@ -126,9 +126,10 @@ impl Item {
         json!({ "id": self.id, "kind": self.kind.word(), "title": self.title, "day": self.day.iso(), "time": self.time.map(|t| format!("{:02}:{:02}", t / 60, t % 60)), "every": every, "done": self.done, "born": self.born, "later": self.later })
     }
     fn load(v: &Value) -> Option<Item> {
-        let time = v["time"].as_str().and_then(|t| t.split_once(':')).and_then(|(h, m)| Some(h.parse::<u16>().ok()? * 60 + m.parse::<u16>().ok()?)).filter(|t| *t < 1440);
+        let time = v["time"].as_str().and_then(|t| t.split_once(':')).and_then(|(h, m)| Some(h.parse::<u16>().ok().filter(|h| *h < 24)? * 60 + m.parse::<u16>().ok().filter(|m| *m < 60)?));
         Some(Item {
-            id: v["id"].as_u64()?,
+            // Из номера складываются пункты меню.
+            id: v["id"].as_u64().filter(|id| *id < 1 << 40)?,
             kind: Kind::ALL.into_iter().find(|k| v["kind"] == k.word())?,
             title: v["title"].as_str()?.into(),
             day: Day::parse(v["day"].as_str()?)?,
@@ -194,7 +195,7 @@ impl Book {
         let v: Value = serde_json::from_str(s).unwrap_or_default();
         Book {
             items: v["items"].as_array().into_iter().flatten().filter_map(Item::load).collect(),
-            seen: v["seen"].as_i64().unwrap_or(0),
+            seen: v["seen"].as_i64().unwrap_or(0).max(0),
             feasts: v["feasts"].as_bool().unwrap_or(true),
             local: v["local"].as_bool(),
             wake: v["wake"].as_bool().unwrap_or(false),
@@ -311,6 +312,32 @@ mod tests {
         // А за неделю старого не показывают.
         b.seen = minutes(T, 1000);
         assert!(b.due(minutes(T.plus(7), 60)).is_empty());
+    }
+    /// Файл мог оборваться или прийти из чужих рук.
+    #[test]
+    fn any_file_is_survived() {
+        let mut b = book();
+        b.add(Kind::Birthday, "Мама 1970", Day::new(2027, 2, 28), T).unwrap();
+        b.add(Kind::Alarm, "7:00 Подъём", T, T).unwrap();
+        b.items[1].every = Every::Month;
+        let s = b.text();
+        let try_it = |s: &str| {
+            let mut b = Book::parse(s);
+            b.due(minutes(T, 500));
+            let _ = (b.next(minutes(T, 0)), b.on(T).len());
+            b.add(Kind::Todo, "x", T, T);
+        };
+        for n in (0..s.len()).filter(|n| s.is_char_boundary(*n)) {
+            try_it(&s[..n]);
+            try_it(&format!("{}9{}", &s[..n], &s[n..]));
+        }
+        for bad in [
+            r#"{"items":[{"id":18446744073709551615,"kind":"todo","title":"","day":"2027-01-01"}]}"#,
+            r#"{"items":[{"id":1,"kind":"alarm","title":"","day":"2027-02-31","time":"9999:99"}],"seen":-9223372036854775808}"#,
+            r#"{"items":{"a":1},"seen":9223372036854775807}"#,
+        ] {
+            try_it(bad);
+        }
     }
     #[test]
     fn the_next_one() {

@@ -464,6 +464,14 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::Cursors(set) => {
+                if self.st.cfg.look.cursor == set {
+                    if let Err(e) = crate::cursors::apply(set) {
+                        self.say(tr("The cursors could not be changed"), &e);
+                    }
+                }
+                self.set(|c| c.look.cursor = set.into());
+            }
             Act::BotCheck => {
                 self.st.telegram_busy = true;
                 self.dirty |= topic::ALL;
@@ -761,6 +769,13 @@ impl App {
                 self.set_field(None);
                 self.st.telegram_busy = true;
                 crate::telegram::connect(&self.link, &text);
+                // It was copied to get here, and what was copied is kept in a file that anybody can read.
+                let key = text.trim().to_string();
+                let copies: Vec<u64> = self.st.stash.items.iter().filter(|i| matches!(&i.kind, StashKind::Text(t) if key.len() > 20 && t.contains(&key))).map(|i| i.id).collect();
+                for id in copies {
+                    let gone = self.st.stash.remove(id);
+                    self.forget_pictures(gone);
+                }
             }
             Field::Limits => {
                 // Explorer copies paths in quotes.

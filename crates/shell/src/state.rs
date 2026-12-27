@@ -223,6 +223,8 @@ pub enum Act {
     NewDesk,
     /// A new note on the desktop.
     NewNote,
+    /// One of our sets of cursors, also if Windows was given others since.
+    Cursors(&'static str),
     /// Has the user written to the bot by now?
     BotCheck,
     BotTest,

@@ -443,7 +443,9 @@ pub fn run() {
         let (x, y) = set.at.unwrap_or_else(|| {
             let m = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
             let (a, k) = (monitor(m).rcWork, scale_of(m));
-            (a.right - ((draw::card(set.face, set.seconds).0 + draw::MARGIN * 2.0 + 16.0) * k) as i32, a.top + (16.0 * k) as i32)
+            let (w, h) = draw::card(set.face, set.seconds);
+            let first = (a.right - ((w + draw::MARGIN * 2.0 + 16.0) * k) as i32, a.top + (16.0 * k) as i32);
+            crate::host::free(a, (((w + draw::MARGIN * 2.0) * k) as i32, ((h + draw::MARGIN * 2.0) * k) as i32), first)
         });
         let style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let Ok(h) = CreateWindowExW(style, CLASS, &HSTRING::from(tr("Clock")), WS_POPUP, x, y, 10, 10, None, None, Some(hi.into()), None) else {

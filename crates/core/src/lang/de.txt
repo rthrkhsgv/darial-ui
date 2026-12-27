@@ -784,3 +784,5 @@ What is due tomorrow = Was morgen ansteht
 What should lie on the desktop? = Was soll auf dem Desktop liegen?
 While you were playing = Während du gespielt hast
 Write it any word, so that it knows you = Schreib ihm ein beliebiges Wort, damit er dich kennt
+Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them. = Außerdem Feiertage (Nager.Date, isdayoff.ru), Städte und Vorhersagen (Open-Meteo) und Erinnerungen über deinen Telegram-Bot, wenn du sie nutzt.
+GitHub is asked for new versions a few times a day. You can switch that off under About. = Ein paar Mal am Tag wird GitHub nach neuen Versionen gefragt. Das lässt sich unter „Info“ abschalten.
