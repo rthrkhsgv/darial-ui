@@ -1,22 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2550"/><stop offset=".4" stop-color="#4456a8"/><stop offset=".8" stop-color="#f2a071"/></linearGradient>
-    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7f8fd6"/><stop offset="1" stop-color="#4a5aa6"/></linearGradient>
-    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27336e"/><stop offset="1" stop-color="#0d1330"/></linearGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".22"/></linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".6" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient>
-    <clipPath id="r"><rect x="10" y="10" width="236" height="236" rx="58"/></clipPath>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f4088"/><stop offset="1" stop-color="#0f1430"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
   </defs>
-  <g clip-path="url(#r)">
-    <rect width="256" height="256" fill="url(#sky)"/>
-    <circle cx="164" cy="92" r="30" fill="#ffd9a8"/>
-    <path d="M10 256 L70 150 L92 168 L132 74 L168 136 L186 120 L256 230 L256 256Z" fill="url(#far)"/>
-    <path d="M132 74 L111 123 L122 118 L131 130 L142 116 L156 124 L157 117Z" fill="#fff" opacity=".95"/>
-    <path d="M0 74 L34 100 L52 138 L84 166 L112 214 L128 256 L0 256Z" fill="url(#near)"/>
-    <path d="M256 66 L226 98 L206 142 L172 172 L146 216 L128 256 L256 256Z" fill="url(#near)"/>
-    <rect x="38" y="172" width="180" height="48" rx="24" fill="url(#glass)"/>
-    <rect x="39.5" y="173.500" width="177" height="45" rx="22.500" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3"/>
-    <circle cx="68" cy="196" r="9.500" fill="#fff"/><rect x="93" y="187" width="70" height="18" rx="9" fill="#fff"/><circle cx="188" cy="196" r="9.500" fill="#fff"/>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#plate)"/>
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <g transform="translate(128 128) scale(0.66) translate(-128 -126)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M92 118L134 180L156 150L204 206L40 206Z" fill="#9db6ff" stroke="#9db6ff" stroke-width="20"/>
+    <path d="M16 168L92 48L138 118L166 78L240 176" fill="none" stroke="#fff" stroke-width="24"/>
   </g>
-  <rect x="12" y="12" width="232" height="232" rx="56" fill="none" stroke="url(#rim)" stroke-width="4"/>
 </svg>

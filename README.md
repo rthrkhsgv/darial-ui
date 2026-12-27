@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="The Darial gorge with a glass bar in front of it"></p>
+<p align="center"><img src="docs/images/icon.png" width="128" alt="A line of mountains over mountains"></p>
 <h1 align="center">Darial UI</h1>
 <p align="center">A glass shell for Windows 11: a floating bar, and a desktop with tiles, a clock, a calendar, notes and a planet you can spin.</p>
 <p align="center"><a href="../../releases/latest">Download</a> · <a href="README.ru.md">По-русски</a> · <a href="CHANGELOG.md">What is new</a></p>

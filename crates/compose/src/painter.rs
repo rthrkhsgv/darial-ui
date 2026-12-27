@@ -314,6 +314,25 @@ impl<'a> Painter<'a> {
         self.arc(x, y, radius, width, 0.0, 1.0, track);
         self.arc(x, y, radius, width, 0.0, value.clamp(0.0, 1.0), col);
     }
+    /// Straight lines from point to point with round corners: open ones as a stroke, closed ones filled as well.
+    pub fn lines(&self, points: &[(f32, f32)], closed: bool, width: f32, col: Color) {
+        let [first, rest @ ..] = points else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, first.1), if closed { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW });
+            for p in rest {
+                s.AddLine(v2(p.0, p.1));
+            }
+            s.EndFigure(if closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe {
+                if closed {
+                    self.dc.FillGeometry(&g, &b, None);
+                }
+                self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round);
+            }
+        }
+    }
     /// A smooth line through `values` (0..=1, left to right), optionally with a soft fill below.
     pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {
         if values.len() < 2 {

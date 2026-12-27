@@ -112,11 +112,13 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
     ui.text(sub, a.cut_top(24.0), 13.5, 400, ui.c.dim);
     a.cut_top(18.0);
 }
-/// The mark of the app: four drops around a point.
+/// The mark of the app: a line of mountains over mountains. `art/icon.py` draws the icon with the same points.
 pub fn mark(ui: &Ui, r: Rect) {
     let c = ui.c;
-    let (s, gap) = (r.w * 0.46, r.w * 0.08);
-    for (i, col) in [c.accent, c.accent.mix(c.text, 0.55), c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {
-        ui.p.fill(rect(r.x + (i % 2) as f32 * (s + gap), r.y + (i / 2) as f32 * (s + gap), s, s), s * 0.38, col);
-    }
+    let k = r.w / 256.0;
+    let at = |p: &[(f32, f32)]| p.iter().map(|(x, y)| (r.x + x * k, r.y + (y + 2.0) * k)).collect::<Vec<_>>();
+    // Opaque: the edge and the inside of a shape overlap.
+    let pale = c.accent.mix(if c.dark { c.text } else { c.solid }, 0.55);
+    ui.p.lines(&at(&[(92.0, 118.0), (134.0, 180.0), (156.0, 150.0), (204.0, 206.0), (40.0, 206.0)]), true, 20.0 * k, pale);
+    ui.p.lines(&at(&[(16.0, 168.0), (92.0, 48.0), (138.0, 118.0), (166.0, 78.0), (240.0, 176.0)]), false, 24.0 * k, c.accent);
 }

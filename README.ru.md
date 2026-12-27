@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="Дарьяльское ущелье и стеклянная панель"></p>
+<p align="center"><img src="docs/images/icon.png" width="128" alt="Линия гор над горами"></p>
 <h1 align="center">Darial UI</h1>
 <p align="center">Стеклянная оболочка для Windows 11: парящая панель и рабочий стол с плитками, часами, календарём, заметками и планетой, которую можно крутить.</p>
 <p align="center"><a href="../../releases/latest">Скачать</a> · <a href="README.md">English</a> · <a href="CHANGELOG.md">Что нового</a></p>
