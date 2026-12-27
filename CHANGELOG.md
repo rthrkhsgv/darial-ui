@@ -23,6 +23,7 @@ The first version under its own name, built on Smooth 0.6.
 - The forecast by hours and days, with a click on a city under the planet.
 - Reminders in Telegram, through a bot of your own, and one message in the evening about the next day.
 - A backup of settings, notes, calendar and cities in one file.
+- The planet and the calendar follow the pointer at once, however many cities there are.
 - The first start asks for the language and for what should lie on the desktop.
 - Georgian, Armenian and a beginning of Ossetian.
 

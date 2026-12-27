@@ -83,6 +83,8 @@ struct News(String, i32, Option<Year>);
 pub struct Calendar {
     ink: Rc<Ink>,
     frost: Option<Frost>,
+    /// Одно стекло без надписей и высота, для которой оно: под мышью меняются только надписи.
+    pane: Option<(f32, Pixmap)>,
     book: Book,
     years: HashMap<(String, i32), (Year, i64)>,
     asked: HashSet<(String, i32)>,
@@ -170,6 +172,7 @@ impl Calendar {
         let c = Calendar {
             ink: host::ink()?,
             frost: None,
+            pane: None,
             book,
             years: feasts::remembered(),
             asked: HashSet::new(),
@@ -432,16 +435,21 @@ impl Calendar {
             n => tr("{} ago").replace("{}", &plural(-n as u64, "day", "days")),
         }
     }
-    fn paint(&self, f: &Frost) -> Pixmap {
+    fn card(&self, f: &Frost) -> Pixmap {
         let k = f.k;
         let (w, h) = self.size();
         let mut p = Pixmap::new((w * k).round() as u32, (h * k).round() as u32).expect("размер больше нуля");
+        f.pane(&mut p, [M * k, M * k, WIDE * k, (self.end() - M) * k], 24.0 * k, None);
+        p
+    }
+    /// Всё, что на стекле `p`.
+    fn paint(&self, f: &Frost, mut p: Pixmap) -> Pixmap {
+        let k = f.k;
         let c = f.palette;
         let i = &self.ink;
         let red = if c.dark { rgb(0xff8a80) } else { rgb(0xc62f2f) };
         let (today, minute) = now();
         let right = M + WIDE;
-        f.pane(&mut p, [M * k, M * k, WIDE * k, (self.end() - M) * k], 24.0 * k, None);
 
         // Месяц и стрелки.
         let title = say::month_year(self.month.y, self.month.m);
@@ -700,9 +708,16 @@ impl Widget for Calendar {
     }
     fn glass(&mut self, f: Frost) {
         self.frost = Some(f);
+        self.pane = None;
     }
     fn draw(&mut self) -> Pixmap {
-        self.frost.as_ref().map_or_else(|| Pixmap::new(1, 1).expect("одна точка"), |f| self.paint(f))
+        let Some(f) = &self.frost else { return Pixmap::new(1, 1).expect("одна точка") };
+        let end = self.end();
+        if self.pane.as_ref().is_none_or(|p| p.0 != end) {
+            self.pane = Some((end, self.card(f)));
+        }
+        let glass = self.pane.as_ref().map(|p| p.1.clone()).expect("только что нарисовано");
+        self.paint(f, glass)
     }
     fn start(&mut self, cx: &mut Cx) {
         self.neighbours();

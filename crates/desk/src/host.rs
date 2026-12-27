@@ -30,6 +30,7 @@ const FIELD: PCWSTR = w!("SmoothField");
 /// Таймеры самого окна; у виджетов номера меньше.
 const RELOAD: usize = 1000;
 const DESK: usize = 1001;
+const LAG: usize = 1002;
 /// Общие пункты меню.
 const LOCK: usize = 9001;
 const REMOVE: usize = 9002;
@@ -172,6 +173,8 @@ struct Host {
     /// Где нажали и сдвинули ли с тех пор окно.
     down: Option<(i32, i32)>,
     moved: bool,
+    /// Когда стекло рисовали на ходу и сколько после этого подождать.
+    cut_at: Option<(std::time::Instant, std::time::Duration)>,
     /// Спрятано на время игры.
     rests: bool,
 }
@@ -356,6 +359,16 @@ fn settle(h: HWND, keep: bool) {
         a.wall = Some(Wall::look(a.wall.take(), monitor(m).rcMonitor));
         a.cut(RECT { left: x, top: y, right: x + w, bottom: y + hh }, size, k, m);
         put_at(h, &a.w.draw(), Some(POINT { x, y }));
+    });
+}
+/// Стекло для окна, которое сейчас двигают.
+fn recut(h: HWND, r: RECT) {
+    with(h, |a| {
+        let t = std::time::Instant::now();
+        let m = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) };
+        a.cut(r, ((r.right - r.left) as u32, (r.bottom - r.top) as u32), a.scale(m), m);
+        put_at(h, &a.w.draw(), Some(POINT { x: r.left, y: r.top }));
+        a.cut_at = Some((std::time::Instant::now(), t.elapsed()));
     });
 }
 fn logical(h: HWND, l: LPARAM) -> (f32, f32) {
@@ -558,6 +571,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     lower(h);
                 }
             }
+            WM_TIMER if w.0 == LAG => {
+                let _ = KillTimer(Some(h), LAG);
+                if with(h, |a| a.grab.is_some() && a.moved) == Some(true) {
+                    recut(h, place(h));
+                }
+            }
             WM_TIMER if w.0 == DESK => {
                 let _ = KillTimer(Some(h), DESK);
                 lower(h);
@@ -600,7 +619,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 SetCapture(h);
                 let own = ask(h, |a, cx| a.press(x, y, cx)).unwrap_or(true);
                 with(h, |a| {
-                    (a.own, a.moved) = (own, false);
+                    (a.own, a.moved, a.cut_at) = (own, false, None);
                     a.down = Some(((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32));
                     if !own && !a.spot.locked && a.spec.0.is_some() {
                         a.grab = Some(((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32));
@@ -618,12 +637,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     with(h, |a| a.moved = true);
                     let r = place(h);
                     let r = RECT { left: r.left + x - gx, top: r.top + y - gy, right: r.right + x - gx, bottom: r.bottom + y - gy };
-                    with(h, |a| {
-                        let m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
-                        let size = ((r.right - r.left) as u32, (r.bottom - r.top) as u32);
-                        a.cut(r, size, a.scale(m), m);
-                        put_at(h, &a.w.draw(), Some(POINT { x: r.left, y: r.top }));
-                    });
+                    // Рука быстрее стекла: окно едет сразу, а то, что под ним, рисуется заново, сколько успеваем.
+                    let wait = with(h, |a| a.cut_at.and_then(|(t, long)| long.checked_sub(t.elapsed()))).flatten();
+                    if let Some(ms) = wait {
+                        let _ = SetWindowPos(h, None, r.left, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        SetTimer(Some(h), LAG, ms.as_millis() as u32 + 1, None);
+                    } else {
+                        recut(h, r);
+                    }
                 } else if with(h, |a| a.own) == Some(true) && w.0 & MK_LBUTTON_ != 0 {
                     ask(h, |a, cx| a.drag(at.0, at.1, cx));
                 } else {
@@ -744,7 +765,8 @@ fn stand(s: Spec) -> Option<HWND> {
         let style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | if top { WS_EX_TOPMOST } else { Default::default() };
         let h = CreateWindowExW(style, s.class, &HSTRING::from(tr(s.title)), WS_POPUP, x, y, size.0 as i32, size.1 as i32, None, None, Some(hi.into()), None).ok()?;
         ALL.with(|l| {
-            l.borrow_mut().push((id(h), Some(Host { h, w: s.widget, spec: (s.file, s.remove), spot, wall: None, grab: None, own: false, inside: false, down: None, moved: false, rests: false })))
+            l.borrow_mut()
+                .push((id(h), Some(Host { h, w: s.widget, spec: (s.file, s.remove), spot, wall: None, grab: None, own: false, inside: false, down: None, moved: false, cut_at: None, rests: false })))
         });
         settle(h, false);
         if top {

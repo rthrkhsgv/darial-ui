@@ -74,9 +74,13 @@ enum News {
     Cities(String, Vec<City>),
     Ahead(String, Option<(String, Ahead)>),
 }
+/// Какие карточки на столе: раскрыт ли прогноз, сколько городов и сколько найдено.
+type Cards = (bool, usize, Option<usize>);
 pub struct World {
     ink: Rc<Ink>,
     frost: Option<Frost>,
+    /// Одно стекло, без надписей: оно меняется, только когда меняются карточки или то, что под ними.
+    panes: Option<(Cards, Pixmap)>,
     /// Всё, кроме самой планеты: на каждом кадре вращения это не перерисовывается.
     still: Option<Pixmap>,
     turn: Turn,
@@ -165,6 +169,7 @@ impl World {
         let w = World {
             ink: host::ink()?,
             frost: None,
+            panes: None,
             still: None,
             turn: Turn { lon: globe::wrap(chosen.lon - 70.0), lat: 10.0 },
             motion: Motion::Still,
@@ -224,7 +229,6 @@ impl World {
     fn paint_ahead(&self, p: &mut Pixmap, f: &Frost) {
         let (k, c, i) = (f.k, f.palette, &self.ink);
         let (y, w) = (HEAD + HEAD_H + GAP, W - LEFT * 2.0);
-        f.pane(p, [LEFT * k, y * k, w * k, AHEAD_H * k], 18.0 * k, None);
         let Some((a, _)) = self.ahead.get(&self.chosen.key()) else {
             i.mid(p, tr("Asking for the forecast…"), Weight::Text, W / 2.0 * k, (y + AHEAD_H / 2.0) * k, 12.5 * k, c.dim);
             return;
@@ -374,22 +378,37 @@ impl World {
         let a = self.air.get(&c.key());
         ink::weather(p, a.map_or(ink::Sky::Clear, |a| sky(a.code)), a.filter(|_| self.shift == 0).map_or(up, |a| a.day), x, y, side);
     }
-    /// Всё неподвижное.
-    fn compose(&self, f: &Frost) -> Pixmap {
+    fn cards(&self) -> Cards {
+        (self.wide, self.favs.len(), self.search.as_ref().map(|s| s.hits.len()))
+    }
+    fn glasses(&self, f: &Frost) -> Pixmap {
         let k = f.k;
         let (w, h) = self.size();
         let mut p = Pixmap::new((w * k).round() as u32, (h * k).round() as u32).expect("размер больше нуля");
+        let mut pane = |r: [f32; 4], round: f32| f.pane(&mut p, r.map(|v| v * k), round * k, None);
+        pane(head(), 20.0);
+        if let Some(s) = &self.search {
+            pane(hits(s.hits.len()), 18.0);
+        } else {
+            if self.wide {
+                pane([LEFT, HEAD + HEAD_H + GAP, W - LEFT * 2.0, AHEAD_H], 18.0);
+            }
+            (0..self.favs.len()).for_each(|n| pane(self.row(n), 15.0));
+        }
+        f.ball(&mut p, MID.0 * k, MID.1 * k, R * k);
+        p
+    }
+    /// Всё неподвижное, поверх стекла `p`.
+    fn compose(&self, f: &Frost, mut p: Pixmap) -> Pixmap {
+        let k = f.k;
         let c = f.palette;
         let i = &self.ink;
         let z = |r: [f32; 4]| r.map(|v| v * k);
-        f.ball(&mut p, MID.0 * k, MID.1 * k, R * k);
         let r = head();
-        f.pane(&mut p, z(r), 20.0 * k, None);
         if let Some(s) = &self.search {
             sign(&mut p, Sign::Search, (r[0] + 24.0) * k, (r[1] + r[3] / 2.0) * k, 18.0 * k, c.dim);
             bar(&mut p, z([r[0] + 36.0, r[1] + 12.0, r[2] - 50.0, 36.0]), 11.0 * k, c.solid.mix(c.text, 0.10));
             let l = hits(s.hits.len());
-            f.pane(&mut p, z(l), 18.0 * k, None);
             if s.hits.is_empty() {
                 let t = if s.waits {
                     tr("Searching…")
@@ -448,7 +467,6 @@ impl World {
         }
         for (n, city) in self.favs.iter().enumerate() {
             let r = self.row(n);
-            f.pane(&mut p, z(r), 15.0 * k, None);
             let y = r[1] + r[3] / 2.0;
             if matches!(self.over, Spot::Row(m) | Spot::Drop(m) if m == n) {
                 bar(&mut p, z([r[0] + 1.5, r[1] + 1.5, r[2] - 3.0, r[3] - 3.0]), 14.0 * k, c.text.alpha(0.06));
@@ -491,11 +509,18 @@ impl Widget for World {
     }
     fn glass(&mut self, f: Frost) {
         self.frost = Some(f);
+        self.panes = None;
         self.still = None;
     }
     fn draw(&mut self) -> Pixmap {
         let Some(f) = self.frost.take() else { return Pixmap::new(1, 1).expect("одна точка") };
-        let still = self.still.take().unwrap_or_else(|| self.compose(&f));
+        let still = self.still.take().unwrap_or_else(|| {
+            let cards = self.cards();
+            let glass = self.panes.take().filter(|g| g.0 == cards).map_or_else(|| self.glasses(&f), |g| g.1);
+            let p = self.compose(&f, glass.clone());
+            self.panes = Some((cards, glass));
+            p
+        });
         let mut p = still.clone();
         self.still = Some(still);
         let (k, b) = (f.k, self.ball(f.k));
@@ -806,5 +831,99 @@ impl World {
 pub fn run() {
     if let Some(s) = World::spec() {
         host::run(s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::RgbaImage;
+
+    fn full(k: f32) -> (World, Pixmap) {
+        let fav: Vec<City> = places::cities().iter().filter(|c| c.known).step_by(7).take(LIMIT).cloned().collect();
+        let home = home();
+        let mut w = World {
+            ink: host::ink().unwrap(),
+            frost: None,
+            panes: None,
+            still: None,
+            turn: Turn { lon: 40.0, lat: 20.0 },
+            motion: Motion::Still,
+            skin: Skin::Net,
+            night: true,
+            chosen: home.clone(),
+            home,
+            favs: fav,
+            air: HashMap::new(),
+            search: None,
+            over: Spot::None,
+            held: Spot::None,
+            grab: (0.0, 0.0),
+            last: vec![],
+            moved: false,
+            wide: true,
+            ahead: HashMap::new(),
+            rests: false,
+            shift: 0,
+        };
+        w.glass(behind(&w, k));
+        let p = w.draw();
+        (w, p)
+    }
+    fn behind(w: &World, k: f32) -> Frost {
+        let (a, b) = w.size();
+        let (a, b) = ((a * k).round() as u32, (b * k).round() as u32);
+        let wall = RgbaImage::from_fn(a, b, |x, y| image::Rgba([(x * 255 / a) as u8, (y * 255 / b) as u8, ((x / 9 + y / 7) % 2 * 90) as u8, 255]));
+        Frost::new(a, b, k, crate::sheet::CLEAR, Some(&wall))
+    }
+
+    /// Стекло хранится между кадрами, но устаревшего на экране быть не должно.
+    #[test]
+    fn kept_glass_is_the_same_as_new() {
+        let (mut w, _) = full(1.0);
+        // Чтобы посреди проверки не сменилась минута, сравнивается только стекло и размер.
+        for (wide, left) in [(true, 8), (false, 8), (false, 3), (true, 0)] {
+            w.wide = wide;
+            w.favs.truncate(left);
+            let f = behind(&w, 1.0);
+            w.glass(f);
+            w.draw();
+            w.over = Spot::Row(0);
+            w.still = None;
+            w.draw();
+            let f = w.frost.take().unwrap();
+            let kept = w.panes.as_ref().unwrap();
+            assert_eq!(kept.0, w.cards());
+            assert!(kept.1.data() == w.glasses(&f).data(), "{wide} {left}");
+        }
+    }
+
+    /// Сколько уходит на кадр: `cargo test --release -p smooth-desk -- --ignored --nocapture how_long`.
+    #[test]
+    #[ignore = "меряет время"]
+    fn how_long() {
+        for k in [1.0, 1.5, 2.5] {
+            let (mut w, _) = full(k);
+            let time = |f: &mut dyn FnMut(usize)| {
+                let t = Instant::now();
+                (0..10).for_each(|n| f(n));
+                t.elapsed().as_secs_f32() * 100.0
+            };
+            let over = time(&mut |n| {
+                w.over = Spot::Row(n % LIMIT);
+                w.still = None;
+                w.draw();
+            });
+            let spin = time(&mut |n| {
+                w.turn.lon = n as f32;
+                w.draw();
+            });
+            let drag = time(&mut |_| {
+                let f = behind(&w, k);
+                w.glass(f);
+                w.draw();
+            });
+            println!("k={k} {:?}: hover {over:.1} ms, spin {spin:.1} ms, drag {drag:.1} ms", w.size());
+        }
     }
 }

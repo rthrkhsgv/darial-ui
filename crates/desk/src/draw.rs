@@ -1,7 +1,7 @@
 //! Рисует часы в обычную картинку. Здесь нет ничего от Windows, поэтому проверяется на любом компьютере.
 use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, ScaleFont, VariableFont};
 use image::RgbaImage;
-use smooth_shapes::color::{accent, rgb, Color, Palette};
+use smooth_shapes::color::{rgb, Color, Palette};
 use tiny_skia::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,36 +102,46 @@ pub(crate) fn blur(px: &mut [u8], w: usize, h: usize, radius: usize) {
     if radius == 0 || w == 0 || h == 0 {
         return;
     }
-    let mut line = vec![[0u8; 4]; w.max(h)];
-    let mut pass = |start: usize, step: usize, n: usize, px: &mut [u8]| {
-        for (i, l) in line[..n].iter_mut().enumerate() {
-            let o = (start + i * step) * 4;
-            l.copy_from_slice(&px[o..o + 4]);
+    let count = 2 * radius as u32 + 1;
+    // Деление на одно и то же число — умножением: ответ тот же, а времени уходит меньше.
+    let by = (1u64 << 40) / count as u64 + 1;
+    let mean = |s: u32| ((s + count / 2) as u64 * by >> 40) as u8;
+    let mut line = vec![[0u8; 4]; w];
+    let mut along = |row: &mut [u8]| {
+        for (l, p) in line.iter_mut().zip(row.chunks_exact(4)) {
+            l.copy_from_slice(p);
         }
-        let at = |i: isize| line[i.clamp(0, n as isize - 1) as usize];
-        let r = radius as isize;
         let mut sum = [0u32; 4];
-        for i in -r..=r {
-            for (s, v) in sum.iter_mut().zip(at(i)) {
-                *s += v as u32;
-            }
+        for i in 0..count as usize {
+            let v = line[i.saturating_sub(radius).min(w - 1)];
+            (0..4).for_each(|c| sum[c] += v[c] as u32);
         }
-        let n_sum = (2 * r + 1) as u32;
-        for i in 0..n {
-            let o = (start + i * step) * 4;
-            let (out, new) = (at(i as isize - r), at(i as isize + r + 1));
+        for (i, p) in row.chunks_exact_mut(4).enumerate() {
+            let (out, new) = (line[i.saturating_sub(radius)], line[(i + radius + 1).min(w - 1)]);
             for c in 0..4 {
-                px[o + c] = ((sum[c] + n_sum / 2) / n_sum) as u8;
+                p[c] = mean(sum[c]);
                 sum[c] = sum[c] + new[c] as u32 - out[c] as u32;
             }
         }
     };
+    let wide = w * 4;
+    let mut from = vec![0u8; px.len()];
+    let mut sums = vec![0u32; wide];
     for _ in 0..3 {
-        for y in 0..h {
-            pass(y * w, 1, w, px);
+        px.chunks_exact_mut(wide).for_each(&mut along);
+        // Столбцы — тоже строка за строкой: ходить по памяти поперёк намного дольше.
+        from.copy_from_slice(px);
+        let row = |y: usize| &from[y * wide..(y + 1) * wide];
+        sums.fill(0);
+        for i in 0..count as usize {
+            sums.iter_mut().zip(row(i.saturating_sub(radius).min(h - 1))).for_each(|(s, v)| *s += *v as u32);
         }
-        for x in 0..w {
-            pass(x, w, h, px);
+        for (y, to) in px.chunks_exact_mut(wide).enumerate() {
+            let (out, new) = (row(y.saturating_sub(radius)), row((y + radius + 1).min(h - 1)));
+            for (((p, s), o), n) in to.iter_mut().zip(&mut sums).zip(out).zip(new) {
+                *p = mean(*s);
+                *s = *s + *n as u32 - *o as u32;
+            }
         }
     }
 }
@@ -142,7 +152,7 @@ impl Glass {
         let (w, h) = size(face, seconds, scale);
         let mut base = Pixmap::new(w, h).expect("размер больше нуля");
         let behind = behind.filter(|b| b.dimensions() == (w, h));
-        let hue = behind.and_then(|b| accent(b)).unwrap_or(rgb(0x7aa2f7));
+        let hue = behind.and_then(crate::sheet::hue).unwrap_or(rgb(0x7aa2f7));
         // Тёмное стекло на тёмных обоях, светлое на светлых.
         let light = behind.map_or(0.0, |b| {
             let sum: f32 = b.pixels().step_by(97).map(|p| Color { r: p[0] as f32 / 255.0, g: p[1] as f32 / 255.0, b: p[2] as f32 / 255.0, a: 1.0 }.luminance()).sum();
@@ -403,6 +413,28 @@ pub fn behind(wall: &RgbaImage, fit: Fit, back: [u8; 3], screen: (u32, u32), at:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blur_is_a_mean_of_neighbours() {
+        for (w, h, r) in [(1usize, 1usize, 3usize), (7, 5, 2), (40, 3, 9), (31, 47, 27)] {
+            let mut a: Vec<u8> = (0..w * h * 4).map(|i| (i * 7919 % 256) as u8).collect();
+            let mut b = a.clone();
+            blur(&mut a, w, h, r);
+            for _ in 0..3 {
+                for down in [false, true] {
+                    let was = b.clone();
+                    for (i, v) in b.iter_mut().enumerate() {
+                        let (x, y, c) = (i / 4 % w, i / 4 / w, i % 4);
+                        let near = |p: usize, n: usize| (0..=2 * r).map(move |d| (p + d).saturating_sub(r).min(n - 1));
+                        let sum: u32 = if down { near(y, h).map(|y| was[(y * w + x) * 4 + c] as u32).sum() } else { near(x, w).map(|x| was[(y * w + x) * 4 + c] as u32).sum() };
+                        *v = ((sum + r as u32) / (2 * r as u32 + 1)) as u8;
+                    }
+                }
+            }
+            assert!(a == b, "{w}x{h} {r}");
+        }
+    }
+
     fn now() -> Time {
         Time { hour: 9, minute: 5, second: 7, weekday: 5, day: 26, month: 12, year: 2026 }
     }
