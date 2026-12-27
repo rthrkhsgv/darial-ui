@@ -7,7 +7,6 @@ use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
-use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::{rect, Rect};
 
@@ -205,18 +204,6 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
     });
 }
 
-pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
-    match s {
-        Sky::Clear if day => "☀️",
-        Sky::Clear => "🌙",
-        Sky::Partly if day => "⛅",
-        Sky::Partly | Sky::Cloudy => "☁️",
-        Sky::Fog => "🌫️",
-        Sky::Rain => "🌧️",
-        Sky::Snow => "🌨️",
-        Sky::Storm => "⛈️",
-    }
-}
 pub fn degrees(st: &State, t: f32) -> String {
     let t = if st.cfg.weather.units == smooth_core::config::Units::Fahrenheit { t * 1.8 + 32.0 } else { t };
     format!("{}°", t.round() as i32)
@@ -292,9 +279,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if let Some(w) = &st.weather {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                    f.add(22.0, |ui, r| ui.sky(r.center(21.0, 21.0), w.sky, w.day));
                     f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    f.text(&degrees(st, w.temp), 13.5, 600, c.text);
                 });
             }
             if let Some(l) = &st.layout {

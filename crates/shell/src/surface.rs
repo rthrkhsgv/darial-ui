@@ -3,12 +3,14 @@
 use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
+use smooth_compose::film::{Still, Way};
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
-use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+use smooth_compose::{Bitmap, Film, Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
 use smooth_core::config::Edge;
+use smooth_core::scene::{self, Look};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Spring};
 use std::collections::{BTreeMap, HashMap};
@@ -237,6 +239,20 @@ pub const STEP: f32 = 6.0;
 
 /// One content of the glass. Another panel is a new page fading in; another list under the
 /// same chrome keeps this page and cross-fades only the list.
+/// The same picture for the compositor.
+fn still(p: scene::Piece) -> Still {
+    let way = |t: scene::Track| {
+        let w = match t.prop {
+            scene::Prop::X => Way::X,
+            scene::Prop::Y => Way::Y,
+            scene::Prop::Opacity => Way::Opacity,
+            scene::Prop::Turn => Way::Turn,
+        };
+        (w, t.secs, t.keys)
+    };
+    Still { pic: Bitmap::new(p.pic.w as u32, p.pic.h as u32, p.pic.px), at: p.at, opacity: p.opacity, ways: p.tracks.into_iter().map(way).collect() }
+}
+
 pub struct Page {
     root: ContainerVisual,
     above: ContainerVisual,
@@ -249,6 +265,8 @@ pub struct Page {
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
+    /// The weather that plays; without a film if it could not be made, which is not worth a second try.
+    scene: Option<(Rect, Look, Option<Film>)>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
@@ -278,6 +296,7 @@ impl Page {
             caret: None,
             wave: None,
             marquee: None,
+            scene: None,
             sprites: HashMap::new(),
             gone: vec![],
             turned: false,
@@ -404,6 +423,30 @@ impl Page {
             None => {
                 if let Some(w) = self.wave.take() {
                     self.drop_part(&w.2.visual);
+                }
+            }
+        }
+        match self.out.scene {
+            Some((r, sky, day, wind)) => {
+                let (at, look) = (px(r, k), Look::new(sky, day, wind, (r.w, r.h), k));
+                if self.scene.as_ref().is_none_or(|s| s.0 != at || s.1 != look || s.2.as_ref().is_some_and(Film::stale)) {
+                    let fresh = self.scene.is_none();
+                    if let Some(f) = self.scene.take().and_then(|s| s.2) {
+                        self.drop_part(&f.visual);
+                    }
+                    let stills = scene::build(&look).into_iter().map(still).collect::<Vec<_>>();
+                    // The first one comes together with the panel, another weather takes its place softly.
+                    let time = if fresh { Duration::ZERO } else { cx.motion.content_in() * 2 };
+                    let film = Film::new(cx.gfx, at, scene::MELT, &stills, cx.motion.follow().is_some(), time).ok();
+                    if let Some(f) = &film {
+                        kids.InsertAtBottom(&f.visual)?;
+                    }
+                    self.scene = Some((at, look, film));
+                }
+            }
+            None => {
+                if let Some(f) = self.scene.take().and_then(|s| s.2) {
+                    self.drop_part(&f.visual);
                 }
             }
         }

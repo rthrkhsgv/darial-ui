@@ -24,6 +24,7 @@ The first version under its own name, built on Smooth 0.6.
 - Reminders in Telegram, through a bot of your own, and one message in the evening about the next day.
 - A backup of settings, notes, calendar and cities in one file.
 - The planet and the calendar follow the pointer at once, however many cities there are.
+- The weather moves: sun, moon and stars, clouds, rain, snow, fog and lightning behind the forecast, aslant when it blows. The graphics card does it, and only while the panel is open.
 - Signs for Wi-Fi, sound and the battery that can be read on the bar and follow every change, and a larger main panel when the interface is small.
 - The first start asks for the language and for what should lie on the desktop.
 - Georgian, Armenian and a beginning of Ossetian.

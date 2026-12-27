@@ -69,6 +69,8 @@ strip = false
 incremental = true
 
 # These draw with the processor.
+[profile.release.package.smooth-core]
+opt-level = 3
 [profile.release.package.smooth-desk]
 opt-level = 3
 [profile.release.package.tiny-skia]

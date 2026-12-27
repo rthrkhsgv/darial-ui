@@ -2,6 +2,7 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::color::{rgb, Color};
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
@@ -19,7 +20,7 @@ pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
-        What::Weather => (400.0, 376.0),
+        What::Weather => (400.0, (DAYS + DAY_ROW * 5.0 + 12.0).min(max)),
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
@@ -59,7 +60,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let i = match w {
-        What::Weather => return weather(ui, a),
+        What::Weather => return weather(ui),
         What::Windows(id) => return app_windows(ui, id),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
@@ -199,47 +200,90 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     }
 }
 
-fn weather(ui: &mut Ui, mut a: Rect) {
+/// How tall the sky is at the top of the weather, and where the days begin.
+const SKY: f32 = 170.0;
+const DAYS: f32 = 342.0;
+const DAY_ROW: f32 = 28.0;
+
+/// The colour of a temperature, from violet frost to red heat.
+fn warmth(t: f32) -> Color {
+    const AT: [(f32, u32); 7] = [(-20.0, 0x8f7bff), (-8.0, 0x5b8dff), (2.0, 0x4cc2ff), (11.0, 0x4bd3a0), (19.0, 0xffd45e), (27.0, 0xff9f4a), (35.0, 0xff5f57)];
+    let n = AT.iter().position(|a| a.0 > t).unwrap_or(AT.len() - 1).max(1);
+    let (a, b) = (AT[n - 1], AT[n]);
+    rgb(a.1).mix(rgb(b.1), ((t - a.0) / (b.0 - a.0)).clamp(0.0, 1.0))
+}
+
+fn weather(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let Some(w) = &st.weather else { return };
+    let all = ui.p.area();
+    ui.out.scene = Some((rect(0.0, 0.0, all.w, SKY), w.sky, w.day, w.wind));
     let town = st.cfg.weather.town.as_ref().map_or("", |t| t.name.as_str());
-    let mut h = a.cut_top(64.0);
-    ui.p.text(sky_glyph(w.sky, w.day), h.cut_left(60.0), Ui::style(42.0, 400, c.text, smooth_compose::Align::Left));
-    h.cut_left(8.0);
-    ui.text(&degrees(st, w.temp), h.cut_left(84.0), 38.0, 600, c.text);
-    ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), 15.0, 600, c.text);
-    ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), 12.5, 400, c.dim);
-    a.cut_top(8.0);
-    let row = a.cut_top(24.0).columns(3, 4.0);
-    for (r, (l, v)) in
-        row.into_iter().zip([(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))), (tr("Humidity"), smooth_core::i18n::percent(w.humidity.round()))])
-    {
-        let lw = ui.p.measure(l, 12.0, 400) + 5.0;
-        ui.text(l, r, 12.0, 400, c.faint);
-        ui.text(&v, rect(r.x + lw, r.y, r.w - lw, r.h), 12.0, 600, c.dim);
+    // White on every sky. A soft double below keeps it readable while clouds pass.
+    let put = |ui: &Ui, s: &str, r: Rect, size: f32, weight: u16| {
+        ui.text(s, r.offset(0.0, 1.2), size, weight, Color::BLACK.alpha(0.30));
+        ui.text(s, r, size, weight, Color::WHITE);
+    };
+    put(ui, town, rect(20.0, 15.0, 220.0, 22.0), 15.0, 600);
+    put(ui, &degrees(st, w.temp), rect(18.0, 35.0, 220.0, 64.0), 54.0, 600);
+    let today = w.days.first().map_or(String::new(), |d| format!("   ↑{}  ↓{}", degrees(st, d.2), degrees(st, d.1)));
+    put(ui, &format!("{}{today}", sky_name(w.sky)), rect(20.0, 100.0, 300.0, 20.0), 13.5, 600);
+
+    let mut a = rect(PAD, 144.0, all.w - PAD * 2.0, all.h - 144.0 - 14.0);
+    let facts = [(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))), (tr("Humidity"), smooth_core::i18n::percent(w.humidity.round()))];
+    for (r, (l, v)) in a.cut_top(48.0).columns(3, 8.0).into_iter().zip(facts) {
+        ui.p.fill(r, 14.0, if c.dark { c.card } else { Color::WHITE.alpha(0.62) });
+        ui.center(l, rect(r.x + 4.0, r.y + 6.0, r.w - 8.0, 16.0), 11.5, 400, c.dim);
+        ui.center(&v, rect(r.x + 4.0, r.y + 22.0, r.w - 8.0, 20.0), 14.5, 600, c.text);
     }
     a.cut_top(10.0);
-    let hours = a.cut_top(92.0);
-    ui.card(hours);
-    for (r, (h, t, s, rain)) in hours.inset(8.0, 8.0).columns(7, 0.0).into_iter().zip(w.hours.iter().step_by(2)) {
-        ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), 10.8, 400, c.faint);
-        ui.p.text(sky_glyph(*s, (6..21).contains(h)), rect(r.x, r.y + 18.0, r.w, 24.0), Ui::style(17.0, 400, c.text, smooth_compose::Align::Center));
-        ui.center(&degrees(st, *t), rect(r.x, r.y + 43.0, r.w, 18.0), 13.0, 600, c.text);
-        ui.center(&if *rain >= 10.0 { smooth_core::i18n::percent(rain.round()) } else { String::new() }, rect(r.x, r.y + 61.0, r.w, 14.0), 10.5, 400, c.accent);
+    let card = a.cut_top(130.0);
+    ui.card(card);
+    let hours: Vec<_> = w.hours.iter().step_by(2).take(7).collect();
+    let cells = card.inset(8.0, 9.0).columns(7, 0.0);
+    let (lo, hi) = hours.iter().fold((f32::MAX, f32::MIN), |m, h| (m.0.min(h.1), m.1.max(h.1)));
+    for (r, (h, t, s, rain)) in cells.iter().zip(&hours) {
+        ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), 11.0, 400, c.dim);
+        ui.sky(rect(r.x, r.y + 19.0, r.w, 24.0).center(24.0, 24.0), *s, (6..21).contains(h));
+        ui.center(&degrees(st, *t), rect(r.x, r.y + 46.0, r.w, 18.0), 13.5, 600, c.text);
+        if *rain >= 10.0 {
+            ui.center(&smooth_core::i18n::percent(rain.round()), rect(r.x, r.y + 98.0, r.w, 14.0), 11.0, 600, if c.dark { rgb(0x6cb6ff) } else { rgb(0x1f6fd0) });
+        }
     }
-    a.cut_top(10.0);
-    let (lo, hi) = w.days.iter().take(5).fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d.1), m.1.max(d.2)));
-    for (n, (d, l, h, s)) in w.days.iter().take(5).enumerate() {
-        let mut r = a.cut_top(27.0);
+    if let ([first, .., last], true) = (&cells[..], hours.len() == 7) {
+        // Hardly any change is shown as such, not as mountains.
+        let k = (hi - lo).max(4.0);
+        let values: Vec<f32> = hours.iter().map(|h| 0.5 + (h.1 - (lo + hi) / 2.0) / k * 0.86).collect();
+        // Where no rain is expected there is more room.
+        let high = if hours.iter().any(|h| h.3 >= 10.0) { 26.0 } else { 40.0 };
+        let line = rect(first.cx(), first.y + 68.0, last.cx() - first.cx(), high);
+        ui.p.chart(line, &values, 2.2, warmth((lo + hi) / 2.0), true);
+        for (r, v) in cells.iter().zip(&values) {
+            ui.p.circle(r.cx(), line.bottom() - v * line.h, 2.4, c.text);
+        }
+    }
+    a = rect(a.x, DAYS, a.w, all.h - DAYS - 12.0);
+    let days: Vec<_> = w.days.iter().take(5.min((a.h / DAY_ROW) as usize)).collect();
+    let (lo, hi) = days.iter().fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d.1), m.1.max(d.2)));
+    for (n, (d, l, h, s)) in days.into_iter().enumerate() {
+        let mut r = a.cut_top(DAY_ROW);
         let name = if n == 0 { tr("Today").to_string() } else { capital(weekday(d.weekday())) };
-        ui.text(&name, r.cut_left(108.0), 13.0, 400, c.text);
-        ui.p.text(sky_glyph(*s, true), r.cut_left(34.0), Ui::style(15.0, 400, c.text, smooth_compose::Align::Center));
+        ui.text(&name, r.cut_left(106.0), 13.0, if n == 0 { 600 } else { 400 }, c.text);
+        ui.sky(r.cut_left(30.0).center(22.0, 22.0), *s, true);
         ui.right(&degrees(st, *l), r.cut_left(38.0), 12.5, 400, c.dim);
-        ui.right(&degrees(st, *h), r.cut_right(36.0), 12.5, 600, c.text);
-        let b = rect(r.x + 10.0, r.cy() - 2.5, r.w - 14.0, 5.0);
+        ui.right(&degrees(st, *h), r.cut_right(36.0), 13.0, 600, c.text);
+        let b = rect(r.x + 10.0, r.cy() - 3.0, r.w - 14.0, 6.0);
         let k = (hi - lo).max(1.0);
-        ui.p.fill(b, 2.5, c.track);
-        ui.p.fill_gradient(rect(b.x + b.w * (l - lo) / k, b.y, (b.w * (h - l) / k).max(5.0), 5.0), 2.5, &[(0.0, c.accent), (1.0, c.warn)], true);
+        let on = |t: f32| b.x + b.w * ((t - lo) / k).clamp(0.0, 1.0);
+        ui.p.fill(b, 3.0, c.track);
+        let wide = (on(*h) - on(*l)).max(8.0);
+        ui.p.fill_gradient(rect(on(*l).min(b.right() - wide), b.y, wide, b.h), 3.0, &[(0.0, warmth(*l)), (0.5, warmth((l + h) / 2.0)), (1.0, warmth(*h))], true);
+        if n == 0 {
+            // Where between the two it is now.
+            let x = on(w.temp).clamp(b.x + 4.0, b.right() - 4.0);
+            ui.p.circle(x, b.cy(), 6.0, c.solid);
+            ui.p.circle(x, b.cy(), 4.0, c.text);
+        }
     }
 }
 fn sky_name(s: smooth_core::feeds::Sky) -> &'static str {
@@ -452,8 +496,8 @@ fn news_list(ui: &mut Ui, mut a: Rect) {
             }
             if p.video {
                 let mid = pic.center(28.0, 28.0);
-                ui.p.circle(mid.cx(), mid.cy(), 14.0, smooth_core::color::Color::BLACK.alpha(0.55));
-                ui.p.icon(g::PLAY, mid, 12.0, smooth_core::color::Color::WHITE);
+                ui.p.circle(mid.cx(), mid.cy(), 14.0, Color::BLACK.alpha(0.55));
+                ui.p.icon(g::PLAY, mid, 12.0, Color::WHITE);
             }
         }
         let mut head = q.cut_top(18.0);
@@ -833,6 +877,12 @@ pub fn body(ui: &mut Ui, w: &What) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn warmth_goes_from_frost_to_heat() {
+        assert_eq!((warmth(-60.0).hex(), warmth(60.0).hex()), (rgb(0x8f7bff).hex(), rgb(0xff5f57).hex()));
+        assert_eq!(warmth(2.0).hex(), rgb(0x4cc2ff).hex());
+        assert!(warmth(35.0).r > warmth(10.0).r && warmth(-10.0).b > warmth(20.0).b);
+    }
 
     fn example() -> State {
         let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

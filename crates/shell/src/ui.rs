@@ -2,7 +2,8 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
+use smooth_core::feeds::Sky;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -169,6 +170,8 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
+    /// The weather as a moving picture behind everything: the sky, whether it is day, the wind in km/h.
+    pub scene: Option<(Rect, Sky, bool, f32)>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
@@ -190,6 +193,7 @@ impl Out {
         self.caret = self.caret.map(z);
         self.ring = self.ring.map(|(r, q)| (z(r), q * k));
         self.wave = self.wave.map(|(r, c)| (z(r), c));
+        self.scene = self.scene.map(|(r, s, d, w)| (z(r), s, d, w));
         self.marquee = self.marquee.map(|(r, t, s)| (z(r), t, TextStyle { size: s.size * k, ..s }));
         self
     }
@@ -296,6 +300,76 @@ impl<'a, 'p> Ui<'a, 'p> {
             // A gap around it, so that it stands off the charge.
             self.p.lines(&bolt, true, 3.0, c.solid);
             self.p.lines(&bolt, true, 0.5, c.text);
+        }
+    }
+    fn cloud(&self, x: f32, y: f32, k: f32, col: Color) {
+        for (dx, dy, r) in [(-3.7, 1.7, 3.2), (0.5, -1.0, 4.6), (4.7, 1.6, 3.3)] {
+            self.p.circle(x + dx * k, y + dy * k, r * k, col);
+        }
+        self.p.fill(rect(x - 6.9 * k, y + 0.9 * k, 14.9 * k, 4.0 * k), 2.0 * k, col);
+    }
+    fn sun(&self, x: f32, y: f32, k: f32) {
+        let col = rgb(0xffc53d);
+        self.p.circle(x, y, 4.3 * k, col);
+        for i in 0..8 {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / 8.0).sin_cos();
+            self.p.lines(&[(x + s * 6.6 * k, y + c * 6.6 * k), (x + s * 8.5 * k, y + c * 8.5 * k)], false, 1.7 * k, col);
+        }
+    }
+    fn moon(&self, x: f32, y: f32, k: f32) {
+        // Along the outer edge and back along the inner one.
+        let on = |cx: f32, cy: f32, r: f32, a: f32| (x + (cx + r * a.cos()) * k, y + (cy + r * a.sin()) * k);
+        let outer = (0..=20).map(|i| on(0.0, 0.0, 6.6, 0.35 + i as f32 / 20.0 * 4.02));
+        let inner = (0..=16).map(|i| on(2.9, -2.6, 5.3, 4.02 - i as f32 / 16.0 * 3.32));
+        let all: Vec<_> = outer.chain(inner).collect();
+        self.p.lines(&all, true, 0.8 * k, if self.c.dark { rgb(0xd5defa) } else { rgb(0x7f8fc4) });
+    }
+    /// What the weather is like.
+    pub fn sky(&self, r: Rect, s: Sky, day: bool) {
+        let dark = self.c.dark;
+        let k = r.w.min(r.h) / 20.0;
+        let (x, y) = (r.cx(), r.cy());
+        let front = if dark { rgb(0xe3eaf5) } else { rgb(0x8fa2bc) };
+        let back = if dark { rgb(0x8d9cb5) } else { rgb(0xb9c6d8) };
+        let water = if dark { rgb(0x62b0ff) } else { rgb(0x2b7de0) };
+        let drop = |dx: f32, long: f32| self.p.lines(&[(x + dx * k, y + 4.6 * k), (x + (dx - long * 0.35) * k, y + (4.6 + long) * k)], false, 1.7 * k, water);
+        match s {
+            Sky::Clear if day => self.sun(x, y, k),
+            Sky::Clear => self.moon(x, y, k * 1.12),
+            Sky::Partly => {
+                if day {
+                    self.sun(x + 3.4 * k, y - 3.3 * k, k * 0.78);
+                } else {
+                    self.moon(x + 4.0 * k, y - 3.6 * k, k * 0.80);
+                }
+                self.cloud(x - 1.5 * k, y + 2.9 * k, k * 0.88, front);
+            }
+            Sky::Cloudy => {
+                self.cloud(x + 3.2 * k, y - 3.0 * k, k * 0.68, back);
+                self.cloud(x - 1.0 * k, y + 1.8 * k, k * 0.98, front);
+            }
+            Sky::Fog => {
+                for (dy, a, b) in [(-5.4, -4.6, 5.6), (-1.8, -7.6, 3.4), (1.8, -4.0, 7.6), (5.4, -6.4, 4.0)] {
+                    self.p.lines(&[(x + a * k, y + dy * k), (x + b * k, y + dy * k)], false, 1.9 * k, front);
+                }
+            }
+            Sky::Rain => {
+                self.cloud(x, y - 2.9 * k, k * 0.96, front);
+                [-4.0, 0.6, 5.0].into_iter().zip([3.0, 4.2, 3.0]).for_each(|(d, l)| drop(d, l));
+            }
+            Sky::Snow => {
+                self.cloud(x, y - 2.9 * k, k * 0.96, front);
+                for (dx, dy) in [(-4.2, 5.2), (0.2, 7.6), (4.4, 5.2)] {
+                    self.p.circle(x + dx * k, y + dy * k, 1.35 * k, if dark { Color::WHITE } else { water });
+                }
+            }
+            Sky::Storm => {
+                self.cloud(x, y - 2.9 * k, k * 0.96, front);
+                let bolt = [(1.6, 1.4), (-2.4, 5.6), (0.0, 5.6), (-1.2, 9.2), (3.0, 4.4), (0.7, 4.4)].map(|p| (x + p.0 * k, y + p.1 * k));
+                self.p.lines(&bolt, true, 0.8 * k, rgb(0xffc53d));
+                drop(-4.4, 3.0);
+                drop(6.0, 3.0);
+            }
         }
     }
     /// Waves above a dot, as many lit as the signal is strong. `online`: the network leads to the internet.
