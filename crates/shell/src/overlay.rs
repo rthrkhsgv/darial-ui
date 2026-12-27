@@ -582,7 +582,8 @@ impl Overlay {
         let dock = self.island(Island::Apps).filter(|_| self.side.shows(Island::Apps)).unwrap_or(rect(self.ctx.w / 2.0, self.ctx.h, 0.0, 0.0));
         let home = |h: isize| {
             let r = *st.places.get(&h)?;
-            let small = st.chosen != Some(h) && st.wins.iter().any(|w| w.hwnd == h && w.minimized);
+            // All of them, when the desktop was.
+            let small = st.chosen == Some(DESKTOP) || st.chosen != Some(h) && st.wins.iter().any(|w| w.hwnd == h && w.minimized);
             Some(px(if small { rect(dock.cx() - 24.0, dock.cy() - 12.0, 48.0, 48.0 * r.h / r.w) } else { r }, k))
         };
         if self.sheet.as_ref().is_some_and(|s| s.what == What::Overview) {

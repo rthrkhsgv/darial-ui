@@ -376,6 +376,13 @@ pub fn close(h: isize) {
 pub fn hung(h: isize) -> bool {
     unsafe { IsHungAppWindow(hwnd(h)).as_bool() }
 }
+/// Give the keyboard to the desktop.
+pub fn front_desktop() {
+    let h = unsafe { GetShellWindow() };
+    if !h.is_invalid() {
+        crate::util::foreground(h);
+    }
+}
 /// The process that draws the desktop.
 pub fn is_shell(pid: u32) -> bool {
     let mut p = 0;

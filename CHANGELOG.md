@@ -15,6 +15,7 @@ The first version under its own name, built on Smooth 0.6.
 - Glass tiles instead of desktop icons. Drag a band around several to choose them.
 - Rates of currencies and coins, football matches, and news from public Telegram channels on the bar.
 - All windows at once on Win+Tab; minimised windows look as they were.
+- The desktop is one of the cards in Alt+Tab and Win+Tab: choose it and all windows are minimised. Alt+Shift+Tab goes there at once.
 - Explorer in the colours of the bar.
 - A choice of typefaces, and Yandex among the search engines.
 - Black cursors: Classic, Gorge, Facets, Drop, and Bibata Modern Classic. Your own come back with one click.

@@ -2,7 +2,7 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::i18n::tr;
-use smooth_core::rect;
+use smooth_core::{rect, Rect};
 
 const PAD: f32 = 16.0;
 const HEAD: f32 = 32.0;
@@ -55,7 +55,12 @@ pub fn draw(ui: &mut Ui) {
     let (cols, w, h) = grid(st.switch.len(), ui.ctx);
     let left = a.cx() - cols as f32 * w / 2.0;
     for (i, hwnd) in st.switch.iter().enumerate() {
-        let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
+        let win = st.wins.iter().find(|x| x.hwnd == *hwnd);
+        let title = match win {
+            Some(w) => w.title.as_str(),
+            None if *hwnd == DESKTOP => tr("Desktop"),
+            None => continue,
+        };
         let id = st.owner.get(hwnd).cloned().unwrap_or_default();
         let (x, y) = cell(i, st.switch.len(), cols);
         let r = rect(left + x * w, a.y + y * h, w, h).inset(4.0, 4.0);
@@ -63,23 +68,42 @@ pub fn draw(ui: &mut Ui) {
         if on {
             ui.out.ring = Some((r, 16.0));
         }
-        let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
+        let s = ui.spot(r, title, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         s.glow = None;
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
-        ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
+        let sign = t.cut_left(18.0);
+        match win {
+            Some(_) => ui.picture(&IconRef::App(id.clone()), sign.center(17.0, 17.0)),
+            None => ui.p.icon(g::SCREEN, sign, 14.0, if on { c.text } else { c.dim }),
+        }
         t.cut_left(7.0);
         if i < 9 {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
         }
-        ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+        ui.text(title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
         ui.p.fill(shot, 11.0, c.card);
+        let Some(win) = win else {
+            desktop(ui, shot, 11.0);
+            continue;
+        };
         if win.minimized {
             // The window manager keeps the last picture of it, which covers this. One that was never open has none.
             ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
         }
         ui.out.thumbs.push((*hwnd, shot));
+    }
+}
+
+/// The desktop in small, for the switcher and the overview.
+pub fn desktop(ui: &Ui, r: Rect, radius: f32) {
+    match ui.st.backs.get(&ui.ctx.monitor) {
+        Some(b) => ui.p.image(b, r, radius, 1.0),
+        None => {
+            let side = (r.h * 0.3).clamp(20.0, 64.0);
+            ui.p.icon(g::SCREEN, r.center(side * 1.4, side * 1.4), side, ui.c.dim);
+        }
     }
 }
 
@@ -111,6 +135,23 @@ mod tests {
         })
         .unwrap();
         assert_eq!(shown, [1, 2]);
+    }
+
+    #[test]
+    fn the_desktop_is_one_of_them() {
+        let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        assert_eq!(st.round(), [DESKTOP]);
+        for hwnd in [1, 2] {
+            st.wins.push(smooth_platform::wins::Win { hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized: hwnd == 2, monitor: 0 });
+        }
+        // One step back is the desktop, and from there one step on is the window used last.
+        assert_eq!(st.round(), [1, 2, DESKTOP]);
+        st.wins[0].minimized = true;
+        assert_eq!(st.round(), [DESKTOP, 1, 2]);
+        assert!(st.finds_desktop());
+        st.drafts.entry(Field::Filter).or_default().insert("xyz");
+        assert!(!st.finds_desktop());
     }
 
     #[test]

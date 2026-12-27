@@ -68,6 +68,8 @@ pub enum Tick {
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
+    /// Whether the windows made way for the desktop.
+    Bare,
     /// The parts on the desktop are as the settings want them.
     Parts,
     /// Whether a click on its icon brought an app back.
@@ -239,6 +241,8 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
+    /// How many windows were open when the desktop was asked for.
+    pub open_before: usize,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
@@ -363,6 +367,7 @@ impl App {
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
+            open_before: 0,
             pasting: None,
             flight: None,
             shots: Default::default(),
@@ -681,6 +686,7 @@ impl App {
             }
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::Bare => self.bared(),
             Tick::Waking => self.woken(),
             Tick::Parts => self.parts(),
             Tick::Apps => {

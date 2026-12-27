@@ -28,8 +28,33 @@ pub struct At {
 impl App {
     pub fn show_desktop(&mut self) {
         self.close(false);
+        self.cancel(Tick::Bare);
         if !taskbar::toggle_desktop() {
             self.say(tr("Show desktop"), tr("That did not work"));
+        }
+    }
+    /// Go to a window, or to the desktop.
+    pub fn go_to(&mut self, h: isize) {
+        self.cancel(Tick::Bare);
+        if h != DESKTOP {
+            return wins::activate(h);
+        }
+        self.windows();
+        self.open_before = self.st.wins.iter().filter(|w| !w.minimized).count();
+        if self.open_before == 0 {
+            return wins::front_desktop();
+        }
+        if taskbar::toggle_desktop() {
+            self.after(Tick::Bare, 700);
+        } else {
+            self.say(tr("Show desktop"), tr("That did not work"));
+        }
+    }
+    /// Explorer only knows a switch between the desktop and the windows. When it brought windows back instead, once more.
+    pub fn bared(&mut self) {
+        self.windows();
+        if self.st.wins.iter().filter(|w| !w.minimized).count() > self.open_before {
+            taskbar::toggle_desktop();
         }
     }
     pub fn act(&mut self, a: Act, at: At) {
@@ -166,9 +191,10 @@ impl App {
             Act::Window(h) => {
                 self.st.chosen = Some(h);
                 self.close(false);
-                wins::activate(h);
+                self.go_to(h);
             }
             Act::ShowDesktop => self.show_desktop(),
+            Act::CloseWindow(DESKTOP) => {}
             Act::CloseWindow(h) => {
                 wins::close(h);
                 self.st.wins.retain(|x| x.hwnd != h);

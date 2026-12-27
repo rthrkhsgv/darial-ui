@@ -56,19 +56,41 @@ pub fn draw(ui: &mut Ui) {
     }
 
     let list: Vec<&Win> = listed(st).into_iter().filter(|w| st.places.contains_key(&w.hwnd)).collect();
-    if list.is_empty() {
+    let bare = st.finds_desktop();
+    if list.is_empty() && !bare {
         ui.p.icon(g::WINDOW, rect(a.x, a.cy() - 40.0, a.w, 30.0), 26.0, WHITE.alpha(0.55));
-        return ui.center(if st.draft(Field::Filter).is_empty() { tr("No windows") } else { tr("Nothing matches") }, rect(a.x, a.cy(), a.w, 24.0), 14.0, 600, WHITE.alpha(0.8));
+        return ui.center(tr("Nothing matches"), rect(a.x, a.cy(), a.w, 24.0), 14.0, 600, WHITE.alpha(0.8));
     }
-    let places: Vec<Rect> = list.iter().map(|w| st.places[&w.hwnd]).collect();
+    let mut places: Vec<Rect> = list.iter().map(|w| st.places[&w.hwnd]).collect();
+    if bare {
+        // After all the windows, and small, so that they keep their size.
+        let (w, h) = (ui.ctx.w, ui.ctx.h);
+        places.push(rect(w * 2.0, h * 2.0, w * 0.4, h * 0.4));
+    }
     let spread = expose(&places, ui.ctx.h, a, NAME, GAP, BIGGEST);
     for (w, r) in list.iter().zip(&spread) {
         window(ui, w, *r);
+    }
+    if let Some(r) = spread.get(list.len()) {
+        desktop(ui, *r);
     }
     // The one on top on the desktop lies on top on the way as well, so it comes last. A minimised one
     // is only asked for its picture when we have none ourselves.
     let live = |w: &Win| !w.minimized || !st.snaps.contains_key(&w.hwnd);
     ui.out.thumbs.extend(list.iter().zip(&spread).rev().filter(|(w, _)| live(w)).map(|(w, r)| (w.hwnd, *r)));
+}
+
+/// A card like that of a window; behind it all of them step aside.
+fn desktop(ui: &mut Ui, r: Rect) {
+    super::switcher::desktop(ui, r, 9.0);
+    ui.p.stroke(r, 9.0, 1.0, WHITE.alpha(0.35));
+    let on = ui.st.bare();
+    ui.spot(r.inset(-7.0, -7.0), tr("Desktop"), 15.0, Act::Window(DESKTOP)).role = Role::Radio(on);
+    let words = ui.p.measure(tr("Desktop"), 12.5, 600).min(r.w.max(150.0) - 28.0).ceil() + 2.0;
+    let mut n = rect(r.cx() - (words + 28.0) / 2.0, r.bottom() + 9.0, words + 28.0, 24.0);
+    ui.p.icon(g::SCREEN, n.cut_left(20.0), 15.0, WHITE.alpha(0.92));
+    n.cut_left(8.0);
+    ui.text(tr("Desktop"), n, 12.5, 600, WHITE.alpha(0.92));
 }
 
 fn window(ui: &mut Ui, w: &Win, r: Rect) {
@@ -125,4 +147,25 @@ fn desks(ui: &mut Ui, a: Rect) {
     let r = rect(x, a.y + 2.0, 32.0, 32.0);
     ui.p.icon(g::ADD, r, 13.0, WHITE.alpha(0.8));
     ui.spot(r, tr("New desktop"), 16.0, Act::NewDesk);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The card of the desktop goes after all the windows, and does not make them small.
+    #[test]
+    fn the_desktop_comes_last() {
+        let (w, h) = (1920.0, 1080.0);
+        let area = rect(41.0, 80.0, w - 82.0, h - 180.0);
+        for n in 1..14 {
+            let wins: Vec<Rect> = (0..n).map(|i| rect(i as f32 * 90.0, (i % 4) as f32 * 120.0, 1200.0, 800.0)).collect();
+            let alone = expose(&wins, h, area, NAME, GAP, BIGGEST);
+            let all: Vec<Rect> = wins.into_iter().chain([rect(w * 2.0, h * 2.0, w * 0.4, h * 0.4)]).collect();
+            let v = expose(&all, h, area, NAME, GAP, BIGGEST);
+            let d = v[n];
+            assert!(v[..n].iter().all(|r| r.cy() < d.cy() + 1.0 && (r.right() <= d.x || r.bottom() <= d.y)), "{n}");
+            assert!(d.x >= area.x - 1.0 && d.right() <= area.right() + 1.0 && d.bottom() <= area.bottom() + 1.0, "{n}");
+            assert!(d.w > 100.0 && v[0].w > alone[0].w * 0.6, "{n}: {} {}", v[0].w, alone[0].w);
+        }
+    }
 }

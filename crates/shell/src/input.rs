@@ -854,7 +854,7 @@ impl App {
                 return;
             }
             VK_RETURN if self.focus.is_none() && self.panel() == Some(&What::Overview) => {
-                let first = crate::views::overview::listed(&self.st).first().map(|w| w.hwnd);
+                let first = crate::views::overview::listed(&self.st).first().map(|w| w.hwnd).or(self.st.finds_desktop().then_some(DESKTOP));
                 if let Some(h) = first.filter(|_| !self.st.draft(Field::Filter).trim().is_empty()) {
                     self.act(Act::Window(h), self.keyboard());
                 }
@@ -1115,7 +1115,7 @@ impl App {
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {
                     self.windows();
-                    self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+                    self.switch_all = self.st.round();
                     self.st.switch = self.switch_all.clone();
                     self.st.selected = 0;
                     self.st.drafts.remove(&Field::Filter);
@@ -1130,7 +1130,7 @@ impl App {
                 let to = self.st.switch.get(self.st.selected).copied();
                 self.end_switch(to.is_none());
                 if let Some(h) = to {
-                    wins::activate(h);
+                    self.go_to(h);
                 }
             }
         }
@@ -1192,7 +1192,7 @@ impl App {
             VK_RIGHT => return self.choose(1),
             VK_UP | VK_DOWN => return self.go_switcher(if k == VK_UP { -1.0 } else { 1.0 }),
             VK_DELETE => {
-                if let Some(h) = self.st.switch.get(self.st.selected).copied() {
+                if let Some(h) = self.st.switch.get(self.st.selected).copied().filter(|h| *h != DESKTOP) {
                     wins::close(h);
                     self.st.wins.retain(|x| x.hwnd != h);
                     self.st.switch.retain(|x| *x != h);
@@ -1238,6 +1238,9 @@ impl App {
         let q = self.st.draft(Field::Filter).trim().to_string();
         let st = &self.st;
         let fits = |h: &isize| {
+            if *h == DESKTOP {
+                return st.finds_desktop();
+            }
             let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) else { return false };
             let app = st.owner.get(h).map(|o| st.app_name(o)).unwrap_or_default();
             q.is_empty() || smooth_core::search::score(&q, &app).max(smooth_core::search::score(&q, &w.title)).is_some()

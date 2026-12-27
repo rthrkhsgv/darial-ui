@@ -558,7 +558,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     }
     st.active = 21;
     st.attention.insert(61);
-    st.switch = st.wins.iter().map(|w| w.hwnd).collect();
+    st.switch = st.round();
     st.selected = 1;
     let mut cover = vec![];
     for y in 0..96u32 {

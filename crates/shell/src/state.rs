@@ -382,6 +382,9 @@ pub enum Pill {
     Idle,
 }
 
+/// Stands among the windows of the switcher and of the overview for the desktop. No window has this number.
+pub const DESKTOP: isize = -1;
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -625,6 +628,21 @@ impl State {
     pub fn newest(&self) -> usize {
         let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
         self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
+    }
+    /// Nothing but the desktop is to be seen.
+    pub fn bare(&self) -> bool {
+        self.wins.iter().all(|w| w.minimized)
+    }
+    /// The windows as Alt+Tab goes through them, the last used first. The desktop comes last, or first when one is there.
+    pub fn round(&self) -> Vec<isize> {
+        let mut v: Vec<isize> = self.wins.iter().map(|w| w.hwnd).collect();
+        v.insert(if self.bare() { 0 } else { v.len() }, DESKTOP);
+        v
+    }
+    /// Does the search of the switcher or the overview mean the desktop?
+    pub fn finds_desktop(&self) -> bool {
+        let q = self.draft(Field::Filter).trim();
+        q.is_empty() || smooth_core::search::score(q, smooth_core::i18n::tr("Desktop")).is_some()
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
