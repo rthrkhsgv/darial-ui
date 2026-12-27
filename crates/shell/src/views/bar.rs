@@ -312,11 +312,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.icon(g::CAMERA, 13.0, c.good);
                     f.gap(7.0);
                 }
-                f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-                f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                let n = &st.net;
+                if n.wireless || n.name.is_empty() {
+                    f.add(SIGN_W, |ui, r| ui.wifi(r, (!n.name.is_empty()).then_some(n.bars), n.online));
+                } else {
+                    f.icon(g::ETHERNET, 17.0, if n.online { c.accent } else { c.dim });
+                }
+                f.gap(9.0);
+                f.add(SIGN_W, |ui, r| ui.sound(r, st.sound.volume, st.sound.muted));
                 if let Some(b) = &st.battery {
-                    f.gap(8.0);
+                    f.gap(9.0);
                     f.add(BATTERY_W, |ui, r| ui.battery(r, b));
                     f.gap(5.0);
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 13.5, 600, c.text);
@@ -771,7 +776,7 @@ fn pill(f: &mut Flow, st: &State) {
         Pill::Volume => {
             let v = if st.sound.muted { 0.0 } else { st.sound.volume };
             f.gap(16.0);
-            f.icon(volume_glyph(st), 16.0, c.text);
+            f.add(SIGN_W, |ui, r| ui.sound(r, st.sound.volume, st.sound.muted));
             f.gap(12.0);
             f.add(130.0, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);

@@ -203,6 +203,12 @@ pub struct Ui<'a, 'p> {
     pub ctx: Ctx,
 }
 
+/// How bright the `i`th of the three waves of a speaker is.
+fn wave(volume: f32, i: usize) -> f32 {
+    (volume * 3.0 - i as f32).clamp(0.0, 1.0)
+}
+/// Room for `Ui::wifi` and `Ui::sound`.
+pub const SIGN_W: f32 = 20.0;
 /// Room for `Ui::battery`.
 pub const BATTERY_W: f32 = 28.0;
 
@@ -290,6 +296,53 @@ impl<'a, 'p> Ui<'a, 'p> {
             // A gap around it, so that it stands off the charge.
             self.p.lines(&bolt, true, 3.0, c.solid);
             self.p.lines(&bolt, true, 0.5, c.text);
+        }
+    }
+    /// Waves above a dot, as many lit as the signal is strong. `online`: the network leads to the internet.
+    pub fn wifi(&self, r: Rect, bars: Option<u8>, online: bool) {
+        let c = self.c;
+        // Opaque, or it would show where shapes overlap.
+        let grey = c.solid.mix(c.text, 0.62);
+        let (x, y) = (r.cx(), r.cy() + 5.6);
+        for (i, q) in [4.6, 8.3, 12.0].into_iter().enumerate() {
+            let lit = bars.is_some_and(|b| b as usize >= i + 2);
+            let col = match () {
+                _ if !lit => c.faint.alpha(c.faint.a * 0.7),
+                _ if online => c.accent,
+                _ => grey,
+            };
+            self.p.arc(x, y, q, 2.1, -0.118, 0.118, col);
+        }
+        self.p.circle(x, y, 1.9, if online && bars.is_some() { c.text } else { grey });
+        if bars.is_none() {
+            let line = [(r.cx() - 7.0, r.cy() - 6.5), (r.cx() + 7.0, r.cy() + 6.5)];
+            self.p.lines(&line, false, 5.0, c.solid);
+            self.p.lines(&line, false, 2.0, c.bad);
+        } else if !online {
+            let (x, y) = (r.cx() + 7.5, r.cy() + 4.6);
+            self.p.circle(x, y, 4.4, c.solid);
+            self.p.circle(x, y, 2.8, c.warn);
+        }
+    }
+    /// A speaker whose waves come up one after the other with the volume.
+    pub fn sound(&self, r: Rect, volume: f32, muted: bool) {
+        let c = self.c;
+        let (x, y) = (r.cx() - 10.0, r.cy());
+        let cone = [(1.0, -2.3), (3.6, -2.3), (7.2, -5.3), (7.2, 5.3), (3.6, 2.3), (1.0, 2.3)].map(|p| (x + p.0, y + p.1));
+        self.p.lines(&cone, true, 1.8, if muted { c.solid.mix(c.text, 0.62) } else { c.text });
+        if muted {
+            for d in [-3.0, 3.0] {
+                self.p.lines(&[(x + 12.0, y - d), (x + 18.0, y + d)], false, 2.1, c.bad);
+            }
+            return;
+        }
+        for (i, q) in [3.6, 7.2, 10.8].into_iter().enumerate() {
+            let (from, to) = (0.25 - 0.115, 0.25 + 0.115);
+            self.p.arc(x + 8.0, y, q, 2.0, from, to, c.faint.alpha(c.faint.a * 0.7));
+            let lit = wave(volume, i);
+            if lit > 0.0 {
+                self.p.arc(x + 8.0, y, q, 2.0, from, to, c.accent.alpha(c.accent.a * lit));
+            }
         }
     }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
@@ -491,4 +544,18 @@ pub fn bytes(n: u64) -> String {
     };
     let s = if v >= 100.0 || u == "KB" { format!("{v:.0}") } else { format!("{v:.1}") };
     format!("{} {}", if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s }, smooth_core::i18n::tr(u))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn waves_follow_the_volume() {
+        let lit = |v: f32| [0, 1, 2].map(|i| wave(v, i));
+        assert_eq!((lit(0.0), lit(1.0)), ([0.0; 3], [1.0; 3]));
+        // Every step of the volume is to be seen.
+        let sum = |v: f32| lit(v).iter().sum::<f32>();
+        assert!((1..=50).all(|n| sum(n as f32 / 50.0) > sum((n - 1) as f32 / 50.0)));
+        assert!(lit(0.5)[0] == 1.0 && lit(0.5)[1] > 0.0 && lit(0.5)[2] == 0.0);
+    }
 }

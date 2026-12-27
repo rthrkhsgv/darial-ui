@@ -24,7 +24,7 @@ The first version under its own name, built on Smooth 0.6.
 - Reminders in Telegram, through a bot of your own, and one message in the evening about the next day.
 - A backup of settings, notes, calendar and cities in one file.
 - The planet and the calendar follow the pointer at once, however many cities there are.
-- A battery that can be read on the bar, and a larger main panel when the interface is small.
+- Signs for Wi-Fi, sound and the battery that can be read on the bar and follow every change, and a larger main panel when the interface is small.
 - The first start asks for the language and for what should lie on the desktop.
 - Georgian, Armenian and a beginning of Ossetian.
 
