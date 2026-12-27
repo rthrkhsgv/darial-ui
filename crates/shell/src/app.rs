@@ -287,6 +287,10 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.telegram = crate::telegram::state();
+        if !st.cfg.look.cursor.is_empty() {
+            let set = st.cfg.look.cursor.clone();
+            std::thread::spawn(move || crate::cursors::refresh(&set));
+        }
         st.fonts = crate::views::menu::fonts(&gfx.shared);
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));

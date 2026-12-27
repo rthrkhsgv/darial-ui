@@ -740,6 +740,7 @@ Cursors = İmleçler
 Darial UI is connected. Reminders will come here. = Darial UI bağlandı. Hatırlatıcılar buraya gelecek.
 Disconnect = Bağlantıyı kes
 Disconnect Telegram = Telegram bağlantısını kes
+Classic = Klasik
 Drop = Damla
 Facets = Yüzeyler
 First steps = İlk adımlar

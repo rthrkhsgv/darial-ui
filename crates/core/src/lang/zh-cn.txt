@@ -740,6 +740,7 @@ Cursors = 光标
 Darial UI is connected. Reminders will come here. = Darial UI 已连接。提醒将发送到这里。
 Disconnect = 断开
 Disconnect Telegram = 断开 Telegram
+Classic = 经典
 Drop = 水滴
 Facets = 切面
 First steps = 入门

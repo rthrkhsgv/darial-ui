@@ -15,7 +15,9 @@ OUT = os.path.join(HERE, "../../crates/shell/cursors")
 SIZES = [32, 48, 64, 96, 128]
 # The order is that of ROLES in crates/shell/src/cursors.rs.
 ROLES = ["Arrow", "Help", "AppStarting", "Wait", "Crosshair", "IBeam", "NWPen", "No", "SizeNS", "SizeWE", "SizeNWSE", "SizeNESW", "SizeAll", "UpArrow", "Hand", "Pin", "Person"]
-FRAMES = 18
+FRAMES = 28
+# How much of the picture a drawing takes: next to the cursors of Windows the full size looks heavy.
+SCALE = 0.85
 
 
 def fill(d, t=""):
@@ -44,6 +46,8 @@ class Style:
     """How a set fills and edges its shapes."""
     edge, rim, defs, body = "#fff", 9.0, "", "#000"
     round = 10.0
+    # Widths of the arrows for sizes, of the cross and of the text cursor.
+    beam, cross, text = 22, 11, 14.5
 
     def svg(self, parts, over=""):
         def layer(extra, colour):
@@ -57,7 +61,7 @@ class Style:
                     out += f'<path d="{d}"{t} fill="none" stroke="{colour}" stroke-width="{w + 2 * extra}"/>'
             return f'<g stroke-linejoin="round" stroke-linecap="round">{out}</g>'
 
-        return f'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>{self.defs}</defs>{layer(self.rim, self.edge)}{layer(0, self.body)}{over}</svg>'
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 {256 / SCALE:.3f} {256 / SCALE:.3f}"><defs>{self.defs}</defs>{layer(self.rim, self.edge)}{layer(0, self.body)}{over}</svg>'
 
 
 class Gorge(Style):
@@ -140,9 +144,30 @@ class Drop(Style):
         return out, ""
 
 
+class Classic(Style):
+    """Plain and matt: a slim black arrow with a thin white edge."""
+    name, title = "classic", "Classic"
+    rim, round = 7.5, 3.0
+    hot = (56, 22)
+    arrow = [(60, 30), (60, 187), (94, 155), (117, 210), (141, 200), (118, 146), (166, 144)]
+    beam, cross, text = 15, 8, 10
+
+    def pointer(self, s=1.0):
+        return [fill(poly(self.arrow), f"translate({56 * (1 - s):.2f} {22 * (1 - s):.2f}) scale({s})")], ""
+
+    def busy(self, x, y, r, n):
+        # A disc with a tail of light that runs around and fades.
+        a, over = n * 360 / FRAMES, ""
+        for i in range(24):
+            over += f'<path d="{arc(x, y, r * .62, a - i * 11 - 13, a - i * 11)}" fill="none" stroke="#fff" stroke-opacity="{(1 - i / 24) ** 1.5:.3f}" stroke-width="{r * .2:.1f}"/>'
+        t = math.radians(a)
+        over += f'<circle cx="{x + r * .62 * math.sin(t):.2f}" cy="{y - r * .62 * math.cos(t):.2f}" r="{r * .1:.2f}" fill="#fff"/>'
+        return [fill(circle(x, y, r))], over
+
+
 def heads(length, w=22):
     """A line with an arrow head on both ends, lying down, around the middle."""
-    n, h = length, 34
+    n, h = length, 20 + w * .64
     return [line(f"M{128 - n + 26} 128H{128 + n - 26}", w), fill(poly([(128 - n, 128), (128 - n + h, 128 - h * .92), (128 - n + h, 128 + h * .92)])), fill(poly([(128 + n, 128), (128 + n - h, 128 - h * .92), (128 + n - h, 128 + h * .92)]))]
 
 
@@ -170,14 +195,14 @@ def roles(st):
     out["Help"] = ([(small + question(196, 74), over)], st.hot)
     out["AppStarting"] = ([(lambda b: (small + b[0], over + b[1]))(st.busy(186, 196, 34, n)) for n in range(FRAMES)], st.hot)
     out["Wait"] = ([st.busy(128, 128, 76, n) for n in range(FRAMES)], mid)
-    out["Crosshair"] = ([([line("M128 40V104", 11), line("M128 152V216", 11), line("M40 128H104", 11), line("M152 128H216", 11), line("M128 128V128.100", 13)], "")], mid)
-    out["IBeam"] = ([([line("M128 66V190", 15), line("M100 48C116 48 128 54 128 68C128 54 140 48 156 48", 14), line("M100 208C116 208 128 202 128 188C128 202 140 208 156 208", 14)], "")], mid)
+    out["Crosshair"] = ([([line("M128 40V104", st.cross), line("M128 152V216", st.cross), line("M40 128H104", st.cross), line("M152 128H216", st.cross), line("M128 128V128.100", st.cross + 2)], "")], mid)
+    out["IBeam"] = ([([line("M128 66V190", st.text), line("M100 48C116 48 128 54 128 68C128 54 140 48 156 48", st.text), line("M100 208C116 208 128 202 128 188C128 202 140 208 156 208", st.text)], "")], mid)
     pen = [fill("M52 204 L64 160 L158 66 L190 98 L96 192 Z"), fill("M170 54 L180 44 C188 36 196 38 204 46 L210 52 C218 60 220 68 212 76 L202 86 Z")]
     out["NWPen"] = ([(pen, '<path d="M76 170L160 86" stroke="#fff" stroke-opacity=".4" stroke-width="7" stroke-linecap="round"/>')], (47, 209))
     out["No"] = ([([line(circle(128, 128, 68), 26), line("M81 81L175 175", 26)], "")], mid)
     for r, deg in [("SizeWE", 0), ("SizeNS", 90), ("SizeNWSE", 45), ("SizeNESW", -45)]:
-        out[r] = ([(turned(heads(96), deg), "")], mid)
-    out["SizeAll"] = ([(turned(heads(102, 20), 0) + turned(heads(102, 20), 90), "")], mid)
+        out[r] = ([(turned(heads(96, st.beam), deg), "")], mid)
+    out["SizeAll"] = ([(turned(heads(102, st.beam - 2), 0) + turned(heads(102, st.beam - 2), 90), "")], mid)
     out["UpArrow"] = ([([line("M128 72V212", 30), fill(poly([(128, 34), (76, 98), (180, 98)]))], "")], (128, 24))
     parts, folds = hand()
     out["Hand"] = ([(parts, folds)], (100, 28))
@@ -227,7 +252,7 @@ def sizes_for(n):
 def own(st):
     done = {}
     for r, (frames, hot) in roles(st).items():
-        done[r] = ([{s: shaded(png(st.svg(*f), s)) for s in sizes_for(len(frames))} for f in frames], hot)
+        done[r] = ([{s: shaded(png(st.svg(*f), s)) for s in sizes_for(len(frames))} for f in frames], [h * SCALE for h in hot])
     pack(st.name, done)
     return done
 
@@ -240,7 +265,7 @@ def bibata(src):
     for r, (n, x, y) in BIBATA.items():
         p = os.path.join(src, "svg/modern", n)
         files = [os.path.join(p, f) for f in sorted(os.listdir(p))] if os.path.isdir(p) else [p + ".svg"]
-        files = files[:: max(1, len(files) // FRAMES)]
+        files = files[:: max(1, round(len(files) / FRAMES))]
         frames = []
         for f in files:
             s = open(f).read()
@@ -248,19 +273,19 @@ def bibata(src):
                 s = re.sub(a, b, s, flags=re.I)
             one = {}
             for size in sizes_for(len(files)):
-                # As in its own large set for Windows: the drawing takes four fifths of the picture.
-                inner, im = round(size * 0.81), Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                # In its own large set for Windows the drawing takes four fifths of the picture; here it shrinks like ours.
+                inner, im = round(size * 0.81 * SCALE), Image.new("RGBA", (size, size), (0, 0, 0, 0))
                 im.paste(png(s, inner), (0, 0))
                 one[size] = im
             frames.append(one)
-        done[r] = (frames, (x * 0.81, y * 0.81))
+        done[r] = (frames, (x * 0.81 * SCALE, y * 0.81 * SCALE))
         print(r, len(frames))
     pack("bibata", done)
     return done
 
 
 if __name__ == "__main__":
-    all_ = [own(s()) for s in (Gorge, Facets, Drop)]
+    all_ = [own(s()) for s in (Classic, Gorge, Facets, Drop)]
     if len(sys.argv) > 1:
         all_.append(bibata(sys.argv[1]))
     show_at = lambda f: f[96] if 96 in f else f[64].resize((96, 96), Image.LANCZOS)

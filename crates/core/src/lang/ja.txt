@@ -740,6 +740,7 @@ Cursors = カーソル
 Darial UI is connected. Reminders will come here. = Darial UI に接続しました。リマインダーはここに届きます。
 Disconnect = 切断
 Disconnect Telegram = Telegram を切断
+Classic = クラシック
 Drop = しずく
 Facets = ファセット
 First steps = はじめに

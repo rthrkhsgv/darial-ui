@@ -739,6 +739,7 @@ Cursors = 커서
 Darial UI is connected. Reminders will come here. = Darial UI가 연결되었습니다. 알림이 여기로 옵니다.
 Disconnect = 연결 해제
 Disconnect Telegram = Telegram 연결 해제
+Classic = 클래식
 Drop = 물방울
 Facets = 다면체
 First steps = 첫 단계

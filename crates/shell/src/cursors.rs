@@ -8,7 +8,8 @@ use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPI_SETCURSORS};
 
 /// Name in the settings, name to show, the file.
-pub const SETS: [(&str, &str, &[u8]); 4] = [
+pub const SETS: [(&str, &str, &[u8]); 5] = [
+    ("classic", "Classic", include_bytes!("../cursors/classic.pack")),
     ("gorge", "Gorge", include_bytes!("../cursors/gorge.pack")),
     ("facets", "Facets", include_bytes!("../cursors/facets.pack")),
     ("drop", "Drop", include_bytes!("../cursors/drop.pack")),
@@ -18,8 +19,8 @@ pub const SETS: [(&str, &str, &[u8]); 4] = [
 const ROLES: [&str; 17] = ["Arrow", "Help", "AppStarting", "Wait", "Crosshair", "IBeam", "NWPen", "No", "SizeNS", "SizeWE", "SizeNWSE", "SizeNESW", "SizeAll", "UpArrow", "Hand", "Pin", "Person"];
 const KEY: &str = r"Control Panel\Cursors";
 const SCHEME: &str = "Scheme Source";
-/// In sixtieths of a second.
-const STEP: u32 = 3;
+/// How long a moving cursor takes for one round, in sixtieths of a second.
+const ROUND: u32 = 120;
 
 /// One picture as a PNG, and its side.
 type Picture<'a> = (u16, &'a [u8]);
@@ -109,7 +110,7 @@ fn ani(role: &Role) -> Option<Vec<u8>> {
         v
     };
     let n = role.frames.len() as u32;
-    let head: Vec<u8> = [36, n, n, 0, 0, 0, 0, STEP, 1].into_iter().flat_map(u32::to_le_bytes).collect();
+    let head: Vec<u8> = [36, n, n, 0, 0, 0, 0, (ROUND / n).max(1), 1].into_iter().flat_map(u32::to_le_bytes).collect();
     let mut frames = b"fram".to_vec();
     for f in &role.frames {
         frames.extend(chunk(b"icon", &cur(f, role.hot)?));
@@ -167,9 +168,28 @@ pub fn apply(set: &str) -> Result<(), String> {
         util::reg_set_text(HKEY_CURRENT_USER, KEY, role, &f.to_string_lossy()).map_err(|e| e.message())?;
     }
     let _ = util::reg_set_text(HKEY_CURRENT_USER, KEY, "", "Darial UI");
+    if let Some(s) = SETS.iter().find(|s| s.0 == set) {
+        let _ = std::fs::write(stamp(set), mark(s.2));
+    }
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, KEY, SCHEME, 1);
     tell_windows();
     Ok(())
+}
+/// A new version may draw a set anew: then the files of the one in use are written again. Not if Windows was given others since.
+pub fn refresh(set: &str) {
+    let ours = util::reg_text(HKEY_CURRENT_USER, KEY, "Arrow").is_some_and(|f| Path::new(&f).starts_with(data_dir().join("cursors").join(set)));
+    let same = |s: &&(&str, &str, &[u8])| std::fs::read_to_string(stamp(set)).is_ok_and(|t| t == mark(s.2));
+    if ours && SETS.iter().find(|s| s.0 == set).is_some_and(|s| !same(&s)) {
+        let _ = apply(set);
+    }
+}
+fn stamp(set: &str) -> PathBuf {
+    data_dir().join("cursors").join(set).join("drawn.txt")
+}
+/// What the files were made from.
+fn mark(pack: &[u8]) -> String {
+    let sum = pack.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3));
+    format!("{sum:x} {ROUND}")
 }
 /// The cursors from before the first change.
 pub fn go_back() {
@@ -218,6 +238,18 @@ mod tests {
             assert!(preview(set).unwrap().bgra.iter().any(|v| *v > 0));
         }
         assert!(unpack(b"DCUR").is_none() && unpack(&SETS[0].2[..5000]).is_none());
+    }
+    #[test]
+    fn a_round_takes_two_seconds() {
+        for (set, _, b) in SETS {
+            for r in unpack(b).unwrap().iter().filter(|r| r.frames.len() > 1) {
+                let a = ani(r).unwrap();
+                // The head begins after `RIFF`, `ACON` and its own name and length.
+                let n = |i: usize| u32::from_le_bytes(a[20 + i * 4..24 + i * 4].try_into().unwrap());
+                assert_eq!((n(0), n(1) as usize), (36, r.frames.len()), "{set}");
+                assert!((100..=130).contains(&(n(1) * n(7))), "{set}: {}", n(1) * n(7));
+            }
+        }
     }
     #[test]
     fn windows_can_read_them() {

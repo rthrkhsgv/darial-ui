@@ -17,7 +17,7 @@ The first version under its own name, built on Smooth 0.6.
 - All windows at once on Win+Tab; minimised windows look as they were.
 - Explorer in the colours of the bar.
 - A choice of typefaces, and Yandex among the search engines.
-- Black cursors: Gorge, Facets, Drop, and Bibata Modern Classic. Your own come back with one click.
+- Black cursors: Classic, Gorge, Facets, Drop, and Bibata Modern Classic. Your own come back with one click.
 - Game mode: widgets hide, notifications wait and nothing is fetched while a game fills the screen.
 - The forecast by hours and days, with a click on a city under the planet.
 - Reminders in Telegram, through a bot of your own, and one message in the evening about the next day.

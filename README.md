@@ -32,9 +32,9 @@ can be moved from the settings too.
 
 **In games** the widgets hide, notifications wait and nothing is fetched; alarms still ring. *Settings → General → Game mode*.
 
-**Black cursors:** three sets of our own and Bibata Modern Classic. Yours come back with one click.
+**Black cursors:** four sets of our own and Bibata Modern Classic. Yours come back with one click.
 
-![Four sets of black cursors](docs/images/cursors.png)
+![Five sets of black cursors](docs/images/cursors.png)
 
 **A backup** of settings, notes, calendar and cities in one file: *Settings → About*. It holds the private addresses of your
 calendars, so keep it to yourself.

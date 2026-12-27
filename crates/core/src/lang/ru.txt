@@ -737,6 +737,7 @@ Cursors = Курсоры
 Darial UI is connected. Reminders will come here. = Darial UI подключён. Напоминания будут приходить сюда.
 Disconnect = Отключить
 Disconnect Telegram = Отключить Telegram
+Classic = Классика
 Drop = Капля
 Facets = Грани
 First steps = Первые шаги
