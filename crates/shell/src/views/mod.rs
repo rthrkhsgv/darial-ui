@@ -167,11 +167,36 @@ pub fn key(st: &State, w: &What) -> Key {
     Key { shell, content }
 }
 
+/// How much larger than the rest of the interface a panel is. With the small one the main panel would be hard to read.
+fn zoom(st: &State, w: &What) -> f32 {
+    match (w, st.cfg.general.size) {
+        (What::Home, smooth_core::config::Size::Small) => 1.1,
+        _ => 1.0,
+    }
+}
+fn zoomed(ui: &mut Ui, k: f32, draw: fn(&mut Ui)) {
+    if k == 1.0 {
+        return draw(ui);
+    }
+    let (st, ctx) = (ui.st, Ctx { w: ui.ctx.w / k, h: ui.ctx.h / k, ..ui.ctx });
+    let mut out = crate::ui::Out::default();
+    ui.p.zoomed(k, |p| {
+        let mut ui = Ui::new(p, st, ctx);
+        draw(&mut ui);
+        out = ui.out;
+    });
+    ui.out = out.zoomed(k);
+}
+
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
-        What::Home => home::size(st, ctx),
+        What::Home => {
+            let k = zoom(st, w);
+            let s = home::size(st, Ctx { w: ctx.w / k, h: ctx.h / k, ..ctx });
+            (s.0 * k, s.1 * k)
+        }
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
@@ -214,7 +239,7 @@ pub fn radius(w: &What, h: f32) -> f32 {
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
-        What::Home => home::draw(ui),
+        What::Home => zoomed(ui, zoom(ui.st, w), home::draw),
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
@@ -241,7 +266,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
 pub fn body(ui: &mut Ui, w: &What) {
     match w {
-        What::Home => home::body(ui),
+        What::Home => zoomed(ui, zoom(ui.st, w), home::body),
         What::Start => start::body(ui),
         What::Clips => clips::body(ui),
         What::Quick(q) => quick::body(ui, *q),
@@ -272,5 +297,34 @@ mod tests {
         assert_eq!(change(&key(&st, &What::Quick(Quick::Main)), &key(&st, &What::Quick(Quick::Wifi))), Change::Page);
         assert_eq!(change(&key(&st, &What::Welcome(0)), &key(&st, &What::Welcome(1))), Change::Page);
         assert_eq!(change(&home, &key(&st, &What::Settings(Page::General))), Change::Page);
+    }
+    /// The main panel is larger when all else is small, and still fits the screen.
+    #[test]
+    fn the_main_panel_stays_readable() {
+        use smooth_core::config::Size;
+        let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for h in [1400.0, 700.0, 500.0] {
+            let ctx = Ctx { apps: 5, monitor: 0, w: 1600.0, h };
+            st.cfg.general.size = Size::Normal;
+            let normal = home::size(&st, ctx);
+            assert_eq!(zoom(&st, &What::Home), 1.0);
+            st.cfg.general.size = Size::Small;
+            let k = zoom(&st, &What::Home);
+            let small = home::size(&st, Ctx { h: h / k, ..ctx });
+            assert!(small.0 * k > normal.0 && small.1 * k >= normal.1 - 3.0 && small.1 * k <= h - 24.0, "{h}: {normal:?} {small:?}");
+            assert!(k * Size::Small.factor() < 1.0);
+        }
+    }
+    /// What can be clicked has to grow with what is painted.
+    #[test]
+    fn places_grow_with_the_picture() {
+        use smooth_core::rect;
+        let mut o = crate::ui::Out { body: Some((rect(10.0, 20.0, 100.0, 50.0), 400.0)), caret: Some(rect(4.0, 4.0, 2.0, 10.0)), ..Default::default() };
+        o.edits.push((Field::Timer, rect(1.0, 2.0, 3.0, 4.0), 13.0));
+        let o = o.zoomed(2.0);
+        assert_eq!(o.body, Some((rect(20.0, 40.0, 200.0, 100.0), 800.0)));
+        assert_eq!(o.caret, Some(rect(8.0, 8.0, 4.0, 20.0)));
+        assert_eq!((o.edits[0].1, o.edits[0].2), (rect(2.0, 4.0, 6.0, 8.0), 26.0));
     }
 }

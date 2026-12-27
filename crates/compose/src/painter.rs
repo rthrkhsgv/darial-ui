@@ -483,6 +483,15 @@ impl<'a> Painter<'a> {
         drop(p);
         unsafe { self.dc.SetTransform(&self.base) }
     }
+    /// Draw everything `k` times as large, as if the area were that much smaller.
+    pub fn zoomed(&mut self, k: f32, draw: impl FnOnce(&mut Painter)) {
+        let base = Matrix3x2 { M11: self.base.M11 * k, M22: self.base.M22 * k, ..self.base };
+        let mut p = Painter::new(self.dc, self.gfx, base, self.scale * k, (self.size.0 / k, self.size.1 / k));
+        p.seen = rect(self.seen.x / k, self.seen.y / k, self.seen.w / k, self.seen.h / k);
+        draw(&mut p);
+        drop(p);
+        unsafe { self.dc.SetTransform(&self.base) }
+    }
     pub fn clip(&mut self, a: Rect) {
         unsafe { self.dc.PushAxisAlignedClip(&r(a), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) }
         self.clips.push(self.seen);

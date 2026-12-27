@@ -87,14 +87,11 @@ pub mod g {
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
-    /// Drawn with a leaf: Windows is saving energy.
-    pub const SAVING: [char; 11] = ['\u{E863}', '\u{E864}', '\u{E865}', '\u{E866}', '\u{E867}', '\u{E868}', '\u{E869}', '\u{E86A}', '\u{E86B}', '\u{EA94}', '\u{EA95}'];
     pub const NEWS: char = '\u{E789}';
     pub const MONEY: char = '\u{E8C7}';
     pub const TROPHY: char = '\u{E734}';
     pub const PLANE: char = '\u{E709}';
     pub const HOTSPOT: char = '\u{E704}';
-    pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +176,25 @@ pub struct Out {
     pub edits: Vec<(Field, Rect, f32)>,
 }
 
+impl Out {
+    /// The same for a view that was drawn `k` times as large.
+    pub fn zoomed(mut self, k: f32) -> Out {
+        let z = |r: Rect| rect(r.x * k, r.y * k, r.w * k, r.h * k);
+        for s in &mut self.spots {
+            (s.r, s.glow) = (z(s.r), s.glow.map(|g| g * k));
+        }
+        self.sprites.iter_mut().for_each(|s| s.r = z(s.r));
+        self.thumbs.iter_mut().for_each(|t| t.1 = z(t.1));
+        self.edits.iter_mut().for_each(|e| (e.1, e.2) = (z(e.1), e.2 * k));
+        self.body = self.body.map(|(r, h)| (z(r), h * k));
+        self.caret = self.caret.map(z);
+        self.ring = self.ring.map(|(r, q)| (z(r), q * k));
+        self.wave = self.wave.map(|(r, c)| (z(r), c));
+        self.marquee = self.marquee.map(|(r, t, s)| (z(r), t, TextStyle { size: s.size * k, ..s }));
+        self
+    }
+}
+
 pub struct Ui<'a, 'p> {
     pub p: &'a mut Painter<'p>,
     pub st: &'a State,
@@ -186,6 +202,9 @@ pub struct Ui<'a, 'p> {
     pub out: Out,
     pub ctx: Ctx,
 }
+
+/// Room for `Ui::battery`.
+pub const BATTERY_W: f32 = 28.0;
 
 /// What depends on the screen the view is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -246,6 +265,32 @@ impl<'a, 'p> Ui<'a, 'p> {
             pic: None,
         });
         self.out.spots.last_mut().unwrap()
+    }
+    /// A battery, filled as far as it is charged. The signs of Windows are too thin to be read on the bar.
+    pub fn battery(&self, r: Rect, b: &smooth_platform::power::Battery) {
+        let c = self.c;
+        let a = r.center(BATTERY_W, 13.0);
+        let shell = rect(a.x, a.y, a.w - 3.0, a.h);
+        let edge = c.text.alpha(c.text.a * 0.62);
+        self.p.stroke(shell, 4.2, 1.4, edge);
+        self.p.fill(rect(shell.right() + 1.0, a.cy() - 2.4, 2.0, 4.8), 1.0, edge);
+        let room = shell.inset(2.6, 2.6);
+        let level = match () {
+            _ if b.plugged => c.good,
+            _ if b.percent <= 10 => c.bad,
+            _ if b.percent <= 20 || b.saver => c.warn,
+            _ => c.text,
+        };
+        if b.percent > 0 {
+            self.p.fill(rect(room.x, room.y, (room.w * b.percent.min(100) as f32 / 100.0).max(2.5), room.h), 2.0, level);
+        }
+        if b.plugged {
+            let (x, y) = (shell.cx(), shell.cy());
+            let bolt = [(1.5, -7.0), (-4.0, 1.0), (-0.5, 1.0), (-1.5, 7.0), (4.0, -1.0), (0.5, -1.0)].map(|p| (x + p.0, y + p.1));
+            // A gap around it, so that it stands off the charge.
+            self.p.lines(&bolt, true, 3.0, c.solid);
+            self.p.lines(&bolt, true, 0.5, c.text);
+        }
     }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
         self.p.icon(glyph, r, 15.0, self.c.dim);
