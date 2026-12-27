@@ -42,6 +42,8 @@ pub fn help() {
         plural: i18n::plural,
         span: i18n::span,
         get: |url| web::get(url).ok(),
+        tell: crate::telegram::send,
+        digest: cfg.feeds.digest,
         world: || {
             crate::win::call(crate::win::Call::World);
         },

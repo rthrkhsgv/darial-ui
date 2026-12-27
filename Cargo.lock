@@ -396,6 +396,7 @@ dependencies = [
 name = "smooth-shell"
 version = "1.0.0"
 dependencies = [
+ "image",
  "serde_json",
  "smooth-compose",
  "smooth-core",

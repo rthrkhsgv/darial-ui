@@ -18,6 +18,10 @@ pub struct Help {
     pub span: fn(i64) -> String,
     /// Документ из сети.
     pub get: fn(&str) -> Option<String>,
+    /// Послать напоминание в Telegram, если он подключён. Долго.
+    pub tell: fn(&str) -> bool,
+    /// Вечером присылать, что будет завтра.
+    pub digest: bool,
     /// Показать или убрать планету.
     pub world: fn(),
     /// Файл шрифта, выбранного в настройках.
@@ -44,6 +48,12 @@ pub(crate) fn code() -> &'static str {
 }
 pub(crate) fn get(url: &str) -> Option<String> {
     (from()?.get)(url)
+}
+/// Не ждать, пока дойдёт.
+pub(crate) fn tell(text: String) {
+    if let Some(h) = from() {
+        std::thread::spawn(move || (h.tell)(&text));
+    }
 }
 pub(crate) fn plural(n: u64, one: &str, many: &str) -> String {
     from().map_or_else(|| format!("{n} {}", if n == 1 { one } else { many }), |h| (h.plural)(n, one, many))

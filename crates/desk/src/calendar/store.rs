@@ -184,6 +184,10 @@ pub struct Book {
     pub feasts: bool,
     /// Местные праздники; `None`, пока пользователь не решил сам.
     pub local: Option<bool>,
+    /// Будить компьютер ради будильника.
+    pub wake: bool,
+    /// В какой день уже рассказано, что будет завтра.
+    pub told: i64,
 }
 impl Book {
     pub fn parse(s: &str) -> Book {
@@ -193,10 +197,12 @@ impl Book {
             seen: v["seen"].as_i64().unwrap_or(0),
             feasts: v["feasts"].as_bool().unwrap_or(true),
             local: v["local"].as_bool(),
+            wake: v["wake"].as_bool().unwrap_or(false),
+            told: v["told"].as_i64().unwrap_or(0),
         }
     }
     pub fn text(&self) -> String {
-        json!({ "items": self.items.iter().map(Item::save).collect::<Vec<_>>(), "seen": self.seen, "feasts": self.feasts, "local": self.local }).to_string()
+        json!({ "items": self.items.iter().map(Item::save).collect::<Vec<_>>(), "seen": self.seen, "feasts": self.feasts, "local": self.local, "wake": self.wake, "told": self.told }).to_string()
     }
     /// Всё на этот день: сначала без времени, потом по часам.
     pub fn on(&self, d: Day) -> Vec<&Item> {

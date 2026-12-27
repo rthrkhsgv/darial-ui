@@ -33,6 +33,8 @@ pub enum Part {
 }
 /// С этим кодом часть заканчивает работу, если её убрал сам пользователь.
 pub const DISMISSED: i32 = 7;
+/// Идёт игра: рисовать незачем.
+pub(crate) const REST: u32 = WM_APP + 40;
 pub(crate) static BY_USER: AtomicBool = AtomicBool::new(false);
 
 impl Part {
@@ -73,6 +75,14 @@ impl Part {
             let (m, w) = self.bye();
             unsafe {
                 let _ = PostMessageW(Some(h), m, WPARAM(w), LPARAM(0));
+            }
+        }
+    }
+    /// Началась игра на весь экран (`true`) или кончилась.
+    pub fn rest(self, on: bool) {
+        if let Some(h) = self.window() {
+            unsafe {
+                let _ = PostMessageW(Some(h), REST, WPARAM(on as usize), LPARAM(0));
             }
         }
     }

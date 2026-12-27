@@ -1,5 +1,5 @@
 //! Города: свои четыре сотни и любые другие из сети. Время и погода в них.
-use crate::days::offset;
+use crate::days::{offset, Day};
 use crate::globe::{dot3, vec};
 use crate::say::{code, get, quote};
 use serde_json::{json, Value};
@@ -184,6 +184,46 @@ pub fn air(all: &[City]) -> Vec<(String, Air)> {
     let got = get(&url).map(|s| parse_air(&s)).unwrap_or_default();
     all.iter().zip(got).filter_map(|(c, a)| Some((c.key(), a?))).collect()
 }
+/// Час вперёд, по часам самого города.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hour {
+    /// Секунды от 1970 года по местному времени.
+    pub at: i64,
+    pub temp: f32,
+    pub code: i64,
+    pub day: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Date {
+    pub day: Day,
+    pub code: i64,
+    pub high: f32,
+    pub low: f32,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ahead {
+    pub hours: Vec<Hour>,
+    pub days: Vec<Date>,
+}
+pub fn ahead(c: &City) -> Option<Ahead> {
+    let what = "hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=8&timezone=auto";
+    parse_ahead(&get(&format!("https://api.open-meteo.com/v1/forecast?latitude={:.2}&longitude={:.2}&{what}", c.lat, c.lon))?)
+}
+fn parse_ahead(s: &str) -> Option<Ahead> {
+    let v: Value = serde_json::from_str(s).ok()?;
+    let hour = |n: usize, t: &Value| {
+        let (h, t) = (&v["hourly"], t.as_str()?);
+        let o: i64 = t.get(11..13)?.parse().ok()?;
+        Some(Hour { at: Day::parse(t)?.number() * 86400 + o * 3600, temp: h["temperature_2m"][n].as_f64()? as f32, code: h["weather_code"][n].as_i64()?, day: h["is_day"][n].as_i64()? == 1 })
+    };
+    let date = |n: usize, t: &Value| {
+        let d = &v["daily"];
+        Some(Date { day: Day::parse(t.as_str()?)?, code: d["weather_code"][n].as_i64()?, high: d["temperature_2m_max"][n].as_f64()? as f32, low: d["temperature_2m_min"][n].as_f64()? as f32 })
+    };
+    let list = |k: &str| v[k]["time"].as_array().into_iter().flatten().enumerate();
+    let a = Ahead { hours: list("hourly").filter_map(|(n, t)| hour(n, t)).collect(), days: list("daily").filter_map(|(n, t)| date(n, t)).collect() };
+    (!a.days.is_empty()).then_some(a)
+}
 fn parse_air(s: &str) -> Vec<Option<Air>> {
     let v: Value = serde_json::from_str(s).unwrap_or_default();
     let one = |v: &Value| {
@@ -227,5 +267,8 @@ mod tests {
         let c = parse_search(r#"{"results":[{"name":"Владикавказ","latitude":43.0367,"longitude":44.66778,"timezone":"Europe/Moscow","country":"Россия"}]}"#);
         assert_eq!((c[0].name.as_str(), City::load(&c[0].save()).unwrap().zone.as_str()), ("Владикавказ", "Europe/Moscow"));
         assert!(parse_search("{}").is_empty());
+        let a = parse_ahead(r#"{"hourly":{"time":["2026-12-27T00:00","2026-12-27T01:00"],"temperature_2m":[1.5,null],"weather_code":[3,3],"is_day":[0,0]},"daily":{"time":["2026-12-27"],"weather_code":[71],"temperature_2m_max":[2.0],"temperature_2m_min":[-4.1]}}"#).unwrap();
+        assert_eq!((a.hours.len(), a.hours[0].at, a.days[0].low), (1, 20814 * 86400, -4.1));
+        assert!(parse_ahead("{}").is_none() && parse_ahead("").is_none());
     }
 }

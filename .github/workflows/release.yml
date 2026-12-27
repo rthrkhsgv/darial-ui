@@ -30,6 +30,9 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p smooth-shell
+        env:
+          # Running copies look for new versions on this page.
+          DARIAL_REPO: ${{ github.repository }}
       - name: It says what it should
         run: test "$(target/release/darial-ui.exe --version | tr -d '\r')" = "Darial UI ${TAG#v}"
       - run: mkdir out && cp target/release/darial-ui.exe out/Darial.UI.exe && cp notes.md out && cd out && sha256sum -t Darial.UI.exe > SHA256SUMS.txt

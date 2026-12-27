@@ -186,6 +186,8 @@ pub struct Look {
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
+    /// One of our sets of cursors; empty leaves those of Windows.
+    pub cursor: String,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub marquee: bool,
@@ -311,6 +313,8 @@ pub struct Alerts {
 #[serde(default)]
 pub struct Games {
     pub step_aside: bool,
+    /// Widgets, notifications and the network rest while a game fills the screen.
+    pub rest: bool,
     pub exes: Vec<String>,
 }
 
@@ -319,6 +323,8 @@ pub struct Games {
 pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
+    /// In the evening Telegram hears what is due tomorrow.
+    pub digest: bool,
     pub clipboard: bool,
 }
 
@@ -451,6 +457,7 @@ impl Default for Look {
             tint: 0.62,
             accent: String::new(),
             font: String::new(),
+            cursor: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             marquee: true,
@@ -504,12 +511,12 @@ impl Default for Alerts {
 }
 impl Default for Games {
     fn default() -> Self {
-        Self { step_aside: true, exes: vec![] }
+        Self { step_aside: true, rest: true, exes: vec![] }
     }
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], digest: true, clipboard: true }
     }
 }
 

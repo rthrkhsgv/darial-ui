@@ -38,6 +38,7 @@ const TICK: usize = 1;
 const TODAY: usize = 1;
 const FEASTS: usize = 2;
 const LOCAL: usize = 3;
+const WAKE: usize = 4;
 const ADD: usize = 10;
 const EDIT: usize = 20;
 const DELETE: usize = 21;
@@ -63,6 +64,20 @@ enum Shown {
     Own(Item),
     Other(String, Option<u16>, Kind, bool),
 }
+/// Событие панели или чужого календаря, в секундах по местному времени.
+#[derive(Clone, PartialEq)]
+struct Foreign {
+    title: String,
+    start: i64,
+    end: i64,
+    all_day: bool,
+}
+impl Foreign {
+    fn falls(&self, d: Day) -> bool {
+        let (a, b) = (d.number() * 86400, (d.number() + 1) * 86400);
+        self.start < b && (self.end > a || self.start >= a)
+    }
+}
 struct News(String, i32, Option<Year>);
 
 pub struct Calendar {
@@ -83,7 +98,10 @@ pub struct Calendar {
     top: usize,
     /// Дела и события самой панели.
     todos: Vec<(String, bool, Day)>,
-    events: Vec<(String, i64)>,
+    events: Vec<Foreign>,
+    rests: bool,
+    /// Что пришло за время игры.
+    waiting: Vec<(u64, Day)>,
 }
 
 fn now() -> (Day, i64) {
@@ -165,6 +183,8 @@ impl Calendar {
             top: 0,
             todos: vec![],
             events: vec![],
+            rests: false,
+            waiting: vec![],
         };
         Some(Spec { class: CLASS, title: "Calendar", file: Some("calendar.txt"), remove: "Remove the calendar", first: (14.0, 190.0), widget: Box::new(c) })
     }
@@ -176,7 +196,13 @@ impl Calendar {
         let list = |f: &str| host::read(f).and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default();
         let day = |v: &Value| v.as_str().and_then(Day::parse).or_else(|| Some(Day::new(v["y"].as_i64()? as i32, v["m"].as_i64()? as u8, v["d"].as_i64()? as u8)));
         self.todos = list("todos.json").iter().filter_map(|t| Some((t["text"].as_str()?.to_string(), t["done"].as_bool()?, day(&t["day"])?))).collect();
-        self.events = list("events.json").iter().filter_map(|t| Some((t["title"].as_str()?.to_string(), t["start"].as_i64()?))).collect();
+        let both = list("events.json").into_iter().chain(list("feeds.json"));
+        self.events = both
+            .filter_map(|t| {
+                let start = t["start"].as_i64()?;
+                Some(Foreign { title: t["title"].as_str()?.into(), start, end: t["end"].as_i64().unwrap_or(start), all_day: t["all_day"].as_bool().unwrap_or(false) })
+            })
+            .collect();
     }
     fn local(&self) -> bool {
         self.country == "RU" && self.book.local.unwrap_or(self.near_ossetia)
@@ -199,7 +225,7 @@ impl Calendar {
     }
     /// Праздники показанных лет, если их ещё не спрашивали или спрашивали давно.
     fn ask(&mut self, cx: &mut Cx) {
-        if self.country.is_empty() || !self.book.feasts {
+        if self.country.is_empty() || !self.book.feasts || self.rests {
             return;
         }
         let at = crate::win::clock_now().0;
@@ -221,9 +247,10 @@ impl Calendar {
     fn list(&self) -> Vec<Shown> {
         let mut v: Vec<Shown> = self.book.on(self.day).into_iter().cloned().map(Shown::Own).collect();
         v.extend(self.todos.iter().filter(|t| t.2 == self.day).map(|t| Shown::Other(t.0.clone(), None, Kind::Todo, t.1)));
-        v.extend(self.events.iter().filter(|e| Day::of(e.1.div_euclid(86400)) == self.day).map(|e| {
-            let m = (e.1.rem_euclid(86400) / 60) as u16;
-            Shown::Other(e.0.clone(), (m > 0).then_some(m), Kind::Event, false)
+        let first = self.day.number() * 86400;
+        v.extend(self.events.iter().filter(|e| e.falls(self.day)).map(|e| {
+            let time = (!e.all_day && e.start >= first).then(|| (e.start.rem_euclid(86400) / 60) as u16);
+            Shown::Other(e.title.clone(), time, Kind::Event, false)
         }));
         v
     }
@@ -327,21 +354,57 @@ impl Calendar {
     }
     /// Напоминания, которым пришло время.
     fn check(&mut self, cx: &mut Cx) {
-        let (_, minute) = now();
-        let due = self.book.due(minute);
+        let (today, minute) = now();
+        let mut due = self.book.due(minute);
+        let any = !due.is_empty();
+        if self.rests {
+            // Посреди игры звонит только будильник, остальное подождёт.
+            let alarm = |id: u64| self.book.items.iter().any(|i| i.id == id && i.kind == Kind::Alarm);
+            let (ring, wait): (Vec<_>, Vec<_>) = due.into_iter().partition(|d| alarm(d.0));
+            self.waiting.extend(wait);
+            due = ring;
+        } else {
+            due.splice(0..0, std::mem::take(&mut self.waiting));
+        }
         for (n, (id, day)) in due.iter().enumerate() {
             let Some(i) = self.book.items.iter_mut().find(|i| i.id == *id) else { continue };
             i.later = None;
             let when = days_minutes(*day, i);
             // Проспавший полчаса будильник уже никого не разбудит.
             let late = minute - when > 30 && i.kind != Kind::Birthday;
-            if let Some(s) = ring::spec(i, *day, late, n) {
+            if let Some((s, text)) = ring::spec(i, *day, late, n) {
+                say::tell(text);
                 cx.open(s);
             }
         }
-        if !due.is_empty() {
+        // В девять вечера — что будет завтра. Один раз за день.
+        if say::from().is_some_and(|h| h.digest) && minute.rem_euclid(1440) >= 21 * 60 && self.book.told < today.number() {
+            self.book.told = today.number();
+            let d = today.plus(1);
+            let list: Vec<String> = self.lines(d);
+            if !list.is_empty() {
+                say::tell(format!("{}\n{}", say::long_date(d.y, d.m, d.d), list.join("\n")));
+            }
             self.save();
         }
+        if any {
+            self.save();
+        }
+        self.wake();
+    }
+    /// Всё на день словами, для сообщения.
+    fn lines(&self, d: Day) -> Vec<String> {
+        let time = |t: Option<u16>| t.map_or(String::new(), |t| format!("{} ", clock(t as u32 / 60, t as u32 % 60)));
+        let mut v: Vec<String> = self.book.on(d).into_iter().filter(|i| !i.is_done(d)).map(|i| format!("• {}{}", time(i.time), self.titled(i, d))).collect();
+        v.extend(self.todos.iter().filter(|t| t.2 == d && !t.1).map(|t| format!("• {}", t.0)));
+        v.extend(self.events.iter().filter(|e| e.falls(d)).map(|e| format!("• {}{}", time((!e.all_day).then(|| (e.start.rem_euclid(86400) / 60) as u16)), e.title)));
+        v
+    }
+    /// Завести часы самого компьютера, чтобы он проснулся к ближайшему будильнику.
+    fn wake(&self) {
+        let (_, minute) = now();
+        let next = self.book.items.iter().filter(|i| i.kind == Kind::Alarm).filter_map(|i| i.next(minute)).min();
+        crate::win::wake_at(next.filter(|_| self.book.wake).map(|m| m * 60 - crate::win::clock_now().1));
     }
     fn answers(&mut self) {
         let (_, minute) = now();
@@ -457,7 +520,7 @@ impl Calendar {
             if self.todos.iter().any(|t| t.2 == d && !t.1) && !kinds.contains(&colour(Kind::Todo)) {
                 kinds.push(colour(Kind::Todo));
             }
-            if self.events.iter().any(|e| Day::of(e.1.div_euclid(86400)) == d) && !kinds.contains(&colour(Kind::Event)) {
+            if self.events.iter().any(|e| e.falls(d)) && !kinds.contains(&colour(Kind::Event)) {
                 kinds.push(colour(Kind::Event));
             }
             if feast && kinds.len() < 4 {
@@ -592,7 +655,9 @@ impl Calendar {
         p
     }
     fn caption(&self, i: &Item) -> String {
-        let day = if i.falls(self.day) { self.day } else { now().0 };
+        self.titled(i, if i.falls(self.day) { self.day } else { now().0 })
+    }
+    fn titled(&self, i: &Item, day: Day) -> String {
         match i.age(day) {
             Some(a) => format!("{} · {}", i.title, plural(a as u64, "year old", "years old")),
             None if i.title.is_empty() => named(i.kind).into(),
@@ -777,6 +842,7 @@ impl Widget for Calendar {
         let mut v: Vec<Line> = Kind::ALL.into_iter().enumerate().map(|(n, k)| Line::new(ADD + n, named(k))).collect();
         v.push(Line::line());
         v.push(Line::new(TODAY, tr("Today")));
+        v.push(Line::check(WAKE, tr("Wake the computer for alarms"), self.book.wake));
         v.push(Line::check(FEASTS, tr("Holidays"), self.book.feasts));
         if self.country == "RU" {
             v.push(Line { grey: !self.book.feasts, ..Line::check(LOCAL, tr("Holidays of Ossetia"), self.local()) });
@@ -816,11 +882,21 @@ impl Widget for Calendar {
                 self.ask(cx);
             }
             LOCAL => self.book.local = Some(!self.local()),
+            WAKE => {
+                self.book.wake ^= true;
+                self.wake();
+            }
             n if (ADD..ADD + 4).contains(&n) => return self.begin(Kind::ALL[n - ADD], None, cx),
             _ => return,
         }
         self.save();
         cx.redraw();
+    }
+    fn rest(&mut self, on: bool, cx: &mut Cx) {
+        self.rests = on;
+        if !on {
+            self.fresh(cx);
+        }
     }
     fn fresh(&mut self, cx: &mut Cx) {
         self.answers();

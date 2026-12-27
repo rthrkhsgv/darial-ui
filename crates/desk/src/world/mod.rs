@@ -7,7 +7,7 @@ use crate::host::{self, Cx, Field, Item, Spec, Widget};
 use crate::ink::{self, bar, sign, sky, Ink, Sign, Weight};
 use crate::say::{self, clock, tr};
 use crate::sheet::Frost;
-use places::{Air, City};
+use places::{Ahead, Air, City};
 use serde_json::{json, Value};
 use smooth_shapes::color::Color;
 use std::any::Any;
@@ -41,6 +41,7 @@ const SOLID: usize = 2;
 const NIGHT: usize = 3;
 const HOME: usize = 4;
 const SEARCH: usize = 5;
+const WIDE: usize = 6;
 const FAV: usize = 100;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -71,6 +72,7 @@ struct Search {
 enum News {
     Air(Vec<(String, Air)>),
     Cities(String, Vec<City>),
+    Ahead(String, Option<Ahead>),
 }
 pub struct World {
     ink: Rc<Ink>,
@@ -91,6 +93,10 @@ pub struct World {
     grab: (f32, f32),
     last: Vec<(f32, f32, Instant)>,
     moved: bool,
+    /// Раскрыт ли прогноз выбранного города.
+    wide: bool,
+    ahead: HashMap<String, (Ahead, i64)>,
+    rests: bool,
     /// Насколько подвинуто время колёсиком, в секундах.
     shift: i64,
 }
@@ -101,9 +107,8 @@ fn inside(r: [f32; 4], x: f32, y: f32) -> bool {
 fn head() -> [f32; 4] {
     [LEFT, HEAD, W - LEFT * 2.0, HEAD_H]
 }
-fn row(n: usize) -> [f32; 4] {
-    [LEFT, HEAD + HEAD_H + GAP + n as f32 * (ROW + GAP), W - LEFT * 2.0, ROW]
-}
+/// Прогноз: часы и дни.
+const AHEAD_H: f32 = 164.0;
 const HIT: f32 = 36.0;
 fn hits(n: usize) -> [f32; 4] {
     [LEFT, HEAD + HEAD_H + GAP, W - LEFT * 2.0, n.max(1) as f32 * HIT + 12.0]
@@ -169,12 +174,74 @@ impl World {
             last: vec![],
             moved: false,
             shift: 0,
+            wide: v["wide"].as_bool().unwrap_or(false),
+            ahead: HashMap::new(),
+            rests: false,
         };
         Some(Spec { class: CLASS, title: "Planet", file: Some("world.txt"), remove: "Remove the planet", first: (300.0, 4.0), widget: Box::new(w) })
     }
     fn save(&self) {
-        let v = json!({ "skin": if self.skin == Skin::Solid { "solid" } else { "net" }, "night": self.night, "chosen": self.chosen.save(), "favourites": self.favs.iter().map(City::save).collect::<Vec<_>>() });
+        let v = json!({ "skin": if self.skin == Skin::Solid { "solid" } else { "net" }, "night": self.night, "wide": self.wide, "chosen": self.chosen.save(), "favourites": self.favs.iter().map(City::save).collect::<Vec<_>>() });
         host::write("world.json", &v.to_string());
+    }
+    fn row(&self, n: usize) -> [f32; 4] {
+        let from = HEAD + HEAD_H + GAP + if self.wide { AHEAD_H + GAP } else { 0.0 };
+        [LEFT, from + n as f32 * (ROW + GAP), W - LEFT * 2.0, ROW]
+    }
+    /// Прогноз выбранного города, если он нужен, а своего ещё нет или он старый.
+    fn look_ahead(&self, cx: &mut Cx) {
+        let key = self.chosen.key();
+        let at = crate::win::clock_now().0;
+        if self.wide && !self.rests && self.ahead.get(&key).is_none_or(|a| at - a.1 > 3600) {
+            let c = self.chosen.clone();
+            cx.job(move || News::Ahead(key, places::ahead(&c)));
+        }
+    }
+    fn unfold(&mut self, cx: &mut Cx) {
+        self.wide ^= true;
+        self.still = None;
+        self.save();
+        self.look_ahead(cx);
+        cx.resize();
+    }
+    fn degrees(t: f32) -> String {
+        let t = if say::from().is_some_and(|h| h.fahrenheit) { t * 1.8 + 32.0 } else { t };
+        let n = t.round() as i32;
+        let mark = match n.signum() {
+            -1 => "−",
+            1 => "+",
+            _ => "",
+        };
+        format!("{mark}{}°", n.abs())
+    }
+    fn paint_ahead(&self, p: &mut Pixmap, f: &Frost) {
+        let (k, c, i) = (f.k, f.palette, &self.ink);
+        let (y, w) = (HEAD + HEAD_H + GAP, W - LEFT * 2.0);
+        f.pane(p, [LEFT * k, y * k, w * k, AHEAD_H * k], 18.0 * k, None);
+        let Some((a, _)) = self.ahead.get(&self.chosen.key()) else {
+            i.mid(p, tr("Asking for the forecast…"), Weight::Text, W / 2.0 * k, (y + AHEAD_H / 2.0) * k, 12.5 * k, c.dim);
+            return;
+        };
+        let cell = (w - 20.0) / 7.0;
+        let at = |n: usize| LEFT + 10.0 + (n as f32 + 0.5) * cell;
+        let put = |p: &mut Pixmap, s: &str, x: f32, y: f32, size: f32, col| i.mid(p, s, Weight::Text, x * k, y * k, i.fit(s, Weight::Text, size * k, (cell - 2.0) * k), col);
+        // Каждые три часа, начиная с ближайшего.
+        let now = self.now() + self.chosen.shift(self.now(), self.air.get(&self.chosen.key()));
+        for (n, h) in a.hours.iter().filter(|h| h.at > now).step_by(3).take(7).enumerate() {
+            let hour = h.at.rem_euclid(86400) / 3600;
+            let label = if say::from().is_some_and(|h| h.half) { format!("{}{}", (hour + 11) % 12 + 1, if hour < 12 { "a" } else { "p" }) } else { format!("{hour:02}") };
+            put(p, &label, at(n), y + 18.0, 10.5, c.dim);
+            ink::weather(p, sky(h.code), h.day, at(n) * k, (y + 35.0) * k, 20.0 * k);
+            put(p, &Self::degrees(h.temp), at(n), y + 60.0, 11.5, c.text);
+        }
+        bar(p, [(LEFT + 14.0) * k, (y + 70.0) * k, (w - 28.0) * k, 1.0 * k], 0.0, c.text.alpha(0.12));
+        let today = Day::of(now.div_euclid(86400));
+        for (n, d) in a.days.iter().filter(|d| d.day >= today).take(7).enumerate() {
+            put(p, say::weekday_short(d.day.weekday()), at(n), y + 88.0, 10.5, if n == 0 { c.accent } else { c.dim });
+            ink::weather(p, sky(d.code), true, at(n) * k, (y + 105.0) * k, 20.0 * k);
+            put(p, &Self::degrees(d.high), at(n), y + 130.0, 11.5, c.text);
+            put(p, &Self::degrees(d.low), at(n), y + 146.0, 11.0, c.dim);
+        }
     }
     fn now(&self) -> i64 {
         crate::win::clock_now().0 + self.shift
@@ -203,7 +270,7 @@ impl World {
             return Spot::Head;
         }
         for n in 0..self.favs.len() {
-            let r = row(n);
+            let r = self.row(n);
             if inside(r, x, y) {
                 return if x > r[0] + r[2] - 24.0 && matches!(self.over, Spot::Row(_) | Spot::Drop(_)) { Spot::Drop(n) } else { Spot::Row(n) };
             }
@@ -224,6 +291,7 @@ impl World {
         self.still = None;
         self.save();
         self.fly(cx);
+        self.look_ahead(cx);
         if !self.air.contains_key(&self.chosen.key()) {
             self.weather(cx);
         }
@@ -291,20 +359,7 @@ impl World {
         (clock((s / 3600) as u32, (s / 60 % 60) as u32), note.join(" · "), s)
     }
     fn temp(&self, c: &City) -> Option<String> {
-        let t = self.air.get(&c.key())?.temp;
-        let t = if say::from().is_some_and(|h| h.fahrenheit) { t * 1.8 + 32.0 } else { t };
-        let n = t.round() as i32;
-        Some(format!(
-            "{}{}°",
-            if n < 0 {
-                "−"
-            } else if n > 0 {
-                "+"
-            } else {
-                ""
-            },
-            n.abs()
-        ))
+        self.air.get(&c.key()).map(|a| Self::degrees(a.temp))
     }
     fn weather_sign(&self, p: &mut Pixmap, c: &City, x: f32, y: f32, side: f32) {
         // Подвинутое время погоды не знает, но день там или ночь — знает.
@@ -381,8 +436,11 @@ impl World {
             c.faint
         };
         sign(&mut p, Sign::Star(on), (s[0] + s[2] / 2.0) * k, (s[1] + s[3] / 2.0) * k, 19.0 * k, col);
+        if self.wide {
+            self.paint_ahead(&mut p, f);
+        }
         for (n, city) in self.favs.iter().enumerate() {
-            let r = row(n);
+            let r = self.row(n);
             f.pane(&mut p, z(r), 15.0 * k, None);
             let y = r[1] + r[3] / 2.0;
             if matches!(self.over, Spot::Row(m) | Spot::Drop(m) if m == n) {
@@ -416,9 +474,9 @@ impl Widget for World {
                 let r = hits(s.hits.len());
                 r[1] + r[3]
             }
-            None if self.favs.is_empty() => HEAD + HEAD_H,
+            None if self.favs.is_empty() => HEAD + HEAD_H + if self.wide { GAP + AHEAD_H } else { 0.0 },
             None => {
-                let r = row(self.favs.len() - 1);
+                let r = self.row(self.favs.len() - 1);
                 r[1] + r[3]
             }
         };
@@ -451,7 +509,26 @@ impl Widget for World {
     fn start(&mut self, cx: &mut Cx) {
         self.fly(cx);
         self.weather(cx);
+        self.look_ahead(cx);
         Self::tick(cx);
+    }
+    /// Щелчок по карточке города раскрывает прогноз.
+    fn tap(&mut self, x: f32, y: f32, cx: &mut Cx) {
+        if self.spot(x, y) == Spot::Head {
+            self.unfold(cx);
+        }
+    }
+    fn rest(&mut self, on: bool, cx: &mut Cx) {
+        self.rests = on;
+        if on {
+            self.motion = Motion::Still;
+            for t in [TICK, SPIN, AIR, BACK] {
+                cx.timer(t, None);
+            }
+            self.shift = 0;
+        } else {
+            self.fresh(cx);
+        }
     }
     fn press(&mut self, x: f32, y: f32, _: &mut Cx) -> bool {
         self.held = self.spot(x, y);
@@ -579,7 +656,10 @@ impl Widget for World {
                 }
                 cx.redraw();
             }
-            AIR => self.weather(cx),
+            AIR => {
+                self.weather(cx);
+                self.look_ahead(cx);
+            }
             BACK => {
                 cx.timer(BACK, None);
                 self.shift = 0;
@@ -649,7 +729,10 @@ impl Widget for World {
                 self.still = None;
                 return cx.resize();
             }
-            Err(_) => return,
+            Ok(News::Ahead(key, Some(a))) => {
+                self.ahead.insert(key, (a, crate::win::clock_now().0));
+            }
+            Ok(News::Ahead(_, None)) | Err(_) => return,
         }
         self.still = None;
         cx.redraw();
@@ -662,6 +745,7 @@ impl Widget for World {
         } else {
             all.push(Item::check(FAV + 99, format!("{} — {}", self.chosen.name, tr("on the desktop")), self.starred().is_some()));
         }
+        all.push(Item::check(WIDE, tr("Forecast"), self.wide));
         all.push(Item::new(SEARCH, tr("Find a city")));
         all.push(Item::new(HOME, tr("Back to my city")));
         all.push(Item::line());
@@ -677,6 +761,7 @@ impl Widget for World {
             NIGHT => self.night ^= true,
             HOME => return self.choose(self.home.clone(), cx),
             SEARCH => return self.look(cx),
+            WIDE => return self.unfold(cx),
             n if n == FAV + 99 => return self.toggle(cx),
             n if n >= FAV && n - FAV < self.favs.len() => {
                 self.favs.remove(n - FAV);
@@ -690,6 +775,9 @@ impl Widget for World {
         cx.redraw();
     }
     fn fresh(&mut self, cx: &mut Cx) {
+        if self.rests {
+            return;
+        }
         self.still = None;
         Self::tick(cx);
         // После сна погода устарела.

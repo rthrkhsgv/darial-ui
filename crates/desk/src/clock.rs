@@ -362,6 +362,16 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
                 SetTimer(Some(h), RELOAD, 700, None);
             }
+            crate::REST => {
+                let _ = ShowWindow(h, if w.0 == 1 { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                if w.0 == 1 {
+                    let _ = KillTimer(Some(h), TICK);
+                } else {
+                    with(|a| a.tick(h));
+                    next_tick(h);
+                    above_desktop(h);
+                }
+            }
             // Проснулись или переведены часы.
             WM_TIMECHANGE | WM_POWERBROADCAST => {
                 with(|a| a.tick(h));

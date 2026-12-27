@@ -49,7 +49,7 @@ struct Ring {
     loud: bool,
     over: Option<usize>,
 }
-pub fn spec(i: &Item, day: Day, late: bool, n: usize) -> Option<Spec> {
+pub fn spec(i: &Item, day: Day, late: bool, n: usize) -> Option<(Spec, String)> {
     let title = if i.title.is_empty() { named(i.kind).to_string() } else { i.title.clone() };
     let mut note = match i.time {
         Some(t) => clock(t as u32 / 60, t as u32 % 60),
@@ -60,8 +60,10 @@ pub fn spec(i: &Item, day: Day, late: bool, n: usize) -> Option<Spec> {
     } else if late {
         note = format!("{note} · {}", tr("missed"));
     }
+    let text = format!("⏰ {title}\n{note}");
     let r = Ring { ink: host::ink()?, frost: None, id: i.id, kind: i.kind, title, note, day, loud: i.kind == Kind::Alarm && !late, over: None };
-    Some(Spec { class: CLASS, title: "Calendar", file: None, remove: "", first: (10.0, 60.0 + n as f32 * (H - 12.0)), widget: Box::new(r) })
+    let s = Spec { class: CLASS, title: "Calendar", file: None, remove: "", first: (10.0, 60.0 + n as f32 * (H - 12.0)), widget: Box::new(r) };
+    Some((s, text))
 }
 fn play(file: &str, again: bool) {
     let dir = std::env::var("WINDIR").unwrap_or("C:\\Windows".into());
@@ -117,6 +119,7 @@ impl Widget for Ring {
         p
     }
     fn start(&mut self, cx: &mut Cx) {
+        crate::win::light_up();
         if self.loud {
             play("Alarm01.wav", true);
             // Никого нет дома: через три минуты карточка остаётся молча.

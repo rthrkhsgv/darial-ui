@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod acts;
 mod app;
+mod backup;
 mod clips;
+mod cursors;
 mod desk;
 mod drop;
 mod guard;
@@ -17,6 +19,7 @@ mod search;
 mod state;
 mod surface;
 mod take;
+mod telegram;
 mod ui;
 mod uia;
 mod update;
@@ -83,6 +86,15 @@ fn main() {
             if let Some(pid) = win::call(win::Call::Quit) {
                 guard::ended(pid, Duration::from_secs(10));
             }
+        }
+        "--restore-from" => {
+            if let Some(pid) = win::call(win::Call::Quit) {
+                guard::ended(pid, Duration::from_secs(10));
+            }
+            if let Err(e) = backup::restore(std::path::Path::new(arg(1))) {
+                install::failed(&windows::core::Error::new(windows::Win32::Foundation::E_FAIL, e));
+            }
+            run(false)
         }
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),

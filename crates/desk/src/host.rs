@@ -120,6 +120,8 @@ pub trait Widget {
     }
     fn drag(&mut self, _x: f32, _y: f32, _: &mut Cx) {}
     fn release(&mut self, _x: f32, _y: f32, _: &mut Cx) {}
+    /// Щёлкнули по месту, за которое двигают окно, но не сдвинули его.
+    fn tap(&mut self, _x: f32, _y: f32, _: &mut Cx) {}
     fn over(&mut self, _at: Option<(f32, f32)>, _: &mut Cx) {}
     fn wheel(&mut self, _n: f32, _x: f32, _y: f32, _: &mut Cx) {}
     fn timer(&mut self, _id: usize, _: &mut Cx) {}
@@ -134,6 +136,8 @@ pub trait Widget {
         vec![]
     }
     fn chose(&mut self, _id: usize, _: &mut Cx) {}
+    /// Началась игра или кончилась. Окно на это время спрятано.
+    fn rest(&mut self, _on: bool, _: &mut Cx) {}
     /// Панель просит перечитать или сменилось время.
     fn fresh(&mut self, _: &mut Cx) {}
 }
@@ -165,6 +169,11 @@ struct Host {
     grab: Option<(i32, i32)>,
     own: bool,
     inside: bool,
+    /// Где нажали и сдвинули ли с тех пор окно.
+    down: Option<(i32, i32)>,
+    moved: bool,
+    /// Спрятано на время игры.
+    rests: bool,
 }
 thread_local! {
     static ALL: RefCell<Vec<(isize, Option<Host>)>> = const { RefCell::new(vec![]) };
@@ -208,7 +217,11 @@ fn obey(h: HWND, cx: Cx) {
     if resize {
         settle(h, false);
     } else if redraw {
-        with(h, |a| put(h, &a.w.draw()));
+        with(h, |a| {
+            if !a.rests {
+                put(h, &a.w.draw());
+            }
+        });
     }
     for w in rest {
         unsafe {
@@ -559,6 +572,17 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 ask(h, |a, cx| a.fresh(cx));
                 return LRESULT(1);
             }
+            crate::REST => {
+                let on = w.0 == 1;
+                if with(h, |a| std::mem::replace(&mut a.rests, on) != on) == Some(true) {
+                    let _ = ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE });
+                    ask(h, |a, cx| a.rest(on, cx));
+                    if !on {
+                        settle(h, false);
+                        lower(h);
+                    }
+                }
+            }
             DONE => {
                 let r = Box::from_raw(l.0 as *mut Box<dyn Any + Send>);
                 ask(h, |a, cx| a.got(*r, cx));
@@ -576,7 +600,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 SetCapture(h);
                 let own = ask(h, |a, cx| a.press(x, y, cx)).unwrap_or(true);
                 with(h, |a| {
-                    a.own = own;
+                    (a.own, a.moved) = (own, false);
+                    a.down = Some(((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32));
                     if !own && !a.spot.locked && a.spec.0.is_some() {
                         a.grab = Some(((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32));
                     }
@@ -584,8 +609,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_MOUSEMOVE => {
                 let at = logical(h, l);
+                let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
                 if let Some((gx, gy)) = with(h, |a| a.grab).flatten() {
-                    let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
+                    // Рука дрожит: пара точек — ещё не движение.
+                    if with(h, |a| a.moved || (x - gx).abs() + (y - gy).abs() > 4) != Some(true) {
+                        return LRESULT(0);
+                    }
+                    with(h, |a| a.moved = true);
                     let r = place(h);
                     let r = RECT { left: r.left + x - gx, top: r.top + y - gy, right: r.right + x - gx, bottom: r.bottom + y - gy };
                     with(h, |a| {
@@ -610,13 +640,17 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_LBUTTONUP => {
                 let (x, y) = logical(h, l);
                 let own = with(h, |a| std::mem::take(&mut a.own)) == Some(true);
+                let near = |d: (i32, i32)| ((l.0 & 0xffff) as i16 as i32 - d.0).abs() + ((l.0 >> 16 & 0xffff) as i16 as i32 - d.1).abs() <= 4;
+                let tap = !own && with(h, |a| a.down.take().is_some_and(near) && !a.moved) == Some(true);
                 let _ = ReleaseCapture();
                 if own {
                     ask(h, |a, cx| a.release(x, y, cx));
+                } else if tap {
+                    ask(h, |a, cx| a.tap(x, y, cx));
                 }
             }
             WM_CAPTURECHANGED => {
-                if with(h, |a| a.grab.take()).flatten().is_some() {
+                if with(h, |a| a.grab.take().is_some() && a.moved) == Some(true) {
                     settle(h, true);
                 }
             }
@@ -709,7 +743,9 @@ fn stand(s: Spec) -> Option<HWND> {
         let top = s.file.is_none();
         let style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | if top { WS_EX_TOPMOST } else { Default::default() };
         let h = CreateWindowExW(style, s.class, &HSTRING::from(tr(s.title)), WS_POPUP, x, y, size.0 as i32, size.1 as i32, None, None, Some(hi.into()), None).ok()?;
-        ALL.with(|l| l.borrow_mut().push((id(h), Some(Host { h, w: s.widget, spec: (s.file, s.remove), spot, wall: None, grab: None, own: false, inside: false }))));
+        ALL.with(|l| {
+            l.borrow_mut().push((id(h), Some(Host { h, w: s.widget, spec: (s.file, s.remove), spot, wall: None, grab: None, own: false, inside: false, down: None, moved: false, rests: false })))
+        });
         settle(h, false);
         if top {
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);

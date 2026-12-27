@@ -120,6 +120,8 @@ pub enum Field {
     /// The code of a currency or a coin.
     Rate,
     Team,
+    /// The key of a Telegram bot.
+    Bot,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -221,6 +223,12 @@ pub enum Act {
     NewDesk,
     /// A new note on the desktop.
     NewNote,
+    /// Has the user written to the bot by now?
+    BotCheck,
+    BotTest,
+    BotOff,
+    Backup,
+    Restore,
     /// Something about the tiles on the desktop.
     Tiles(smooth_desk::Wish),
     Wifi(bool),
@@ -432,6 +440,8 @@ pub struct State {
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     /// What the calendar on the desktop keeps, as it is in its file, and when that was written.
+    pub telegram: crate::telegram::State,
+    pub telegram_busy: bool,
     pub desk: (String, Option<std::time::SystemTime>),
     pub todos: Vec<Todo>,
     pub stash: Stash,
@@ -542,6 +552,8 @@ impl State {
             weather: None,
             towns: vec![],
             events: vec![],
+            telegram: Default::default(),
+            telegram_busy: false,
             desk: Default::default(),
             own: vec![],
             todos: vec![],

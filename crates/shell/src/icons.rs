@@ -9,11 +9,17 @@ pub static SIZE: AtomicI32 = AtomicI32::new(64);
 /// Pictures that came with notifications.
 pub const FACE: &str = "face:";
 
+/// A set of cursors.
+pub const CURSORS: &str = "cursors:";
+
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
+    if let Some(p) = key.strip_prefix(CURSORS) {
+        return crate::cursors::preview(p);
+    }
     if let Some(p) = key.strip_prefix("preview:") {
         return apps::preview(p, 256);
     }

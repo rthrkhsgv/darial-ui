@@ -178,3 +178,32 @@ impl Wall {
         behind(&self.image, self.fit, self.back, screen, (at.0 - s.left, at.1 - s.top), size)
     }
 }
+
+/// Разбудить спящий компьютер в этот миг (секунды по Гринвичу); `None` — не будить. Решают настройки питания Windows.
+pub fn wake_at(unix: Option<i64>) {
+    use std::sync::OnceLock;
+    use windows::Win32::System::Threading::*;
+    static TIMER: OnceLock<isize> = OnceLock::new();
+    unsafe {
+        if unix.is_none() && TIMER.get().is_none() {
+            return;
+        }
+        let t = *TIMER.get_or_init(|| CreateWaitableTimerW(None, true, None).map_or(0, |h| h.0 as isize));
+        if t == 0 {
+            return;
+        }
+        let t = HANDLE(t as _);
+        let _ = match unix {
+            // Сотни наносекунд от 1601 года.
+            Some(u) => SetWaitableTimer(t, &((u + 11_644_473_600) * 10_000_000), 0, None, None, true),
+            None => CancelWaitableTimer(t),
+        };
+    }
+}
+/// Не дать погаснуть экрану, пока на нём звонит будильник.
+pub fn light_up() {
+    use windows::Win32::System::Power::*;
+    unsafe {
+        SetThreadExecutionState(ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+    }
+}

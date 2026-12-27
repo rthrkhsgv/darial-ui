@@ -34,6 +34,9 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// What asks the network. During a game it can wait.
+const FETCHES: [Tick; 9] = [Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Rates, Tick::Table, Tick::Games, Tick::Board, Tick::Update];
+
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
@@ -221,6 +224,9 @@ pub struct App {
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     pub game: bool,
+    /// What was to be fetched during a game, and how many notifications came.
+    parked: Vec<Tick>,
+    missed: u64,
     visible: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
@@ -280,6 +286,7 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
+        st.telegram = crate::telegram::state();
         st.fonts = crate::views::menu::fonts(&gfx.shared);
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
@@ -342,6 +349,8 @@ impl App {
             reached: vec![],
             revealed: None,
             game: false,
+            parked: vec![],
+            missed: 0,
             visible: true,
             listening: None,
             used: (String::new(), util::now()),
@@ -576,6 +585,13 @@ impl App {
     }
 
     fn tick(&mut self, t: Tick) {
+        if self.resting() && FETCHES.contains(&t) {
+            // Its turn comes when the game is over.
+            if !self.parked.contains(&t) {
+                self.parked.push(t);
+            }
+            return;
+        }
         match t {
             Tick::Minute => {
                 self.st.now = util::local_now();
@@ -1186,6 +1202,24 @@ impl App {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
             }
+            Msg::Telegram(r) => {
+                st.telegram_busy = false;
+                match r {
+                    Ok(s) => st.telegram = s,
+                    Err(e) => self.say("Telegram", &e),
+                }
+                self.dirty |= topic::ALL;
+            }
+            Msg::Saved(r) => match r {
+                Ok(f) => self.say(tr("The backup is ready"), &f.to_string_lossy()),
+                Err(e) => self.say(tr("The backup could not be written"), &e),
+            },
+            Msg::Backup(r) => {
+                let done = r.and_then(|f| std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("--restore-from").arg(f).spawn()).map_err(|e| e.to_string()));
+                if let Err(e) = done {
+                    self.say(tr("The backup could not be read"), &e);
+                }
+            }
             Msg::Teams(v) => {
                 st.teams_found = v;
                 self.dirty |= topic::VIEW;
@@ -1232,6 +1266,9 @@ impl App {
             }
             Msg::Events(v) => {
                 st.events = v;
+                // The calendar on the desktop shows them too.
+                let list: Vec<_> = st.events.iter().map(|e| serde_json::json!({ "title": e.title, "start": e.start, "end": e.end, "all_day": e.all_day })).collect();
+                let _ = store::save(&file("feeds.json"), &list);
                 self.dirty |= topic::AGENDA;
             }
             Msg::Github(v) => {
@@ -1707,6 +1744,7 @@ impl App {
         if game != self.game {
             self.game = game;
             let _ = self.to.snaps.send(jobs::Look { take: vec![], front: if game { 0 } else { self.st.active } });
+            self.rest();
             if game {
                 self.close(false);
                 self.take_keys();
@@ -1734,6 +1772,29 @@ impl App {
             self.close(false);
         }
         self.aside();
+    }
+    /// A game fills the screen and nobody wants to be disturbed.
+    pub fn resting(&self) -> bool {
+        self.game && self.st.cfg.games.rest
+    }
+    /// A game has begun or ended.
+    fn rest(&mut self) {
+        let on = self.resting();
+        for p in [Part::Clock, Part::World, Part::Calendar] {
+            p.rest(on);
+        }
+        if on {
+            self.missed = 0;
+            return;
+        }
+        // Not everything at once.
+        for (n, t) in std::mem::take(&mut self.parked).into_iter().enumerate() {
+            self.after(t, 500 + 400 * n as u64);
+        }
+        if self.missed > 0 {
+            let n = smooth_core::i18n::plural(std::mem::take(&mut self.missed), "notification", "notifications");
+            self.say(tr("While you were playing"), &n);
+        }
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
@@ -2112,7 +2173,7 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     pub fn quiet(&self) -> bool {
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
+        self.resting() || self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
@@ -2137,6 +2198,9 @@ impl App {
                 self.dirty |= topic::PILL;
                 return;
             }
+        }
+        if self.resting() {
+            self.missed += 1;
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
@@ -2429,6 +2493,7 @@ impl App {
         }
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();
+            let _ = std::fs::remove_file(file("feeds.json"));
             self.later(Tick::Calendars, 0);
         }
         if now.reads_notifications() != self.to.notes.is_some() {
@@ -2448,12 +2513,18 @@ impl App {
         if (was.desktop.folders, was.desktop.folders_clear) != (now.desktop.folders, now.desktop.folders_clear) {
             self.folders();
         }
+        if was.look.cursor != now.look.cursor {
+            if let Err(e) = crate::cursors::apply(&now.look.cursor) {
+                self.say(tr("The cursors could not be changed"), &e);
+            }
+        }
         if was.desktop != now.desktop {
             self.running.iter_mut().for_each(|r| r.1 = 0);
             self.later(Tick::Parts, 0);
         }
         // The parts read these when they start.
-        if (&was.general.language, &was.look.font, &was.weather) != (&now.general.language, &now.look.font, &now.weather) {
+        let read = |c: &Config| (c.general.language.clone(), c.look.font.clone(), c.weather.clone(), c.feeds.digest);
+        if read(&was) != read(&now) {
             for p in Part::ALL {
                 self.running[p as usize].1 = 0;
                 if self.running[p as usize].0 {

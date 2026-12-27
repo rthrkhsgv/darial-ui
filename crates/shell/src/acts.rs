@@ -464,6 +464,39 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::BotCheck => {
+                self.st.telegram_busy = true;
+                self.dirty |= topic::ALL;
+                crate::telegram::connect(&self.link, "");
+            }
+            Act::BotTest => util::thread("telegram", || {
+                let _ = crate::telegram::send(tr("This is what a reminder looks like."));
+            }),
+            Act::BotOff => {
+                crate::telegram::disconnect();
+                self.st.telegram = Default::default();
+                self.dirty |= topic::ALL;
+            }
+            Act::Backup => {
+                let link = self.link.clone();
+                let d = smooth_core::date::Date::of(self.st.now);
+                let day = format!("{:04}-{:02}-{:02}", d.y, d.m, d.d);
+                util::thread("backup", move || {
+                    if let Some(r) = crate::backup::save(&day) {
+                        link.send(crate::jobs::Msg::Saved(r));
+                    }
+                });
+            }
+            Act::Restore => {
+                // What is on the screen but not yet in a file is part of the backup too, the next time.
+                self.save();
+                let link = self.link.clone();
+                util::thread("backup", move || {
+                    if let Some(r) = crate::backup::choose() {
+                        link.send(crate::jobs::Msg::Backup(r));
+                    }
+                });
+            }
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();
@@ -723,6 +756,12 @@ impl App {
                 }
                 None => self.say(tr("This is not the name of a channel"), "@name"),
             },
+            Field::Bot => {
+                clear(self);
+                self.set_field(None);
+                self.st.telegram_busy = true;
+                crate::telegram::connect(&self.link, &text);
+            }
             Field::Limits => {
                 // Explorer copies paths in quotes.
                 let from = text.trim().trim_matches('"').to_string();

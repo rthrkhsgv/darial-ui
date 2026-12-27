@@ -195,6 +195,8 @@ pub fn uninstall() -> Done {
         }
     }
     set_autostart(false)?;
+    // Their files go with the settings, so the ones from before come back first.
+    crate::cursors::go_back();
     let _ = std::fs::remove_file(shortcut());
     crate::update::clean_beside(&to);
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);

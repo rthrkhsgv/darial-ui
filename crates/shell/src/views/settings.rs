@@ -217,6 +217,9 @@ fn rows(l: &mut List, p: Page) {
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            if cfg.games.step_aside {
+                l.toggle(tr("Game mode"), tr("In games widgets hide, notifications wait, nothing is fetched. Alarms still ring"), cfg.games.rest, |c| c.games.rest ^= true);
+            }
         }
         Page::Look => {
             l.section(tr("Glass"));
@@ -234,6 +237,19 @@ fn rows(l: &mut List, p: Page) {
             let now = if cfg.look.font.is_empty() { tr("Auto") } else { &cfg.look.font };
             l.select(tr("Typeface"), tr("For the bar, the panels and the widgets on the desktop"), now, 150.0, Menu::Font);
             l.field(tr("Another typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.section(tr("Cursors"));
+            for (set, name, _) in crate::cursors::SETS {
+                let on = cfg.look.cursor == set;
+                let label = if on { tr("In use") } else { tr("Choose") };
+                let w = l.ui.p.measure(label, 13.0, 600) + 32.0;
+                let Some(q) = l.row(tr(name), "", w + 176.0) else { continue };
+                l.ui.picture(&IconRef::File(format!("{}{set}", crate::icons::CURSORS)), rect(q.right() - w - 168.0, q.cy() - 18.0, 144.0, 36.0));
+                let kind = if on { Kind::Primary } else { Kind::Normal };
+                l.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, kind, Act::Set(Rc::new(move |c| c.look.cursor = set.into()))).detail = tr(name).into();
+            }
+            if !cfg.look.cursor.is_empty() {
+                l.button(tr("My cursors from before"), tr("Those that were there before the first change"), tr("Bring back"), Act::Set(Rc::new(|c| c.look.cursor.clear())));
+            }
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -434,9 +450,16 @@ fn rows(l: &mut List, p: Page) {
                     l.row("T3 Code", tr("Not on this PC. It knows the limits of all accounts you use in it"), 0.0);
                 }
             }
+            // How old the numbers are says whether they arrive at all.
+            let seen = st.accounts.iter().find(|p| p.id == "claude").map(|p| (utc(st) - p.seen).max(0));
+            let reading = match seen {
+                Some(s) if s < 120 => tr("Last reading just now").to_string(),
+                Some(s) => tr("Last reading {} ago").replace("{}", &smooth_core::i18n::span(s)),
+                None => tr("The app has not written down any limits yet").to_string(),
+            };
             let (now, sub) = match (cfg.ai.claude, st.claude_ready, st.found.claude) {
                 (true, true, _) => (Claude::Code, tr("Connected: limits update while you use it")),
-                (true, _, true) => (Claude::App, tr("Claude Code also tells when limits start over")),
+                (true, _, true) => (Claude::App, reading.as_str()),
                 (false, _, true) => (Claude::Off, tr("Nothing is read")),
                 _ => (Claude::Off, tr("Reads your limits from Claude Code, never your account")),
             };
@@ -533,6 +556,26 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Tell me about goals"), "", cfg.matches.tell, |c| c.matches.tell ^= true);
             let on = cfg.bar.order.contains(&Island::Matches);
             l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Matches) } else { c.bar.order.push(Island::Matches) })));
+            l.section("Telegram");
+            let t = &st.telegram;
+            if st.telegram_busy {
+                let _ = l.row(tr("Asking Telegram…"), "", 0.0);
+            } else if t.bot.is_empty() {
+                l.note(tr("Reminders of the calendar can also come to your phone, from a bot of your own. Open @BotFather in Telegram, send it /newbot, answer two questions and put the key it gives you here."));
+                l.button("@BotFather", tr("Makes bots, free of charge"), tr("Open"), Act::Url("https://t.me/BotFather".into()));
+                l.field(tr("Key of the bot"), tr("Stays on this computer, encrypted by Windows"), Field::Bot, "123456789:AA…");
+            } else if t.to.is_empty() {
+                l.button(&format!("@{}", t.bot), tr("Write it any word, so that it knows you"), tr("Open"), Act::Url(format!("https://t.me/{}", t.bot)));
+                l.button(tr("Have you written to it?"), "", tr("Check"), Act::BotCheck);
+                l.button(tr("Another bot"), "", tr("Remove"), Act::BotOff);
+            } else {
+                l.button(&format!("@{} → {}", t.bot, t.to), tr("Reminders come while the computer is on and awake"), tr("Try it"), Act::BotTest);
+                l.toggle(tr("What is due tomorrow"), tr("One message in the evening, at 9 pm. It helps when the computer is off the next day"), cfg.feeds.digest, |c| c.feeds.digest ^= true);
+                l.button(tr("Disconnect Telegram"), tr("The key is deleted from this computer"), tr("Disconnect"), Act::BotOff);
+            }
+            if !cfg.desktop.calendar && !t.bot.is_empty() {
+                l.note(tr("Reminders are sent by the calendar on the desktop, and it is switched off."));
+            }
             l.section(tr("Calendars"));
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
                 l.button(
@@ -576,6 +619,11 @@ fn rows(l: &mut List, p: Page) {
             if smooth_core::release::OURS {
                 l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             }
+            l.section(tr("Backup"));
+            l.button(tr("Save everything to a file"), tr("Settings, notes with photos, calendar, cities. Not the key of the bot"), tr("Save"), Act::Backup);
+            l.button(tr("Go back to a backup"), tr("Replaces what is there now and starts again"), tr("Choose"), Act::Restore);
+            l.button(tr("First steps"), tr("The questions from the first start"), tr("Show again"), Act::Open(What::Welcome(0)));
+            l.section(tr("About"));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             let _ = l.row(tr("Created by"), tr("rthrkhsgv and Claude, the AI by Anthropic"), 0.0);
             l.button(tr("Based on Smooth"), tr("By fursonek and contributors, GPL 3.0 licence"), tr("Open page"), Act::Url("https://github.com/fursonek/smooth".into()));

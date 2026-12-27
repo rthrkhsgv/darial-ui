@@ -24,6 +24,10 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 /// Everything that arrives from other threads.
 pub enum Msg {
     Key(os::keys::Key),
+    Telegram(Result<crate::telegram::State, String>),
+    Saved(Result<PathBuf, String>),
+    /// A backup to go back to.
+    Backup(Result<PathBuf, String>),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),
     Levels([f32; os::audio::BANDS]),

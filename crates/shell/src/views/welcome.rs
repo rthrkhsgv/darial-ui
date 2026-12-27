@@ -1,4 +1,4 @@
-//! The first run: three short questions and nothing else.
+//! The first run: four short questions and nothing else.
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Edge, Theme};
@@ -12,7 +12,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(34.0, 30.0);
     let mut foot = a.cut_bottom(40.0);
-    for i in 0..3u8 {
+    for i in 0..4u8 {
         let on = i == step;
         ui.p.fill(rect(foot.x + i as f32 * 14.0 + if i > step { 14.0 } else { 0.0 }, foot.cy() - 3.5, if on { 21.0 } else { 7.0 }, 7.0), 3.5, if on { c.accent } else { c.track });
     }
@@ -20,6 +20,12 @@ pub fn draw(ui: &mut Ui, step: u8) {
     match step {
         0 => {
             mark(ui, rect(a.x, a.y, 44.0, 44.0));
+            // In a language one does not read the rest is of no use, so this comes first.
+            let name = smooth_core::i18n::find(&st.cfg.general.language).map_or(tr("Auto"), |l| l.name());
+            let w = ui.p.measure(name, 13.0, 600) + 56.0;
+            let r = rect(a.right() - w, a.y + 5.0, w, 34.0);
+            ui.p.icon(g::DOWN, rect(r.right() - 30.0, r.y, 20.0, r.h), 12.0, c.dim);
+            ui.button(r, None, name, Kind::Normal, Act::Open(What::Menu(Menu::Language))).detail = tr("Language").into();
             a.cut_top(62.0);
             ui.text(&tr("This is {}").replace("{}", smooth_core::APP), a.cut_top(36.0), 26.0, 600, c.text);
             a.cut_top(6.0);
@@ -54,6 +60,27 @@ pub fn draw(ui: &mut Ui, step: u8) {
             ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(0)));
             ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(2)));
         }
+        2 => {
+            head(ui, &mut a, tr("What should lie on the desktop?"), tr("They can be moved, and removed with a right click."));
+            let d = &st.cfg.desktop;
+            type Row<'a> = (&'a str, bool, fn(&mut smooth_core::config::Config));
+            let rows: [Row; 5] = [
+                (tr("Clock"), d.clock, |c| c.desktop.clock ^= true),
+                (tr("Calendar and reminders"), d.calendar, |c| c.desktop.calendar ^= true),
+                (tr("Planet with the time and weather of cities"), d.world, |c| c.desktop.world ^= true),
+                (tr("Notes"), d.notes, |c| c.desktop.notes ^= true),
+                (tr("Glass tiles instead of icons"), d.tiles, |c| c.desktop.tiles ^= true),
+            ];
+            for (t, on, f) in rows {
+                let r = a.cut_top(44.0).inset(0.0, 3.0);
+                ui.card(r);
+                let q = r.inset(16.0, 0.0);
+                ui.text(t, rect(q.x, q.y, q.w - 60.0, q.h), 13.5, 600, c.text);
+                ui.toggle(r, 16.0, 16.0, on, t, Act::Set(Rc::new(f)));
+            }
+            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(1)));
+            ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(3)));
+        }
         _ => {
             head(ui, &mut a, tr("How deep should it go?"), tr("Everything here can be undone with one click."));
             let g = &st.cfg.general;
@@ -75,7 +102,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
                 ui.text(s, rect(q.x, q.y + 27.0, q.w - 60.0, 18.0), 12.0, 400, c.dim);
                 ui.toggle(r, pad, 16.0, on, t, act);
             }
-            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(1)));
+            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(2)));
             ui.button(next, None, tr("Start"), Kind::Primary, Act::Close);
         }
     }
