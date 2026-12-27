@@ -86,8 +86,8 @@ Alarms ring only while the computer is on and awake.
 
 ## Who made it
 
-- **rthrkhsgv**: the idea, the direction, and trying everything on a real computer.
-- **Claude**, the AI by Anthropic: the code of this version, written in conversation with Artur.
+- **[rthrkhsgv](https://github.com/rthrkhsgv)**: the idea, the direction, and trying everything on a real computer.
+- **Claude**, the AI by Anthropic: the code of this version, written in conversation with him.
 - **fursonek and the contributors of Smooth**: the program all of this stands on.
 
 ## Languages
