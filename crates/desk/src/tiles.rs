@@ -363,7 +363,7 @@ mod tests {
     use super::*;
     fn fonts() -> Fonts {
         let mut f = Fonts(vec![]);
-        for p in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "Z:\\usr\\share\\fonts\\truetype\\dejavu\\DejaVuSans.ttf"] {
+        for p in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "Z:\\usr\\share\\fonts\\truetype\\dejavu\\DejaVuSans.ttf", "C:\\Windows\\Fonts\\segoeui.ttf"] {
             if let Ok(b) = std::fs::read(p) {
                 f.add(b, 0);
             }
