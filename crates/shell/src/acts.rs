@@ -336,7 +336,7 @@ impl App {
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
-                    if self.copy(&c.digits) {
+                    if self.copy_code(&c.digits) {
                         self.st.code = Some(Code { copied: true, until: Instant::now() + Duration::from_millis(1800), ..c });
                         self.dirty |= topic::PILL;
                     }
@@ -716,6 +716,9 @@ impl App {
             return true;
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
+    }
+    fn copy_code(&self, t: &str) -> bool {
+        self.run.hands_off || clipboard::write_secret(self.link_host(), t)
     }
     fn todos_changed(&mut self) {
         self.unsaved.todos = true;
