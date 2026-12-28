@@ -464,24 +464,8 @@ unsafe fn foreign(h: HANDLE) -> Option<HWND> {
 unsafe fn kept(bar: HWND) -> Option<HWND> {
     unsafe { foreign(GetPropW(bar, REAL)) }
 }
-/// Explorer can lift its taskbar to where no other program may follow, and then it is the first one that programs find.
-/// So it names our list of tasks as well. What it had is noted on the same window, for whoever has to put it back.
-unsafe fn stand_in(ours: HWND) {
-    unsafe {
-        let Some(bar) = explorer() else { return };
-        let now = GetPropW(bar, TASKS);
-        if now.0 == ours.0 {
-            return;
-        }
-        if let Some(real) = foreign(now) {
-            let _ = SetPropW(bar, REAL, Some(HANDLE(real.0)));
-        }
-        if kept(bar).is_some() {
-            let _ = SetPropW(bar, TASKS, Some(HANDLE(ours.0)));
-        }
-    }
-}
-/// Give Explorer its own list of tasks back. Safe to call at any time, from any process.
+/// Nothing of Explorer's own is changed: badges that go straight to its window are missed. A copy that did change it may
+/// have left a note. Give Explorer its own list of tasks back. Safe to call at any time, from any process.
 pub fn return_tasks() {
     unsafe {
         let Some(bar) = explorer() else { return };
@@ -572,11 +556,6 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_TIMER => {
                 let bar = explorer().map_or(0, id);
-                // A new Explorer has a new list.
-                let ours = HWND(GetPropW(h, TASKS).0);
-                if crate::wins::class(ours) == "SmoothTasks" {
-                    stand_in(ours);
-                }
                 // Explorer raises its own window now and then; whoever is in front gets the icons.
                 let mut first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
                 let mut back = false;
@@ -658,9 +637,6 @@ pub fn start(post: Post<Event>) {
         let tasks = CreateWindowExW(Default::default(), w!("SmoothTasks"), None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(hi.into()), None).ok();
         if let Some(t) = tasks.or_else(real_tasks) {
             let _ = SetPropW(h, TASKS, Some(HANDLE(t.0)));
-        }
-        if let Some(t) = tasks {
-            stand_in(t);
         }
         let bar = explorer().map_or(0, id);
         HOST.with_borrow_mut(|host| {

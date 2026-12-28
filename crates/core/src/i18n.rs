@@ -247,7 +247,7 @@ pub fn find(code: &str) -> Option<&'static Locale> {
     LOCALES.iter().find(|l| l.code == code)
 }
 
-const WHOLE: [&str; 14] = ["ka", "hy", "os", "ru", "pl", "es", "pt", "de", "fr", "tr", "ja", "ko", "zh-cn", "zh-tw"];
+const WHOLE: [&str; 18] = ["cs", "hu", "it", "vi", "ka", "hy", "os", "ru", "pl", "es", "pt", "de", "fr", "tr", "ja", "ko", "zh-cn", "zh-tw"];
 static LANGUAGE: AtomicUsize = AtomicUsize::new(SOURCE);
 
 fn current() -> &'static Locale {

@@ -33,7 +33,8 @@ The first version under its own name, built on Smooth 0.6.
 - Three sources of weather: Open-Meteo, Yr of the Norwegian Meteorological Institute, and Yandex with a free key of your own. The panel shows what each says. Automatic finds out whom to believe in your town: what they said is held against what the nearest airport measures, for now and for each of the next days apart. The planet shows the same weather as the bar, and finds out whom to believe for each of its cities.
 - Signs for Wi-Fi, sound and the battery that can be read on the bar and follow every change, and a larger main panel when the interface is small.
 - The first start asks for the language and for what should lie on the desktop.
-- Georgian, Armenian and a beginning of Ossetian.
+- Georgian, Armenian and Ossetian. The Ossetian texts were made with a translator and the word list of the Ossetian Wikipedia, and wait for a speaker to look through them.
+- Czech, Hungarian, Italian and Vietnamese are whole now.
 - Numbers of unread messages on the icons of apps. They can be switched off.
 - An island for the graphics card, with its load over the last minute.
 - Hold a file over an app on the bar and its window comes to the front, so it can be dropped there.
