@@ -90,6 +90,7 @@ pub enum Msg {
     /// Small, its colour, blurred for glass, and one for every screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    WallpaperChanged,
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
