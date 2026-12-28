@@ -93,9 +93,9 @@ Alarms ring only while the computer is on and awake.
 
 ## Languages
 
-The languages of Smooth 0.6, and Georgian, Armenian and Ossetian (a beginning: what is missing is in Russian). Russian is written
+The languages of Smooth 0.6, and Georgian, Armenian and Ossetian (made with a translator, a speaker has yet to look through it). Russian is written
 by us; the other translations of the new parts were made by Claude and
-have not been read by native speakers. Czech, Hungarian, Italian and Vietnamese still show some of the new texts in English.
+have not been read by native speakers.
 Corrections are welcome: one text per line in [`crates/core/src/lang`](crates/core/src/lang).
 
 ## Licence
