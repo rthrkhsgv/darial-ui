@@ -48,13 +48,29 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("tmp");
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(bytes)?;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing file name"))?;
+    // Separate status-line processes can save the same file at the same time.
+    // Never truncate or rename a temp file that belongs to another writer.
+    let (tmp, mut f) = loop {
+        let mut temp_name = name.to_os_string();
+        temp_name.push(format!(".{}.{}.tmp", std::process::id(), NEXT_TEMP.fetch_add(1, Ordering::Relaxed)));
+        let tmp = path.with_file_name(temp_name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => break (tmp, f),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
     // Or a power cut could leave the new name with nothing behind it.
-    f.sync_all()?;
+    let written = f.write_all(bytes).and_then(|_| f.sync_all());
     drop(f);
-    std::fs::rename(&tmp, path)
+    let result = written.and_then(|_| std::fs::rename(&tmp, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 /// A timer that outlives a restart of the program.
@@ -170,6 +186,64 @@ mod tests {
         }
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(&bad);
+    }
+    fn atomic_test_dir(name: &str) -> std::path::PathBuf {
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("smooth-atomic-{name}-{}-{time}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        dir
+    }
+    #[test]
+    fn atomic_write_does_not_take_another_temp_file() {
+        let dir = atomic_test_dir("occupied");
+        let dest = dir.join("claude.json");
+        let occupied = dest.with_extension("tmp");
+        std::fs::write(&occupied, b"another writer").unwrap();
+        let written = write_atomic(&dest, b"new data");
+        let contents = std::fs::read(&dest);
+        let other = std::fs::read(&occupied);
+        std::fs::remove_dir_all(&dir).unwrap();
+        written.unwrap();
+        assert_eq!(contents.unwrap(), b"new data");
+        assert_eq!(other.unwrap(), b"another writer");
+    }
+    #[test]
+    fn concurrent_atomic_writes_do_not_share_a_temp_file() {
+        let dir = atomic_test_dir("concurrent");
+        let dest = dir.join("claude.json");
+        let payloads: Vec<Vec<u8>> = (0..8).map(|i| vec![b'a' + i; 1024 * 1024]).collect();
+        let barrier = std::sync::Barrier::new(payloads.len());
+        let results = std::thread::scope(|scope| {
+            let threads: Vec<_> = payloads
+                .iter()
+                .map(|bytes| {
+                    let (dest, barrier) = (&dest, &barrier);
+                    scope.spawn(move || {
+                        barrier.wait();
+                        write_atomic(dest, bytes)
+                    })
+                })
+                .collect();
+            threads.into_iter().map(|thread| thread.join().unwrap()).collect::<Vec<_>>()
+        });
+        let data = std::fs::read(&dest).unwrap();
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(results.iter().all(Result::is_ok), "{results:?}");
+        assert!(payloads.contains(&data));
+        assert_eq!(files, 1);
+    }
+    #[test]
+    fn failed_atomic_rename_cleans_its_temp_file() {
+        let dir = atomic_test_dir("rename");
+        let dest = dir.join("existing");
+        std::fs::create_dir(&dest).unwrap();
+        let result = write_atomic(&dest, b"new data");
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        assert!(dest.is_dir());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(result.is_err());
+        assert_eq!(files, 1);
     }
     #[test]
     fn screen_time() {
