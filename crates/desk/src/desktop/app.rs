@@ -43,6 +43,9 @@ const SAVE: usize = 6;
 // 7 занимает рамка.
 const NAMING: usize = 8;
 const MENU_THERE: usize = 9;
+const CLEAR: usize = 10;
+/// Вместо числа попыток: меню Проводника уже открылось.
+const OPEN: u8 = u8::MAX;
 
 const ART: u32 = WM_APP + 1;
 const CHANGED: u32 = WM_APP + 2;
@@ -1019,7 +1022,11 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     };
                     if shell::menu_open() {
                         REFUSED.set(0);
+                        ASKED.set(Some((tile, OPEN)));
+                    } else if times == OPEN {
+                        // Закрылось: если выбрали «Переименовать», поле появится сразу.
                         let _ = KillTimer(Some(h), MENU_THERE);
+                        FRESH.with_borrow_mut(|f| f.iter_mut().for_each(|f| f.1 = f.1.min(8)));
                     } else if times < 15 {
                         ASKED.set(Some((tile, times + 1)));
                     } else {
@@ -1027,6 +1034,12 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         REFUSED.set(REFUSED.get() + 1);
                         FRESH.set(None);
                         menu(HWND(tile as _));
+                    }
+                }
+                // Пока меню открыто или вещи дают имя, выделение ещё нужно Проводнику.
+                CLEAR => {
+                    if band::ahead() && ASKED.get().is_none() && FRESH.with_borrow(|f| f.is_none()) && !shell::menu_open() {
+                        shell::unselect();
                     }
                 }
                 NAMING => {
@@ -1081,6 +1094,12 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             BYE => leave(),
             WISH => choose(w.0 as u32),
             band::START => band::start(h, l),
+            // Меню откроется, когда кнопку отпустят.
+            band::RIGHT if band::on_wallpaper(l) => {
+                ASKED.set(None);
+                FRESH.set(None);
+                shell::unselect();
+            }
             WM_ENDSESSION => {
                 with(|a| a.set.save());
             }
@@ -1156,6 +1175,7 @@ pub fn run() {
         order();
         band::front(h);
         SetTimer(Some(h), KEEP, 4000, None);
+        SetTimer(Some(h), CLEAR, 700, None);
         SetTimer(Some(h), DESK, 500, None);
 
         let mut watch = vec![];

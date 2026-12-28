@@ -14,6 +14,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const START: u32 = WM_APP + 5;
+/// Правую кнопку нажали где-то рядом с рабочим столом.
+pub const RIGHT: u32 = WM_APP + 6;
 pub const TIMER: usize = 7;
 
 struct Band {
@@ -46,10 +48,10 @@ fn wallpaper(p: POINT) -> bool {
 
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
-        if code == HC_ACTION as i32 && w.0 as u32 == WM_LBUTTONDOWN {
+        if code == HC_ACTION as i32 && matches!(w.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
             let p = (*(l.0 as *const MSLLHOOKSTRUCT)).pt;
             // Здесь нельзя задерживаться: мышь ждёт.
-            let _ = PostMessageW(Some(HWND(HOST.get() as _)), START, WPARAM(0), LPARAM((p.y as isize) << 32 | p.x as u32 as isize));
+            let _ = PostMessageW(Some(HWND(HOST.get() as _)), if w.0 as u32 == WM_LBUTTONDOWN { START } else { RIGHT }, WPARAM(0), LPARAM((p.y as isize) << 32 | p.x as u32 as isize));
         }
         CallNextHookEx(None, code, w, l)
     }
@@ -84,6 +86,13 @@ fn stop_watching(k: HHOOK) {
     HOOK.set(None);
 }
 
+/// Впереди сам рабочий стол.
+pub fn ahead() -> bool {
+    bare(unsafe { GetForegroundWindow() })
+}
+pub fn on_wallpaper(l: LPARAM) -> bool {
+    wallpaper(POINT { x: l.0 as i32, y: (l.0 >> 32) as i32 })
+}
 pub fn start(host: HWND, l: LPARAM) {
     begin(host, POINT { x: l.0 as i32, y: (l.0 >> 32) as i32 });
 }

@@ -427,6 +427,36 @@ pub fn menu(ids: &[Id], at: POINT) -> bool {
     };
     !ids.is_empty() && ask().is_ok()
 }
+/// В списке Проводника ничего не должно оставаться выделенным: этого не видно, а меню пустого места и Delete достались
+/// бы выделенному.
+pub fn unselect() {
+    const NEXT: u32 = 0x1000 + 12;
+    const SELECTED: u32 = 0x1000 + 50;
+    let Some(list) = icons_window() else { return };
+    let ask = |m: u32, w: usize, l: isize| {
+        let mut out = 0usize;
+        unsafe { SendMessageTimeoutW(list, m, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, 300, Some(&mut out)) };
+        out
+    };
+    let any = || ask(SELECTED, 0, 0) > 0;
+    if !any() {
+        return;
+    }
+    let Ok(v) = view() else { return };
+    unsafe {
+        // Оба способа описаны, но через границу программ проходят не везде; остаётся снимать по одной.
+        let _ = v.SelectItem(-1, SVSI_DESELECTOTHERS.0 as u32);
+        if any() {
+            let _ = v.cast::<IShellView>().and_then(|v| v.SelectItem(std::ptr::null(), SVSI_DESELECTOTHERS.0 as u32));
+        }
+        for _ in 0..50 {
+            let n = ask(NEXT, usize::MAX, 2) as i32;
+            if !any() || n < 0 || v.SelectItem(n, SVSI_DESELECT.0 as u32).is_err() {
+                break;
+            }
+        }
+    }
+}
 /// Открыто ли сейчас меню Проводника, новое или старое.
 pub fn menu_open() -> bool {
     struct Look(u32, bool);
