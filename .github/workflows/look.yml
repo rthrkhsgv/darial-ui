@@ -1,0 +1,43 @@
+name: look
+on:
+  push:
+    branches: [liquid-look]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: look-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release --locked -p smooth-shell
+      - shell: pwsh
+        timeout-minutes: 8
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern bool SystemParametersInfo(int a,int b,string c,int d);}'
+          Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' EnableTransparency 1 -Type DWord
+          [Environment]::OSVersion.Version
+          mkdir out | Out-Null
+          function shot($n) { $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen(0,0,0,0,$m.Size); $m.Save("$pwd\out\$n.png") }
+          $d="$env:LOCALAPPDATA\DarialUI"; mkdir $d -Force | Out-Null
+          foreach ($w in 'a','b') {
+            [W]::SystemParametersInfo(20,0,"$pwd\.github\look\$w.jpg",3)
+            "[general]`nwelcomed = true`nlanguage = `"ru`"`n[look]`nglass = `"liquid`"`ntheme = `"dark`"`n[desktop]`ntiles = true`nclock = true`nworld = true`ncalendar = true`n" | Set-Content "$d\config.toml"
+            Start-Process target\release\darial-ui.exe; Start-Sleep 25
+            (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 4; shot "$w-desk"
+            Start-Process target\release\darial-ui.exe; Start-Sleep 5; shot "$w-settings"
+            Get-Process | Where-Object Name -like 'darial*' | Format-Table Id,CPU,WorkingSet
+            target\release\darial-ui.exe --quit | Out-Null; Start-Sleep 5
+          }
+          Get-ChildItem $d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: look, path: out }
