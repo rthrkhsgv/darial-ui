@@ -30,6 +30,10 @@ pub struct Track {
     pub sources: usize,
 }
 impl Track {
+    /// A video in a chat, say: it comes from nobody and leads nowhere. Windows takes it for a player like any other.
+    pub fn is_clip(&self) -> bool {
+        self.artist.is_empty() && !self.can_next && !self.can_prev
+    }
     pub fn now(&self) -> f64 {
         let p = self.position + if self.playing { self.at.elapsed().as_secs_f64() } else { 0.0 };
         if self.duration > 0.0 {
@@ -263,6 +267,13 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     })
 }
 
+/// Like `Track::is_clip`, for one that is not followed yet.
+fn is_clip(s: &Session) -> bool {
+    let leads = || s.GetPlaybackInfo()?.Controls().and_then(|c| Ok(c.IsNextEnabled()? || c.IsPreviousEnabled()?));
+    let artist = || s.TryGetMediaPropertiesAsync()?.join()?.Artist();
+    !leads().unwrap_or(false) && artist().is_ok_and(|a: windows::core::HSTRING| a.is_empty())
+}
+
 pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -318,8 +329,14 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
                 picked = Some(name(&all[(at + 1) % all.len()]));
             }
-            if matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+            if matches!(cmd, Cmd::Sessions | Cmd::Other | Cmd::Players) || watch.is_none() {
+                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| {
+                    // Music that is paused comes before a clip that was just played somewhere.
+                    let now = m.GetCurrentSession().ok()?;
+                    let playing = now.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
+                    let music = if !playing && is_clip(&now) { all.iter().find(|s| !is_clip(s)).cloned() } else { None };
+                    Some(music.unwrap_or(now))
+                });
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
@@ -360,6 +377,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 cover_retried = false;
             }
             let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
+            // Once it is over there is nothing to come back to.
+            let now = now.filter(|t| t.playing || !t.is_clip() || picked.as_ref() == Some(&t.app));
             if now != last {
                 last = now.clone();
                 post(now);
@@ -453,5 +472,29 @@ mod tests {
         assert_eq!(stream_of(&[b""], 10), None);
         assert_eq!(read_chunks(10, |_| Some(11), |_| true), None);
         assert_eq!(read_chunks(10, |_| Some(2), |_| false), None);
+}
+
+#[cfg(test)]
+mod clips {
+    use super::*;
+    #[test]
+    fn a_clip_comes_from_nobody_and_leads_nowhere() {
+        let track = |artist: &str, can_next: bool| Track {
+            app: "x".into(),
+            title: "x".into(),
+            artist: artist.into(),
+            cover: None,
+            playing: false,
+            position: 0.0,
+            duration: 0.0,
+            at: Instant::now(),
+            can_next,
+            can_prev: false,
+            can_seek: false,
+            sources: 1,
+        };
+        assert!(track("", false).is_clip());
+        assert!(!track("Somebody", false).is_clip(), "a radio station has no next");
+        assert!(!track("", true).is_clip(), "a file in a playlist can have no artist");
     }
 }
