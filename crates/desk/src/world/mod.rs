@@ -903,6 +903,72 @@ mod tests {
         }
     }
 
+    /// Картинка для README: `PLANET=out.png cargo test -p smooth-desk -- --ignored portrait`.
+    #[test]
+    #[ignore = "рисует картинку"]
+    fn portrait() {
+        const K: f32 = 1.5;
+        say::help(say::Help {
+            tr: |s| s,
+            code: || "en",
+            month_year: |y, m| format!("{m:02}.{y}"),
+            long_date: |y, m, d| format!("{d:02}.{m:02}.{y}"),
+            weekday_short: |_| "",
+            plural: |n, _, many| format!("{n} {many}"),
+            span: |s| format!("{}h", s / 3600),
+            get: |_| None,
+            weather: |_| vec![],
+            town: || (),
+            tell: |_| false,
+            digest: false,
+            world: || (),
+            font: None,
+            half: false,
+            fahrenheit: false,
+            home: None,
+        });
+        let (mut w, _) = full(K);
+        w.wide = false;
+        let (a, h) = w.size();
+        let (a, h) = ((a * K).round() as u32, ((h - (LIMIT - 2) as f32 * (ROW + GAP)) * K).round() as u32);
+        // Ночное небо над грядами гор.
+        let ridge = |x: f32, s: f32, up: f32| (0..6).map(|i| ((x / s + i as f32 * 1.7) * (1.9f32).powi(i)).sin() / (1.75f32).powi(i)).sum::<f32>() * up;
+        let hills = [(0.52, 520.0, 46.0, [44, 42, 96]), (0.66, 380.0, 40.0, [33, 36, 78]), (0.82, 300.0, 34.0, [23, 27, 58])];
+        let wide = 4 * a;
+        let sky = RgbaImage::from_fn(wide, h, |x, y| {
+            let (fx, fy) = (x as f32, y as f32 / h as f32);
+            let mut c = [34.0 + 34.0 * fx / wide as f32, 38.0 - 6.0 * fy, 104.0 + 30.0 * fy].map(|v: f32| v as u8);
+            for (at, s, up, col) in hills {
+                if y as f32 > h as f32 * at - ridge(fx, s, up) {
+                    c = col;
+                }
+            }
+            image::Rgba([c[0], c[1], c[2], 255])
+        });
+        let mut all = Pixmap::new(wide, h).unwrap();
+        all.data_mut().copy_from_slice(sky.as_raw());
+        let find = |n: &str| places::cities().iter().find(|c| c.zone == n && c.known).cloned().unwrap();
+        for (n, (zone, turn, skin)) in [
+            ("Europe/Moscow", Turn { lon: 38.0, lat: 14.0 }, Skin::Net),
+            ("America/New_York", Turn { lon: -78.0, lat: 14.0 }, Skin::Net),
+            ("Asia/Tokyo", Turn { lon: 112.0, lat: 12.0 }, Skin::Net),
+            ("Europe/London", Turn { lon: 18.0, lat: 22.0 }, Skin::Solid),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            (w.turn, w.skin, w.chosen) = (turn, skin, find(zone));
+            w.favs = ["Asia/Tokyo", "Europe/Paris", "America/Los_Angeles"].into_iter().filter(|z| *z != zone).take(2).map(find).collect();
+            let (x, tall) = (n as u32 * a, (w.size().1 * K).round() as u32);
+            let part = RgbaImage::from_fn(a, tall, |i, j| *sky.get_pixel(x + i, j.min(h - 1)));
+            w.glass(Frost::new(a, tall, K, crate::sheet::CLEAR, Some(&part)));
+            let p = w.draw();
+            all.draw_pixmap(x as i32, 0, p.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+        }
+        all.save_png(std::env::var("PLANET").unwrap()).unwrap();
+        std::process::exit(0);
+    }
+
     /// Сколько уходит на кадр: `cargo test --release -p smooth-desk -- --ignored --nocapture how_long`.
     #[test]
     #[ignore = "меряет время"]

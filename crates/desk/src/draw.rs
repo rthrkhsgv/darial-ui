@@ -435,9 +435,6 @@ mod tests {
         }
     }
 
-    fn now() -> Time {
-        Time { hour: 9, minute: 5, second: 7, weekday: 5, day: 26, month: 12, year: 2026 }
-    }
     #[test]
     fn corners_are_empty_and_the_middle_is_not() {
         let wall = RgbaImage::from_pixel(1920, 1080, image::Rgba([40, 60, 120, 255]));
