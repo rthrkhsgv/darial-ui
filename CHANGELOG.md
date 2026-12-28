@@ -34,6 +34,24 @@ The first version under its own name, built on Smooth 0.6.
 - Signs for Wi-Fi, sound and the battery that can be read on the bar and follow every change, and a larger main panel when the interface is small.
 - The first start asks for the language and for what should lie on the desktop.
 - Georgian, Armenian and a beginning of Ossetian.
+- Numbers of unread messages on the icons of apps. They can be switched off.
+- An island for the graphics card, with its load over the last minute.
+- Hold a file over an app on the bar and its window comes to the front, so it can be dropped there.
+- Connect and disconnect Bluetooth devices from the quick settings.
+- Hibernate, where Windows allows it, and Shift with Restart for the recovery options.
+- Seconds on the clock, percentages beside volume and brightness, a shadow as strong as you like, and a pill without the greeting: all in the settings.
+- End a task from the memory and processor panels with a right click.
+
+### Fixed
+
+110 proposals of 51 authors that were waiting at Smooth, all named in [CREDITS.md](CREDITS.md). What will be noticed most:
+
+- Windows no longer writes many megabytes to the disk because notifications are looked at.
+- Explorer's taskbar does not flash up on a second screen, and the bar is whole again after the computer has slept.
+- The Win key opens our Start in full-screen programs too, and Ctrl+Esc does as well.
+- A click outside closes Alt+Tab. Minimised windows have their picture in the previews.
+- Icons in the tray that were missing after the start, and black ones on dark glass.
+- Repeating events in calendars, login codes, and joining Wi-Fi networks with unusual names or keys.
 
 ### Good to know
 

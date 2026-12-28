@@ -823,7 +823,7 @@ mod tests {
         assert_eq!(v[2], Verdict { swallow: true, ..Default::default() }, "holding the key does not repeat");
         assert!(v[3].swallow && !v[4].swallow);
         // During a game too, where only Win alone is ours.
-        let game = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
+        let game = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false, fullscreen: false };
         let v = run(&mut Machine::default(), &game, &[(CTRL, true), (ESC, true), (ESC, false), (CTRL, false)]);
         assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Win) });
         assert!(v[2].swallow && !v[3].swallow);

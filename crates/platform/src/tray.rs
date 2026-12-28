@@ -839,12 +839,12 @@ mod tests {
         let mut icons = vec![];
         let mut named = parse(&wire(ADD, 7, NIF_GUID.0 | NIF_TIP.0, "Named")).unwrap();
         named.guid = 5;
-        assert_eq!(apply(&mut icons, &named, |_| None, drop), Some(true));
+        assert_eq!(apply(&mut icons, &named, false, |_| None, |_| String::new(), drop), Some(true));
         let mut numbered = parse(&wire(ADD, 7, NIF_TIP.0, "Numbered")).unwrap();
-        assert_eq!(apply(&mut icons, &numbered, |_| None, drop), Some(true));
+        assert_eq!(apply(&mut icons, &numbered, false, |_| None, |_| String::new(), drop), Some(true));
         assert_eq!(icons.len(), 2);
         numbered.what = DELETE;
-        assert_eq!(apply(&mut icons, &numbered, |_| None, drop), Some(true));
+        assert_eq!(apply(&mut icons, &numbered, false, |_| None, |_| String::new(), drop), Some(true));
         assert_eq!(icons.len(), 1);
         assert_eq!(icons[0].tip, "Named");
     }

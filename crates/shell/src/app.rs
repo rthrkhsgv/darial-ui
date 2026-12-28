@@ -1656,12 +1656,20 @@ impl App {
             let now = self.monitors();
             now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
         };
-        let bounds_ok = self.screens.iter().all(|s| {
-            let (bx, by, bw, bh) = s.input_bounds;
-            win::matches_rect(s.show, s.m.x, s.m.y, s.m.w, s.m.h) && win::matches_rect(s.input, s.m.x + bx, s.m.y + by, bw, bh)
-        });
-        if same && bounds_ok {
-            let woke = std::mem::take(&mut self.woke);
+        if same {
+            // Windows may have moved them while the screen was off. Putting them back is enough: building all of it
+            // anew would close what is open, and go on for ever where Windows insists.
+            let mut moved = false;
+            for s in &self.screens {
+                let (bx, by, bw, bh) = s.input_bounds;
+                for (h, x, y, w, high) in [(s.show, s.m.x, s.m.y, s.m.w, s.m.h), (s.input, s.m.x + bx, s.m.y + by, bw, bh)] {
+                    if !win::matches_rect(h, x, y, w, high) {
+                        win::place(h, x, y, w, high);
+                        moved = true;
+                    }
+                }
+            }
+            let woke = std::mem::take(&mut self.woke) || moved;
             if self.gfx.recover() || woke {
                 for s in &mut self.screens {
                     s.recover_thumbs();
