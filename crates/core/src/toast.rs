@@ -116,6 +116,19 @@ fn is_link(s: &str) -> bool {
     named && !["file", "shell"].iter().any(|n| scheme.eq_ignore_ascii_case(n))
 }
 
+/// What to write on the badge of an app: its number, or nothing for a sign that only wants to be noticed. `None`: no badge.
+pub fn badge(xml: &str) -> Option<String> {
+    let rest = &xml[xml.find("<badge")? + 6..];
+    let v = attr(&rest[..end_of_tag(rest)?], "value")?;
+    match v.trim().parse::<u32>() {
+        Ok(0) => None,
+        Ok(n) if n > 99 => Some("99+".into()),
+        Ok(n) => Some(n.to_string()),
+        // The others tell how the app is doing, such as `available` or `playing`.
+        Err(_) => ["activity", "alarm", "alert", "attention", "error", "newMessage"].contains(&v.trim()).then(String::new),
+    }
+}
+
 fn attr(tag: &str, name: &str) -> Option<String> {
     let mut at = 0;
     loop {
@@ -183,6 +196,15 @@ fn decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn badges() {
+        assert_eq!(badge(r#"<badge value="7"/>"#).as_deref(), Some("7"));
+        assert_eq!(badge(r#"<?xml version="1.0"?><badge version='1' value='250' />"#).as_deref(), Some("99+"));
+        assert_eq!(badge(r#"<badge value="newMessage"/>"#).as_deref(), Some(""));
+        for none in [r#"<badge value="0"/>"#, r#"<badge value="none"/>"#, r#"<badge value="available"/>"#, "<badge/>", "<badge", "", r#"<toast value="3"/>"#] {
+            assert_eq!(badge(none), None, "{none}");
+        }
+    }
     #[test]
     fn reads_the_words() {
         let xml = &r#"<toast launch="a>b"><visual><binding template="ToastGeneric"><text hint-maxLines="1"> Ola &amp; Jan </text><text/><text></text>

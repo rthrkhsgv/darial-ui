@@ -412,6 +412,19 @@ impl<'a> Painter<'a> {
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
+    /// With what can be seen of it exactly in the middle of `a`, for a number in a small round. A line of text leaves room for
+    /// letters that reach lower, and digits are not as wide as their place.
+    pub fn text_in_the_middle(&self, s: &str, a: Rect, size: f32, weight: u16, color: Color) {
+        let Some(b) = self.brush(color).filter(|_| !s.is_empty() && self.sees(a)) else { return };
+        unsafe {
+            let sh = &self.gfx.shared;
+            let Ok(f) = sh.format(size, weight, Align::Center, false, false) else { return };
+            let Ok(l) = sh.dwrite.CreateTextLayout(&s.encode_utf16().collect::<Vec<_>>(), &f, a.w, a.h) else { return };
+            // How far the ink reaches out of the box on each side; less than nothing inside.
+            let o = l.GetOverhangMetrics().unwrap_or_default();
+            self.dc.DrawTextLayout(v2(a.x + (o.left - o.right) / 2.0, a.y + (o.top - o.bottom) / 2.0), &l, &b, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+        }
+    }
     pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {
         self.gfx.shared.measure(s, size, weight, None).0
     }

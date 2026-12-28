@@ -318,6 +318,7 @@ Middle-click to close an app = Clic centrale per chiudere un'app
 Closes all its windows instead of opening a new one = Chiude tutte le sue finestre invece di aprirne una nuova
 App icon size = Dimensione icone app
 Show names while pointing = Mostra i nomi al passaggio
+Show badges on apps = Mostra i badge sulle app
 Hidden from the bar = Nascoste dalla barra
 Show again = Mostra di nuovo
 What the pill opens = Contenuto della pillola

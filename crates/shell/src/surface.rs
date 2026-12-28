@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_badge, draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::film::{Still, Way};
 use smooth_compose::glass::{fade, go, scale, zoom};
@@ -222,6 +222,8 @@ struct Live {
     sprite: Sprite,
     pic: Option<(ContainerVisual, Layer)>,
     dot: Option<Frame>,
+    /// The badge on the picture.
+    badge: Option<Layer>,
 }
 
 /// What can happen to a picture.
@@ -503,7 +505,7 @@ impl Page {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
             let fresh = was.is_none();
-            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None });
+            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None });
             let q = r.h / 2.0;
             match &s.draw {
                 Drawn::Dot(col) => {
@@ -532,11 +534,34 @@ impl Page {
                         let more = if s.magnify { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
-                            draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            draw_sprite(p, &cx.st.pal, s, a)
                         })?;
                         l.stretch()?;
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
+                    }
+                    // A part of the picture, so it grows and hops along, but larger than what the picture is painted on.
+                    let place = s.badge.as_ref().zip(s.badge_at());
+                    if let Some(b) = live.badge.take_if(|_| place.is_none()) {
+                        l.visual.Children()?.Remove(&b.visual)?;
+                    }
+                    if let Some((b, at)) = place {
+                        let new = live.badge.is_none();
+                        if new {
+                            let v = cx.gfx.layer()?;
+                            l.visual.Children()?.InsertAtTop(&v.visual)?;
+                            live.badge = Some(v);
+                        }
+                        let v = live.badge.as_ref().unwrap();
+                        if new || live.sprite.badge != s.badge || live.sprite.r.w != s.r.w || v.stale() {
+                            v.paint(at.w, at.h, k * if s.magnify { 2.0 } else { 1.0 }, |p| {
+                                let a = p.area();
+                                draw_badge(p, b, a)
+                            })?;
+                            v.stretch()?;
+                            v.visual.SetSize(Vector2 { X: at.w * k, Y: at.h * k })?;
+                            v.visual.SetOffset(Vector3 { X: ((at.x - s.r.x) * k).round(), Y: ((at.y - s.r.y) * k).round(), Z: 0.0 })?;
+                        }
                     }
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.

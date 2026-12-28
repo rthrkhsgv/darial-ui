@@ -64,13 +64,13 @@ const SECOND: i64 = 10_000_000;
 const EPOCH: i64 = 11_644_473_600;
 
 /// The list that Windows itself keeps.
-fn database() -> Option<PathBuf> {
+pub(crate) fn database() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Microsoft\Windows\Notifications\wpndatabase.db"))
 }
-type Stamp = (u64, SystemTime);
+pub(crate) type Stamp = (u64, SystemTime);
 /// Changes whenever a notification comes or goes, and costs next to nothing to ask for. The time in the
 /// folder lags behind, only an open file tells the real one.
-fn stamp() -> Option<(Stamp, Option<Stamp>)> {
+pub(crate) fn stamp() -> Option<(Stamp, Option<Stamp>)> {
     let of = |p: PathBuf| {
         let m = File::open(p).ok()?.metadata().ok()?;
         Some((m.len(), m.modified().ok()?))

@@ -321,6 +321,7 @@ Middle-click to close an app = 中键点击关闭应用
 Closes all its windows instead of opening a new one = 关闭该应用的所有窗口
 App icon size = 应用图标大小
 Show names while pointing = 悬停时显示名称
+Show badges on apps = 在应用上显示角标
 Hidden from the bar = 已隐藏的应用
 Show again = 重新显示
 What the pill opens = 点击胶囊后显示

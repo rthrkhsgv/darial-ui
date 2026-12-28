@@ -2,6 +2,7 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
+use smooth_core::badge::{disc, Disc};
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::feeds::Sky;
 use smooth_core::{rect, Rect};
@@ -136,8 +137,38 @@ pub struct Sprite {
     pub key: String,
     pub r: Rect,
     pub draw: Drawn,
+    /// On its upper right corner.
+    pub badge: Option<Badge>,
     /// Grows when the pointer comes near.
     pub magnify: bool,
+}
+/// What an app wants to say on its icon.
+#[derive(Clone)]
+pub enum Badge {
+    /// Painted by the program itself.
+    Picture(Rc<Bitmap>),
+    /// The same, taken apart: the white on it, and what is known about it.
+    Disc(Rc<Bitmap>, Rc<Disc>),
+    /// To be painted by us; empty for a plain dot.
+    Number(String),
+}
+impl PartialEq for Badge {
+    fn eq(&self, o: &Self) -> bool {
+        match (self, o) {
+            (Badge::Picture(a), Badge::Picture(b)) | (Badge::Disc(a, _), Badge::Disc(b, _)) => Rc::ptr_eq(a, b),
+            (Badge::Number(a), Badge::Number(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+impl Badge {
+    /// `bgra` is premultiplied.
+    pub fn picture(w: u32, h: u32, bgra: &[u8]) -> Badge {
+        match disc(w as usize, h as usize, bgra) {
+            Some(d) => Badge::Disc(Bitmap::new(w, h, d.ink.iter().flat_map(|a| [*a; 4]).collect()), d.into()),
+            None => Badge::Picture(Bitmap::new(w, h, bgra.to_vec())),
+        }
+    }
 }
 #[derive(Clone)]
 pub enum Drawn {
@@ -607,8 +638,27 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
-pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
-    match d {
+/// The red other programs use for theirs, dark enough for white letters.
+const BADGE: Color = smooth_core::color::rgb(0xD92D3A);
+
+impl Sprite {
+    /// Where its badge goes: over the upper right corner and a little beyond, large enough to read a number, small enough to
+    /// leave the icon recognisable.
+    pub fn badge_at(&self) -> Option<Rect> {
+        let r = self.r;
+        let n = (r.w * 0.6).round();
+        let (w, h) = match self.badge.as_ref()? {
+            Badge::Number(t) if t.is_empty() => (n * 0.7, n * 0.7),
+            // Longer ones reach further over the icon.
+            Badge::Number(t) => (n * [1.0, 1.0, 1.25, 1.6][t.len().min(3)], n),
+            _ => (n, n),
+        };
+        Some(rect(r.right() + (r.w * 0.22).round() - w, r.y - (r.w * 0.18).round(), w, h))
+    }
+}
+
+pub fn draw_sprite(p: &Painter, c: &Palette, s: &Sprite, r: Rect) {
+    match &s.draw {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
@@ -619,6 +669,22 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
                 let q = rect(r.cx() + if dx < 0.0 { -s - 1.0 } else { 1.0 }, r.cy() + if dy < 0.0 { -s - 1.0 } else { 1.0 }, s, s);
                 p.fill(q, s * 0.38, if dx * dy > 0.0 { c.accent } else { c.accent.mix(c.text, 0.55) });
             }
+        }
+    }
+}
+
+pub fn draw_badge(p: &Painter, b: &Badge, r: Rect) {
+    match b {
+        Badge::Picture(b) => p.image_fit(b, r, 1.0),
+        Badge::Disc(b, d) => {
+            let [red, green, blue] = d.color.map(u32::from);
+            p.fill(r, r.h / 2.0, smooth_core::color::rgb(red << 16 | green << 8 | blue));
+            let k = r.w / d.size;
+            p.image_fit(b, rect(r.cx() - d.middle.0 * k, r.cy() - d.middle.1 * k, b.w as f32 * k, b.h as f32 * k), 1.0);
+        }
+        Badge::Number(t) => {
+            p.fill(r, r.h / 2.0, BADGE);
+            p.text_in_the_middle(t, r, r.h * 0.7, 700, Color::WHITE);
         }
     }
 }

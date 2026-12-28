@@ -1,6 +1,6 @@
 //! A second, tiny process that waits for the first one to end. However that happens, the
 //! Windows taskbar comes back.
-use smooth_platform::{taskbar, util};
+use smooth_platform::{taskbar, tray, util};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -53,6 +53,7 @@ pub fn watch(pid: u32) {
         .flatten();
     // The next copy may be there already. It looks after the taskbar itself.
     if !running() {
+        tray::return_tasks();
         taskbar::restore();
     }
     let second = Duration::from_secs(1);

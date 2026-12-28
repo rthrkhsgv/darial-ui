@@ -319,6 +319,7 @@ Middle-click to close an app = Alkalmazás bezárása középső kattintással
 Closes all its windows instead of opening a new one = Minden ablakát bezárja új megnyitása helyett
 App icon size = Alkalmazásikonok mérete
 Show names while pointing = Nevek megjelenítése rámutatáskor
+Show badges on apps = Jelvények megjelenítése az alkalmazásokon
 Hidden from the bar = Elrejtve a sávról
 Show again = Megjelenítés újra
 What the pill opens = Mit nyit meg a pirula

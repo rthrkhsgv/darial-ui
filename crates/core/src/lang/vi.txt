@@ -322,6 +322,7 @@ Middle-click to close an app = Nhấp chuột giữa để đóng ứng dụng
 Closes all its windows instead of opening a new one = Đóng tất cả các cửa sổ của nó thay vì mở một cửa sổ mới
 App icon size = Kích thước biểu tượng ứng dụng
 Show names while pointing = Hiển thị tên khi trỏ
+Show badges on apps = Hiển thị huy hiệu trên ứng dụng
 Hidden from the bar = Ẩn khỏi thanh
 Show again = Hiển thị lại
 What the pill opens = Mục mở từ nút trung tâm

@@ -318,6 +318,7 @@ Middle-click to close an app = Закрывать средней кнопкой 
 Closes all its windows instead of opening a new one = Закрывает все окна вместо открытия нового
 App icon size = Размер значков приложений
 Show names while pointing = Показывать названия при наведении
+Show badges on apps = Показывать счётчики на приложениях
 Hidden from the bar = Скрыто с панели
 Show again = Показать снова
 What the pill opens = Содержимое капсулы

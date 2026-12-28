@@ -318,6 +318,7 @@ Middle-click to close an app = Zamykaj aplikację środkowym przyciskiem myszy
 Closes all its windows instead of opening a new one = Zamyka wszystkie jej okna zamiast otwierać nowe
 App icon size = Rozmiar ikon aplikacji
 Show names while pointing = Pokazuj nazwy po wskazaniu
+Show badges on apps = Pokazuj plakietki na aplikacjach
 Hidden from the bar = Ukryte na pasku
 Show again = Pokaż znowu
 What the pill opens = Co otwiera pigułka

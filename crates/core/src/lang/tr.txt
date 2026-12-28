@@ -321,6 +321,7 @@ Middle-click to close an app = Orta tıkla uygulamayı kapat
 Closes all its windows instead of opening a new one = Yeni pencere açmak yerine tüm pencerelerini kapatır
 App icon size = Uygulama simge boyutu
 Show names while pointing = Üzerine gelince adları göster
+Show badges on apps = Uygulamalarda rozetleri göster
 Hidden from the bar = Çubukta gizlenenler
 Show again = Yeniden göster
 What the pill opens = Kapsülde açılacaklar

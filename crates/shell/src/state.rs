@@ -1,4 +1,5 @@
 //! Everything the interface can show, and everything it can ask for.
+use crate::ui::Badge;
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
@@ -440,6 +441,10 @@ pub struct State {
     pub names: HashMap<String, String>,
     pub active: isize,
     pub attention: HashSet<isize>,
+    /// What programs put on their taskbar buttons, by window.
+    pub badges: HashMap<isize, Badge>,
+    /// The numbers of Store apps, by app.
+    pub numbers: os::badges::Numbers,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
@@ -579,6 +584,8 @@ impl State {
             names: Default::default(),
             active: 0,
             attention: Default::default(),
+            badges: Default::default(),
+            numbers: Default::default(),
             agents: None,
             tasks: vec![],
             order: vec![],
@@ -807,6 +814,16 @@ impl State {
             waiting
         }
     }
+    /// The badge of an app is that of its first window that has one, or else its number.
+    pub fn badge(&self, t: &Task) -> Option<Badge> {
+        if !self.cfg.bar.badges {
+            return None;
+        }
+        let number = |id: &str| self.numbers.get(&id.to_lowercase());
+        let of_window = || self.wins.iter().filter(|w| t.windows.contains(&w.hwnd)).find_map(|w| number(&w.aumid));
+        let picture = t.windows.iter().find_map(|w| self.badges.get(w)).cloned();
+        picture.or_else(|| number(&t.id).or_else(of_window).cloned().map(Badge::Number))
+    }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
@@ -887,6 +904,23 @@ mod tests {
         assert_eq!(st.note(2), Some(&note(2)));
         st.notes.clear();
         assert_eq!(st.note(1), None);
+    }
+    #[test]
+    fn an_app_wears_the_badge_of_one_of_its_windows() {
+        let look = os::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let task = |windows: &[isize]| Task { id: "a".into(), windows: windows.to_vec(), pinned: true };
+        let b = Badge::Picture(Bitmap::new(1, 1, vec![255; 4]));
+        st.badges.insert(11, b.clone());
+        assert!(st.badge(&task(&[10, 11])).is_some_and(|x| x == b));
+        assert!(st.badge(&task(&[10])).is_none() && st.badge(&task(&[])).is_none());
+        // A Store app has a number instead, with or without a window.
+        st.numbers.insert("shop.chat_x!app".into(), "3".into());
+        let shop = Task { id: "Shop.Chat_x!App".into(), windows: vec![], pinned: true };
+        assert!(st.badge(&shop) == Some(Badge::Number("3".into())));
+        assert!(st.badge(&task(&[10])).is_none());
+        st.cfg.bar.badges = false;
+        assert!(st.badge(&shop).is_none() && st.badge(&task(&[11])).is_none(), "switched off");
     }
     #[test]
     fn a_holiday_lasts_all_day() {
