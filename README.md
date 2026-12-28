@@ -68,7 +68,11 @@ Needs Windows 11 on x64. Settings, notes and the calendar live in `%LOCALAPPDATA
 ## Removing it
 
 1. Open Windows *Settings → Apps → Installed apps*, find Darial UI and choose *Uninstall*. If you never used `--install`,
-   it is not in that list: run `Darial.UI.exe --uninstall` instead.
+   it is not in that list. Then paste this into PowerShell; if the file is not in your Downloads, put its path there:
+
+   ```powershell
+   $f="$env:LOCALAPPDATA\Programs\Darial UI\Darial UI.exe"; if (!(Test-Path $f)) { $f="$HOME\Downloads\Darial.UI.exe" }; & $f --uninstall
+   ```
 2. Say whether your settings, notes and lists should go too. Keep them if you may come back.
 3. Delete the `Darial.UI.exe` you downloaded.
 
