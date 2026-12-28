@@ -102,6 +102,10 @@ thread_local! {
     static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new(None) };
     /// Плитка, для которой у Проводника попросили меню, и сколько раз уже смотрели, открылось ли.
     static ASKED: Cell<Option<(isize, u8)>> = const { Cell::new(None) };
+    /// Где на пустом месте нажали правую кнопку и когда.
+    static CLICKED: Cell<Option<(POINT, std::time::Instant)>> = const { Cell::new(None) };
+    /// Чем залито поле для имени.
+    static FIELD: Cell<Option<HBRUSH>> = const { Cell::new(None) };
     /// Сколько раз подряд не открылось.
     static REFUSED: Cell<u8> = const { Cell::new(0) };
     /// Вещь, которой могут сейчас давать имя, и сколько раз ещё спросить об этом Проводник.
@@ -185,8 +189,19 @@ impl App {
         let old = if first { shell::old_places(&self.desk, &items) } else { vec![None; items.len()] };
         let mut taken = HashSet::new();
         let mut later = vec![];
+        // Созданное из меню пустого места встаёт туда, где меню открывали.
+        let mut here = (!first).then(|| CLICKED.take()).flatten().filter(|c| c.1.elapsed().as_secs() < 90).map(|c| c.0);
+        if let Some(p) = here.filter(|_| items.iter().all(|i| had.contains_key(&i.key))) {
+            // Пока ничего не появилось.
+            CLICKED.set(Some((p, std::time::Instant::now())));
+        }
         for (item, old) in items.into_iter().zip(old) {
+            let fresh = if had.contains_key(&item.key) { None } else { here.take() };
+            if fresh.is_some() {
+                self.set.places.remove(&item.key);
+            }
             let known = self.set.places.get(&item.key).copied();
+            let old = old.or(fresh.map(|p| (p.x, p.y)));
             let icon = match had.remove(&item.key) {
                 Some(mut i) => {
                     i.glass = i.glass.filter(|_| i.item.name == item.name);
@@ -821,6 +836,13 @@ fn open_selected() {
 
 // Новое имя.
 
+const FIELD_COLOR: u32 = 0x2a2624;
+/// Цвет, каким его ждёт Windows.
+fn bgr(c: Color) -> u32 {
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    b(c.b) << 16 | b(c.g) << 8 | b(c.r)
+}
+
 fn rename() {
     let Some(Some((n, host, r, k, text))) = with(|a| {
         let n = *a.selected().first()?;
@@ -832,9 +854,9 @@ fn rename() {
         return;
     };
     unsafe {
-        let (w, h) = (r.right - r.left + (40.0 * k.text) as i32, (26.0 * k.text) as i32);
+        let (w, h) = (r.right - r.left + (40.0 * k.text) as i32, (23.0 * k.text) as i32);
         let y = r.top + (84.0 * k.tile) as i32;
-        let style = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0 | WS_VISIBLE.0 | (ES_AUTOHSCROLL | ES_CENTER) as u32);
+        let style = WINDOW_STYLE(WS_POPUP.0 | (ES_AUTOHSCROLL | ES_CENTER) as u32);
         let Ok(e) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("EDIT"), &HSTRING::from(&text), style, r.left - (20.0 * k.text) as i32, y, w, h, Some(host), None, None, None) else { return };
         let font = CreateFontW((-13.0 * k.text) as i32, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
         SendMessageW(e, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
@@ -842,6 +864,12 @@ fn rename() {
         let end = text.rfind('.').filter(|i| *i > 0).map_or(-1, |i| text[..i].encode_utf16().count() as isize);
         const EM_SETSEL: u32 = 0xB1;
         SendMessageW(e, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(end)));
+        use windows::Win32::Graphics::Dwm::*;
+        let round = DWMWCP_ROUNDSMALL;
+        let edge = with(|a| a.accent()).map_or(0x808080, |c| bgr(c));
+        let _ = DwmSetWindowAttribute(e, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
+        let _ = DwmSetWindowAttribute(e, DWMWA_BORDER_COLOR, &edge as *const _ as _, 4);
+        let _ = ShowWindow(e, SW_SHOWNA);
         RENAME.set(Some((e.0 as isize, n)));
         let _ = SetForegroundWindow(e);
         let _ = SetFocus(Some(e));
@@ -1090,6 +1118,15 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_KEYDOWN => key(VIRTUAL_KEY(w.0 as u16)),
             WM_COMMAND if (w.0 >> 16) as u32 == EN_KILLFOCUS => renamed(true),
+            // Поле для имени: тёмное, как плитки.
+            WM_CTLCOLOREDIT => {
+                let dc = HDC(w.0 as _);
+                SetTextColor(dc, COLORREF(0xf2f2f2));
+                SetBkColor(dc, COLORREF(FIELD_COLOR));
+                let b = FIELD.get().unwrap_or_else(|| CreateSolidBrush(COLORREF(FIELD_COLOR)));
+                FIELD.set(Some(b));
+                return LRESULT(b.0 as isize);
+            }
             WM_CLOSE => {}
             BYE => leave(),
             WISH => choose(w.0 as u32),
@@ -1098,6 +1135,8 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             band::RIGHT if band::on_wallpaper(l) => {
                 ASKED.set(None);
                 FRESH.set(None);
+                let half = with(|a| a.scale() * 48.0).unwrap_or(0.0) as i32;
+                CLICKED.set(Some((POINT { x: l.0 as i32 - half, y: (l.0 >> 32) as i32 - half }, std::time::Instant::now())));
                 shell::unselect();
             }
             WM_ENDSESSION => {
