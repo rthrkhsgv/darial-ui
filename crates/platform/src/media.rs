@@ -167,17 +167,43 @@ fn refresh_transports<S: Eq, T>(transports: &mut Vec<T>, sessions: &[S], session
 }
 
 const TICKS: f64 = 1e7;
+const COVER_CHUNK: u32 = 64 * 1024;
+const COVER_MAX: usize = 20_000_000;
+
+/// Reads a stream in chunks until EOF (`load` returns 0) or `max` bytes are exceeded.
+fn read_chunks(max: usize, mut load: impl FnMut(u32) -> Option<u32>, mut read: impl FnMut(&mut [u8]) -> bool) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buf = vec![0u8; COVER_CHUNK as usize];
+    loop {
+        let remain = max.checked_sub(out.len())?;
+        let want = remain.min(buf.len()) as u32;
+        if want == 0 {
+            return None;
+        }
+        let n = load(want)? as usize;
+        if n == 0 {
+            return (!out.is_empty()).then_some(out);
+        }
+        if n > want as usize || out.len().saturating_add(n) > max {
+            return None;
+        }
+        if !read(&mut buf[..n]) {
+            return None;
+        }
+        out.extend_from_slice(&buf[..n]);
+        if out.len() == max {
+            return (load(1)? == 0).then_some(out);
+        }
+    }
+}
 
 fn cover(r: &IRandomAccessStreamReference) -> Option<Pixels> {
     let s = r.OpenReadAsync().ok()?.join().ok()?;
-    let n = s.Size().ok()?;
-    if n == 0 || n > 20_000_000 {
+    if matches!(s.Size(), Ok(n) if n > COVER_MAX as u64) {
         return None;
     }
     let rd = DataReader::CreateDataReader(&s.GetInputStreamAt(0).ok()?).ok()?;
-    rd.LoadAsync(n as u32).ok()?.join().ok()?;
-    let mut b = vec![0u8; n as usize];
-    rd.ReadBytes(&mut b).ok()?;
+    let b = read_chunks(COVER_MAX, |want| rd.LoadAsync(want).ok()?.join().ok(), |dst| rd.ReadBytes(dst).is_ok())?;
     image::decode(&b, 400).ok()
 }
 
@@ -255,6 +281,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut watch: Option<Watch> = None;
         let mut picked: Option<String> = None;
         let mut song = (String::new(), String::new(), None);
+        let mut cover_retried = false;
         let mut last: Option<Track> = None;
         let mut cmd = Cmd::Sessions;
         let mut transports = Vec::<Transport>::new();
@@ -296,6 +323,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
+                    cover_retried = false;
                     cmd = Cmd::Song;
                 }
             }
@@ -308,11 +336,18 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     Cmd::Seek(t) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
                     _ => Ok(()),
                 };
+                if cmd == Cmd::Changed && !cover_retried && !song.0.is_empty() && song.2.is_none() {
+                    cover_retried = true;
+                    cmd = Cmd::Song;
+                }
                 if cmd == Cmd::Song {
                     if let Ok(p) = s.TryGetMediaPropertiesAsync().and_then(|a| a.join()) {
                         let title = p.Title().map(|t| t.to_string()).unwrap_or_default();
                         let artist = p.Artist().map(|t| t.to_string()).unwrap_or_default();
                         let new = p.Thumbnail().ok().and_then(|t| cover(&t));
+                        if title != song.0 || artist != song.1 || new.is_some() {
+                            cover_retried = false;
+                        }
                         // Keep the same picture object when nothing changed, so nothing is redrawn.
                         let keep = song.0 == title && song.1 == artist && song.2.as_deref() == new.as_ref();
                         if !keep {
@@ -322,6 +357,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 }
             } else {
                 song = Default::default();
+                cover_retried = false;
             }
             let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
             if now != last {
@@ -372,4 +408,50 @@ fn refresh_keeps_transport_keys_only_for_surviving_sessions() {
     assert!(transports.is_empty());
     refresh(&mut transports, &[replacement]);
     assert_eq!(transports, [(replacement, 4)]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream_of(chunks: &'static [&'static [u8]], max: usize) -> Option<Vec<u8>> {
+        let mut idx = 0usize;
+        let mut pos = 0usize;
+        let pending = std::cell::Cell::new(&[][..]);
+        read_chunks(
+            max,
+            |want| {
+                while idx < chunks.len() && pos >= chunks[idx].len() {
+                    idx += 1;
+                    pos = 0;
+                }
+                if idx >= chunks.len() {
+                    return Some(0);
+                }
+                let take = (chunks[idx].len() - pos).min(want as usize);
+                pending.set(&chunks[idx][pos..pos + take]);
+                pos += take;
+                Some(take as u32)
+            },
+            |dst| {
+                let data = pending.get();
+                if dst.len() != data.len() {
+                    return false;
+                }
+                dst.copy_from_slice(data);
+                true
+            },
+        )
+    }
+
+    #[test]
+    fn read_chunks_handles_chunked_empty_and_oversized_streams() {
+        assert_eq!(stream_of(&[b"ab", b"cde", b"", b"f"], 10), Some(b"abcdef".to_vec()));
+        assert_eq!(stream_of(&[b"abcd"], 4), Some(b"abcd".to_vec()));
+        assert_eq!(stream_of(&[b"abc", b"de"], 4), None);
+        assert_eq!(stream_of(&[], 10), None);
+        assert_eq!(stream_of(&[b""], 10), None);
+        assert_eq!(read_chunks(10, |_| Some(11), |_| true), None);
+        assert_eq!(read_chunks(10, |_| Some(2), |_| false), None);
+    }
 }
