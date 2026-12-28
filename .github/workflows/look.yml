@@ -3,7 +3,7 @@ on:
   push:
     branches: [liquid-look]
 permissions:
-  contents: read
+  contents: write
 jobs:
   look:
     runs-on: windows-latest
@@ -34,10 +34,14 @@ jobs:
             Start-Process target\release\darial-ui.exe; Start-Sleep 25
             (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 4; shot "$w-desk"
             Start-Process target\release\darial-ui.exe; Start-Sleep 5; shot "$w-settings"
-            Get-Process | Where-Object Name -like 'darial*' | Format-Table Id,CPU,WorkingSet
+            Get-Process | Where-Object Name -like 'darial*' | Format-Table Id,CPU,WorkingSet | Tee-Object -Append out\log.txt
             target\release\darial-ui.exe --quit | Out-Null; Start-Sleep 5
           }
           Get-ChildItem $d
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: look, path: out }
+      - shell: pwsh
+        run: |
+          [Environment]::OSVersion.Version | Out-String | Add-Content out\log.txt
+          Get-ChildItem "$env:LOCALAPPDATA\DarialUI" | Out-String | Add-Content out\log.txt
+          git config user.name look; git config user.email look@users.noreply.github.com
+          mkdir .github\look\out -Force | Out-Null; Copy-Item out\* .github\look\out -Force
+          git add .github/look/out; git commit -m "Pictures [skip ci]"; git push origin HEAD:liquid-look
