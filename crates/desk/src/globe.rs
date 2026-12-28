@@ -15,7 +15,7 @@ fn angle(y: f32, x: f32) -> f32 {
     let (a, b) = (x.abs(), y.abs());
     let t = a.min(b) / a.max(b).max(1e-9);
     let s = t * t;
-    let v = t * (0.999_997_7 + s * (-0.332_994_6 + s * (0.194_635_9 + s * (-0.116_432_9 + s * (0.059_308_86 - s * 0.012_323_95)))));
+    let v = t * (0.999_977_2 + s * (-0.332_623_5 + s * (0.193_544_6 + s * (-0.116_437_4 + s * (0.052_659_5 - s * 0.011_724)))));
     let v = if b > a { std::f32::consts::FRAC_PI_2 - v } else { v };
     let v = if x < 0.0 { std::f32::consts::PI - v } else { v };
     if y < 0.0 {

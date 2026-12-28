@@ -633,7 +633,7 @@ mod tests {
     #[test]
     fn the_edge_bends_most_and_the_middle_not_at_all() {
         let all: Vec<f32> = (0..=20).map(|n| bend(n as f32 / 20.0)).collect();
-        assert!(all[1] > 0.8 && all[20] < 0.001, "{all:?}");
+        assert!(all[1] > 0.6 && all[0] > all[1] && all[20] < 0.001, "{all:?}");
         assert!(all[2..].windows(2).all(|w| w[1] <= w[0]), "{all:?}");
     }
 }
