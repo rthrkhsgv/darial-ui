@@ -1863,7 +1863,8 @@ impl App {
         };
         let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
         let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
-        if game != self.game {
+        let changed = game != self.game;
+        if changed {
             self.game = game;
             let _ = self.to.snaps.send(jobs::Look { take: vec![], front: if game { 0 } else { self.st.active } });
             self.rest();
@@ -1872,9 +1873,6 @@ impl App {
                 self.take_keys();
             } else {
                 self.take_over();
-            }
-            for s in &self.screens {
-                s.vanish(game);
             }
             self.dirty |= topic::CLOCK;
         }
@@ -1888,7 +1886,10 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
-        self.covered = covered;
+        let moved = std::mem::replace(&mut self.covered, covered) != self.covered;
+        if self.game || changed || moved {
+            self.leave_to_game();
+        }
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -1922,7 +1923,7 @@ impl App {
     pub fn aside(&mut self) {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
-            let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
+            let full = if self.game { taken(&self.covered, id) } else { self.covered.contains(&id) };
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
@@ -2236,10 +2237,14 @@ impl App {
             }
         }
         self.before = 0;
-        if self.game {
-            if let Some(screen) = self.screen(p.monitor) {
-                screen.vanish(true);
-            }
+        self.leave_to_game();
+    }
+    /// On the screen of a game nothing of ours takes clicks, unless it was called there. The bar on another screen
+    /// still does: a click that went through it would hit whatever is behind, and take the game's screen for nothing.
+    fn leave_to_game(&self) {
+        for s in &self.screens {
+            let called = self.shown.panel.as_ref().is_some_and(|p| p.monitor == s.m.id);
+            s.vanish(self.game && !called && taken(&self.covered, s.m.id));
         }
     }
     pub fn forget_password(&mut self) {
@@ -2780,6 +2785,11 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
 }
 
+/// Does a game have this screen? One that is not seen on any may have them all.
+fn taken(covered: &[isize], screen: isize) -> bool {
+    covered.is_empty() || covered.contains(&screen)
+}
+
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
@@ -2829,6 +2839,11 @@ mod tests {
         // Disabling the setting exits game mode immediately even while native Start is open.
         assert!(!step_aside_game(false, true, true, true, false));
         assert!(!step_aside_game(false, true, true, false, true));
+    }
+    #[test]
+    fn a_game_has_only_the_screens_it_covers() {
+        assert!(taken(&[1], 1) && !taken(&[1], 2));
+        assert!(taken(&[], 1) && taken(&[], 2));
     }
     #[test]
     fn stale_levels_after_pause_are_ignored() {
