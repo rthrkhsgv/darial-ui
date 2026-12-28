@@ -200,6 +200,8 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// What the pill says when there is nothing to tell. Without it a dot is left.
+    pub greeting: bool,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -477,6 +479,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            greeting: true,
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -673,6 +676,14 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn the_greeting_stays_until_it_is_switched_off() {
+        let mut c = Config::parse("[bar]\nmagnify = false");
+        assert!(c.bar.greeting);
+        c.bar.greeting = false;
+        assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.greeting);
     }
 
     #[test]

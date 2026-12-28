@@ -618,6 +618,10 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
+        Pill::Idle if !st.cfg.bar.greeting => {
+            // As wide as it is high: a circle, and still something to click.
+            f.add(PILL_H, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
+        }
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
@@ -847,6 +851,21 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let st = State::new(Default::default(), look);
         assert!(matches!(whole(&st, Island::ShowDesktop), Some((_, Act::ShowDesktop))));
+    }
+
+    /// Only the greeting goes: whatever there is to tell still has its room.
+    #[test]
+    fn without_a_greeting_a_quiet_pill_is_a_circle() {
+        use super::*;
+        let fonts = smooth_compose::Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let width = |st: &State| size(st, &fonts, Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 }, Island::Pill).0;
+        assert!(width(&st) > PILL_H * 2.0);
+        st.cfg.bar.greeting = false;
+        assert_eq!(width(&st), PILL_H);
+        st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+        assert!(width(&st) > PILL_H * 2.0);
     }
 
     #[test]
