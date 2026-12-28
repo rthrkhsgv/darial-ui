@@ -123,6 +123,55 @@ pub fn finish(time: Duration) -> bool {
     }
 }
 
+/// Kept on a taskbar that was made clear, so whoever puts it back knows, also another process. The value says what
+/// it was like.
+const CLEAR: PCWSTR = w!("Smooth.Clear");
+const WAS_PLAIN: isize = 1;
+const WAS_LAYERED: isize = 2;
+
+/// Explorer shows its taskbars again now and then, such as when a game loses the screen. They are hidden again at once,
+/// but a frame or two of them would be seen, unless they are see-through as well. Waits for Explorer.
+fn clear(h: HWND) {
+    unsafe {
+        let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let layered = style & WS_EX_LAYERED.0 as isize != 0;
+        if GetPropW(h, CLEAR).is_invalid() {
+            let was = if layered { WAS_LAYERED } else { WAS_PLAIN };
+            // Without the note nobody would make it solid again.
+            if SetPropW(h, CLEAR, Some(HANDLE(was as _))).is_err() {
+                return;
+            }
+        } else if layered && alpha(h) == Some(0) {
+            return;
+        }
+        if !layered {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
+        }
+        if SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA).is_err() {
+            solid(h);
+        }
+    }
+}
+fn alpha(h: HWND) -> Option<u8> {
+    let (mut a, mut how) = (255, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+    unsafe { GetLayeredWindowAttributes(h, None, Some(&mut a), Some(&mut how)) }.ok()?;
+    how.contains(LWA_ALPHA).then_some(a)
+}
+/// Undo `clear`. What can be seen comes first and needs no answer.
+fn solid(h: HWND) {
+    unsafe {
+        let was = GetPropW(h, CLEAR).0 as isize;
+        if was == 0 {
+            return;
+        }
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
+        if was == WAS_PLAIN {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) & !(WS_EX_LAYERED.0 as isize));
+        }
+        let _ = RemovePropW(h, CLEAR);
+    }
+}
+
 /// It is being given back, so nobody may hide it again.
 static RETURNED: AtomicBool = AtomicBool::new(false);
 
@@ -138,6 +187,7 @@ pub fn hide() {
         RETURNED.store(false, SeqCst);
         // Out of sight first: that needs no answer.
         cover();
+        explorer_bars().into_iter().for_each(clear);
         set_state(ABS_AUTOHIDE);
         cover();
     });
@@ -161,6 +211,7 @@ pub fn cover_again() {
     cover();
     ask(|| {
         if !RETURNED.load(SeqCst) && hidden() {
+            explorer_bars().into_iter().for_each(clear);
             set_state(ABS_AUTOHIDE);
             cover();
         }
@@ -190,6 +241,7 @@ pub fn restore() {
         }
     };
     show();
+    bars.iter().for_each(|h| solid(*h));
     set_state(t.trim().parse().unwrap_or(ABS_ALWAYSONTOP));
     // Not before Explorer has answered. If it never does, there still is something for the guard to go by.
     let _ = std::fs::remove_file(note());
@@ -312,6 +364,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_window_made_clear_can_be_put_back() {
+        unsafe {
+            for ex in [WS_EX_TOOLWINDOW, WS_EX_TOOLWINDOW | WS_EX_LAYERED] {
+                let h = CreateWindowExW(ex, w!("STATIC"), None, WS_POPUP, 0, 0, 10, 10, None, None, None, None).unwrap();
+                let before = GetWindowLongPtrW(h, GWL_EXSTYLE);
+                // Twice changes nothing, and does not forget what it was like.
+                for _ in 0..2 {
+                    clear(h);
+                    assert_eq!(alpha(h), Some(0));
+                }
+                solid(h);
+                assert_eq!(GetWindowLongPtrW(h, GWL_EXSTYLE), before);
+                assert!(alpha(h).is_none_or(|a| a == 255) && GetPropW(h, CLEAR).is_invalid());
+                DestroyWindow(h).unwrap();
+            }
+        }
+    }
     #[test]
     fn strip_rect_and_work_area_check_top_and_bottom() {
         let m = crate::util::Monitor { id: 1, name: String::new(), x: -1920, y: 120, w: 1920, h: 1200, scale: 1.0, primary: false };

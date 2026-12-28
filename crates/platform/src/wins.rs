@@ -621,6 +621,8 @@ pub fn watch(post: Post<Change>) {
                     return;
                 }
                 SHOWN.set(Some(now));
+                // Here already: the interface may be busy with the same change of windows.
+                crate::taskbar::cover();
                 Change::Taskbar
             }
             _ => Change::List,
