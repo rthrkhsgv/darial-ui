@@ -439,9 +439,8 @@ impl App {
                 self.dirty |= topic::SOUND;
             }
             Act::Mode(m) => {
-                self.st.mode = Some(m);
+                // Only highlight a choice once Windows confirms it.
                 let _ = self.to.power.send(power::Pick::Mode(m));
-                self.dirty |= topic::POWER;
             }
             Act::Plan(id) => {
                 self.st.plans.iter_mut().for_each(|p| p.active = p.id == id);

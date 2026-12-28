@@ -48,28 +48,61 @@ fn powrprof(name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
     let h = (*DLL.get_or_init(|| unsafe { LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok().map(|h| h.0 as isize) }))?;
     unsafe { GetProcAddress(HMODULE(h as _), name) }
 }
-/// The slider in Windows' power settings. `None` when the current plan has no modes.
-pub fn mode() -> Option<Mode> {
-    unsafe {
-        let f: unsafe extern "system" fn(*mut GUID) -> u32 = std::mem::transmute(powrprof(s!("PowerGetEffectiveOverlayScheme"))?);
-        let mut g = GUID::zeroed();
-        (f(&mut g) == 0).then_some(match g {
-            EFFICIENCY => Mode::Efficiency,
-            BEST | BETTER => Mode::Performance,
-            _ => Mode::Balanced,
+type ReadMode = unsafe extern "system" fn(*mut GUID) -> u32;
+type WriteMode = unsafe extern "system" fn(*const GUID) -> u32;
+
+struct ModeApi {
+    read: ReadMode,
+    write: WriteMode,
+}
+
+impl ModeApi {
+    fn current() -> Option<Self> {
+        Self::select(ac_plugged(), |get, set| unsafe {
+            // All pairs below take a single output/input GUID respectively and return a DWORD.
+            Some(Self {
+                read: std::mem::transmute::<unsafe extern "system" fn() -> isize, ReadMode>(powrprof(get)?),
+                write: std::mem::transmute::<unsafe extern "system" fn() -> isize, WriteMode>(powrprof(set)?),
+            })
         })
     }
-}
-fn set_mode(m: Mode) {
-    unsafe {
-        let Some(f) = powrprof(s!("PowerSetActiveOverlayScheme")) else { return };
-        let f: unsafe extern "system" fn(*const GUID) -> u32 = std::mem::transmute(f);
-        f(&match m {
+
+    fn select(plugged: Option<bool>, pair: impl Fn(PCSTR, PCSTR) -> Option<Self>) -> Option<Self> {
+        // The effective overlay can be overridden even when Windows saved the user's choice.
+        let configured = match plugged {
+            Some(true) => pair(s!("PowerGetUserConfiguredACPowerMode"), s!("PowerSetUserConfiguredACPowerMode")),
+            Some(false) => pair(s!("PowerGetUserConfiguredDCPowerMode"), s!("PowerSetUserConfiguredDCPowerMode")),
+            None => None,
+        };
+        configured.or_else(|| pair(s!("PowerGetActualOverlayScheme"), s!("PowerSetActiveOverlayScheme"))).or_else(|| pair(s!("PowerGetEffectiveOverlayScheme"), s!("PowerSetActiveOverlayScheme")))
+    }
+
+    fn get(&self) -> Option<Mode> {
+        let mut g = GUID::zeroed();
+        if unsafe { (self.read)(&mut g) } != 0 {
+            return None;
+        }
+        match g {
+            EFFICIENCY => Some(Mode::Efficiency),
+            BEST | BETTER => Some(Mode::Performance),
+            _ if g == GUID::zeroed() => Some(Mode::Balanced),
+            _ => None,
+        }
+    }
+
+    fn set(&self, mode: Mode) -> bool {
+        let g = match mode {
             Mode::Efficiency => EFFICIENCY,
             Mode::Balanced => GUID::zeroed(),
             Mode::Performance => BEST,
-        });
+        };
+        unsafe { (self.write)(&g) == 0 }
     }
+}
+
+/// The user's selection for the current power source, which may differ from the effective mode.
+pub fn mode() -> Option<Mode> {
+    ModeApi::current()?.get()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -121,7 +154,12 @@ pub fn schemes(post: Post<(Option<Mode>, Vec<Plan>)>) -> Sender<Pick> {
             for p in std::iter::once(first).chain(rx.try_iter()) {
                 match p {
                     Pick::Refresh => {}
-                    Pick::Mode(m) => set_mode(m),
+                    Pick::Mode(m) => {
+                        if let Some(api) = ModeApi::current() {
+                            // Read back the selection below even if Windows refuses the change.
+                            api.set(m);
+                        }
+                    }
                     Pick::Plan(id) => set_plan(id),
                 }
             }
@@ -397,6 +435,51 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn power_mode_uses_a_matching_pair_for_the_current_supply() {
+        use std::cell::RefCell;
+        let calls = RefCell::new(Vec::new());
+        let missing = |get: PCSTR, set: PCSTR| {
+            calls.borrow_mut().push(unsafe { (get.to_string().unwrap(), set.to_string().unwrap()) });
+            None
+        };
+        for (plugged, source) in [(true, "AC"), (false, "DC")] {
+            ModeApi::select(Some(plugged), missing);
+            let pairs = calls.take();
+            assert_eq!(pairs[0], (format!("PowerGetUserConfigured{source}PowerMode"), format!("PowerSetUserConfigured{source}PowerMode")));
+            assert_eq!(pairs[1].0, "PowerGetActualOverlayScheme");
+            assert_eq!(pairs[2].0, "PowerGetEffectiveOverlayScheme");
+        }
+        ModeApi::select(None, missing);
+        assert_eq!(calls.take()[0].1, "PowerSetActiveOverlayScheme");
+    }
+
+    #[test]
+    fn configured_mode_round_trips_without_changing_windows_settings() {
+        use std::cell::Cell;
+        thread_local! { static SETTING: Cell<GUID> = const { Cell::new(EFFICIENCY) }; }
+        unsafe extern "system" fn read(out: *mut GUID) -> u32 {
+            unsafe { *out = SETTING.get() };
+            0
+        }
+        unsafe extern "system" fn write(value: *const GUID) -> u32 {
+            SETTING.set(unsafe { *value });
+            0
+        }
+        unsafe extern "system" fn denied(_: *const GUID) -> u32 {
+            5
+        }
+        let api = ModeApi { read, write };
+        for (m, g) in [(Mode::Balanced, GUID::zeroed()), (Mode::Performance, BEST), (Mode::Efficiency, EFFICIENCY)] {
+            assert!(api.set(m));
+            assert_eq!(SETTING.get(), g);
+            assert_eq!(api.get(), Some(m));
+        }
+        let locked = ModeApi { read, write: denied };
+        assert!(!locked.set(Mode::Performance));
+        assert_eq!(locked.get(), Some(Mode::Efficiency));
+    }
+
     fn screen(id: isize, name: &str, primary: bool) -> crate::util::Monitor {
         crate::util::Monitor { id, name: name.into(), x: 0, y: 0, w: 1920, h: 1200, scale: 1.0, primary }
     }
