@@ -309,6 +309,10 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
     };
     let skipped = if every > 0 && left == i64::MAX { ((lo.saturating_sub(start) / DAY) / every - 1).max(0) } else { 0 };
     // The days of these months that fit, each once and in order, before COUNT and UNTIL are applied.
+    let positions = |days: Vec<Date>| {
+        let n = days.len() as i64;
+        days.into_iter().zip(1..).filter(|(_, i)| places.is_empty() || places.contains(i) || places.contains(&(i - n - 1))).map(|d| d.0).collect::<Vec<_>>()
+    };
     let fitting = |months: &[Date]| -> Vec<Date> {
         let fits = |first: &Date, day: i64| {
             let len = first.month_len() as i64;
@@ -319,8 +323,7 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
         };
         let days: Vec<Date> = months.iter().flat_map(|first| (0..first.month_len() as i64).filter(|&day| fits(first, day)).map(|day| first.add(day))).collect();
         // "The second Tuesday" is `BYDAY=TU;BYSETPOS=2` in some programs, "the last working day" in all of them.
-        let n = days.len() as i64;
-        days.into_iter().zip(1..).filter(|(_, i)| places.is_empty() || places.contains(i) || places.contains(&(i - n - 1))).map(|d| d.0).collect()
+        positions(days)
     };
     let mut emit = |d: Date| -> bool {
         let t = d.days() * DAY + tod;
@@ -365,7 +368,13 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
                 let mut days: Vec<i64> = by.iter().map(|b| into(b.1)).collect();
                 days.sort();
                 days.dedup();
-                days.into_iter().all(|d| emit(week.add(d)))
+                if places.is_empty() {
+                    days.into_iter().all(|d| emit(week.add(d)))
+                } else {
+                    // Select positions in week order, after month filtering and before COUNT.
+                    let candidates = days.into_iter().map(|d| week.add(d)).filter(|d| months.is_empty() || months.contains(&(d.m as i64))).collect();
+                    week.days() * DAY < hi && positions(candidates).into_iter().all(&mut emit)
+                }
             }
             "MONTHLY" => {
                 let first = Date { d: 1, ..d0 }.add_months(k as i32);
@@ -509,6 +518,16 @@ mod tests {
         assert_eq!(aug("MO"), ["1997-08-05", "1997-08-10", "1997-08-19", "1997-08-24"]);
         assert_eq!(aug("SU"), ["1997-08-05", "1997-08-17", "1997-08-19", "1997-08-31"]);
         assert_eq!(days("FREQ=WEEKLY;WKST=SU;INTERVAL=2;BYDAY=SU,WE", "20261206T090000", Date::new(2026, 12, 1), 31), ["2026-12-06", "2026-12-09", "2026-12-20", "2026-12-23"]);
+    }
+    #[test]
+    fn weekly_positions_count_only_the_selected_days() {
+        let days = |rule: &str, start: &str| {
+            let text = format!("BEGIN:VEVENT\nSUMMARY:x\nDTSTART:{start}T090000\nRRULE:FREQ=WEEKLY;COUNT=2;{rule}\nEND:VEVENT");
+            list(&text, Date::new(2026, 12, 1), 31).into_iter().map(|e| e.1).collect::<Vec<_>>()
+        };
+        assert_eq!(days("BYDAY=FR,MO,WE;BYSETPOS=-1", "20261204"), ["2026-12-04 9:00", "2026-12-11 9:00"]);
+        assert_eq!(days("WKST=SU;BYDAY=MO,SU;BYSETPOS=1", "20261206"), ["2026-12-06 9:00", "2026-12-13 9:00"]);
+        assert_eq!(days("BYMONTH=12;BYDAY=MO,TU;BYSETPOS=1", "20261201"), ["2026-12-01 9:00", "2026-12-07 9:00"]);
     }
     #[test]
     fn weekly_with_exceptions_and_moves() {
