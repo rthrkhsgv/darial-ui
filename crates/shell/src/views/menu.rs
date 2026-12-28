@@ -197,14 +197,19 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let now = st.cfg.search.engine;
             Engine::ALL.iter().map(|e| i(if now == *e { g::CHECK } else { NONE }, e.name(), Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.search.engine = *e)))).collect()
         }
-        Menu::Power => vec![
-            i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
-            i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
-            i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
-            None,
-            i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
-            i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
-        ],
+        Menu::Power => {
+            let mut v = vec![i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)), i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep))];
+            if st.hibernate {
+                v.push(i(g::HIBERNATE, tr("Hibernate"), Act::Session(Session::Hibernate)));
+            }
+            v.extend([
+                i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
+                None,
+                i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
+                i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
+            ]);
+            v
+        }
         Menu::Tray(pid, key) => {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone()))];
