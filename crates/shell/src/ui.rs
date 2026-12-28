@@ -208,6 +208,8 @@ pub struct Out {
     /// The weather as a moving picture behind everything: the sky, whether it is day, the wind in km/h.
     pub scene: Option<(Rect, Sky, bool, f32)>,
     pub thumbs: Vec<(isize, Rect)>,
+    /// The card of the music, over which the wheel changes the player.
+    pub music: Option<Rect>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// Text fields: where the text starts, how wide it is, its size.
@@ -225,6 +227,7 @@ impl Out {
         self.thumbs.iter_mut().for_each(|t| t.1 = z(t.1));
         self.edits.iter_mut().for_each(|e| (e.1, e.2) = (z(e.1), e.2 * k));
         self.body = self.body.map(|(r, h)| (z(r), h * k));
+        self.music = self.music.map(z);
         self.caret = self.caret.map(z);
         self.ring = self.ring.map(|(r, q)| (z(r), q * k));
         self.wave = self.wave.map(|(r, c)| (z(r), c));

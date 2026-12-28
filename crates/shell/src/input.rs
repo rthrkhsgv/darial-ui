@@ -724,18 +724,9 @@ impl App {
         if bar {
             // Fine wheels send many small steps.
             self.turned = self.turned.saturating_add(turn.delta);
-            let music = slot == Slot::Bar(Island::Pill) && self.st.pill() == Pill::Media && self.st.track.as_ref().is_some_and(|t| t.sources > 1);
-            if music {
+            if slot == Slot::Bar(Island::Pill) && self.st.pill() == Pill::Media && self.players() {
                 // On to another player. The volume is still on the island with the clock.
-                if self.turned.abs() >= 120 {
-                    let by = -self.turned.signum();
-                    self.turned = 0;
-                    if self.swiped.is_none_or(|t| t.elapsed() > Duration::from_millis(280)) {
-                        self.swiped = Some(Instant::now());
-                        let _ = self.to.media.send(smooth_platform::media::Cmd::Other(by));
-                    }
-                }
-                return;
+                return self.swipe();
             }
             let steps = self.turned / 60;
             if steps != 0 {
@@ -744,10 +735,31 @@ impl App {
             }
             return;
         }
+        let card = self.screens[n].surface(slot).and_then(|s| Some(s.page.out.music?.offset(s.rect.x, s.rect.y)));
+        if card.is_some_and(|r| r.contains(x, y)) && self.players() {
+            self.turned = self.turned.saturating_add(turn.delta);
+            return self.swipe();
+        }
         let moved = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.scroll(cx, &s.what, turn));
         if matches!(moved, Some(Ok(true))) {
             self.point(n, Some((x, y)));
             self.point_clip();
+        }
+    }
+    /// Whether there is more than one to choose from.
+    fn players(&self) -> bool {
+        self.st.track.as_ref().is_some_and(|t| t.sources > 1)
+    }
+    /// The wheel over the music: one notch, one player.
+    fn swipe(&mut self) {
+        if self.turned.abs() < 120 {
+            return;
+        }
+        let by = -self.turned.signum();
+        self.turned = 0;
+        if self.swiped.is_none_or(|t| t.elapsed() > Duration::from_millis(280)) {
+            self.swiped = Some(Instant::now());
+            let _ = self.to.media.send(smooth_platform::media::Cmd::Other(by));
         }
     }
     /// Louder or quieter, and show how much.

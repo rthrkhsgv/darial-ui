@@ -58,7 +58,7 @@ find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui
 - The button in the quick settings that holds notifications back says so: Do not disturb. It never touched the sound.
 - The hours of the weather know when the sun sets there: no sun at seven on a winter evening.
 - A sum in Start shows its result alone, without files whose names hold the same digits.
-- Several players at once: the wheel over the music on the bar goes from one to the next, a middle click pauses, and what is
+- Several players at once: the wheel over the music on the bar or in the home panel goes from one to the next, a middle click pauses, and what is
   paused has a button to go on. The volume is on the island with the clock. A small icon says which app plays.
 - No white line under a maximised Telegram any more.
 - Steam opens its window at once when it sits in the notification area, and not its menu first.
