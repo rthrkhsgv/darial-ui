@@ -769,7 +769,7 @@ impl App {
                 }
             }
             VK_V if ctrl => {
-                if let Some(clipboard::Clip::Text(s)) = clipboard::read(host) {
+                if let Some(s) = clipboard::read_text(host) {
                     t.insert(&s);
                 }
             }

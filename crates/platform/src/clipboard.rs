@@ -94,6 +94,15 @@ pub fn read(owner: isize) -> Option<Clip> {
     read_open()
 }
 
+/// Only the text, for a field of ours. Whoever pastes it means it, so what a password manager has put there counts as well,
+/// and a picture next to it is not even looked at.
+pub fn read_text(owner: isize) -> Option<String> {
+    unsafe {
+        let _open = Open::new(owner)?;
+        text_in(HGLOBAL(GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?.0))
+    }
+}
+
 /// A window for a thread to read with. Windows lets everyone in who names the same window, or none at
 /// all, and whoever closes the clipboard first closes it for the others too.
 pub fn reader() -> isize {

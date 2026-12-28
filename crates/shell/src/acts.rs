@@ -947,7 +947,10 @@ impl App {
         let hex = c.hex();
         if taken {
             self.copy(&hex);
-            self.keep(StashKind::Text(hex.clone()));
+            // Our own copies do not come by like those of others.
+            if self.st.cfg.feeds.clipboard {
+                self.keep(StashKind::Text(hex.clone()));
+            }
             self.say(tr("Copied"), &hex);
         } else {
             self.cursor_tip(hex, x, y);
