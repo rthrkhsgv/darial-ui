@@ -714,14 +714,16 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Matches"));
             for t in &cfg.matches.teams {
                 let gone = t.id.clone();
-                let sub = [tr(smooth_core::sports::sport_of(&t.id)), &t.at].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                let whole = if t.id.starts_with("l:") { tr("the whole tournament") } else { "" };
+                let sub = [tr(smooth_core::sports::sport_of(&t.id)), &t.at, whole].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                 l.button(&t.name, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.matches.teams.retain(|x| x.id != gone))));
             }
-            l.field(tr("Add a team or an athlete"), tr("Football, basketball, hockey, tennis, fights, Formula 1 and more"), Field::Team, "Chelsea, Lakers, Medvedev");
+            l.field(tr("Add a team, an athlete or a tournament"), tr("Football, basketball, hockey, tennis, fights, Formula 1 and more"), Field::Team, "Chelsea, Medvedev, NBA");
             for f in st.teams_found.iter().take(16) {
                 // Many clubs have a women's team of the same name.
                 let women = if f.league.contains(".w.") { tr("women") } else { "" };
-                let sub = [tr(smooth_core::sports::sport_name(&f.sport)), &f.league, women].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                let whole = if f.team.id.starts_with("l:") { tr("the whole tournament") } else { "" };
+                let sub = [tr(smooth_core::sports::sport_name(&f.sport)), &f.league, women, whole].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                 l.button(&f.team.name, &sub, tr("Choose"), Act::Team(f.team.clone()));
             }
             if st.panda_busy {

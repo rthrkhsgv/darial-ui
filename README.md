@@ -30,7 +30,7 @@ connected with its authors. Please do not send them reports about this version.
   and the events of the calendars you have added. Reminders can also come to Telegram, through a bot of your own.
 - **Clock** with digits or hands, **notes** with text and photos, **tiles** of glass instead of icons.
 
-**On the bar:** rates of currencies and coins, matches with live scores (football, basketball, ice hockey, tennis, fights, Formula 1 and, with a free key, esports), news from public Telegram channels. Islands
+**On the bar:** rates of currencies and coins, matches with live scores (football, basketball, ice hockey, tennis, fights, Formula 1 and, with a free key, esports; teams, athletes or whole tournaments), news from public Telegram channels. Islands
 can be moved from the settings too.
 
 **In games** the widgets hide, notifications wait and nothing is fetched; alarms still ring. *Settings → General → Game mode*.

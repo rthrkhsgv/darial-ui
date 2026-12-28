@@ -9,6 +9,8 @@ What is under a version here becomes the text of its release. It is written for 
 - Matches of more than football: teams of basketball, ice hockey, baseball and other sports, and people who compete by themselves,
   in tennis, martial arts, Formula 1 and golf. Look for a player of a team by name, and the island shows the games of the club.
   Names can be written in Russian letters too.
+- Whole tournaments on the island of matches: the Champions League, the Premier League, NBA, NHL, Formula 1, UFC, leagues of esports
+  and many more.
 - Esports on the island of matches: Dota 2, Counter-Strike, League of Legends and others, with a free key of PandaScore of your own.
 - A button that removes Darial UI, in the settings under About.
 

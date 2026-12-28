@@ -170,7 +170,7 @@ fn chosen_rates(st: &State) -> usize {
 }
 /// The match on the bar.
 fn game(st: &State) -> Option<&smooth_core::matches::Game> {
-    let main = smooth_core::matches::main(&st.games, utc(st))?;
+    let main = smooth_core::matches::main(&st.games, &st.cfg.matches.teams, utc(st))?;
     let at = st.games.iter().position(|g| std::ptr::eq(g, main))? as i32;
     st.games.get((at + st.flip(Island::Matches)).rem_euclid(st.games.len() as i32) as usize)
 }

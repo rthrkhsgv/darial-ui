@@ -571,7 +571,9 @@ pub fn teams(link: &Link, name: &str) {
                 }
             }
         }
-        link.send(Msg::Teams(smooth_core::sports::arrange(all, &name)));
+        let mut first = smooth_core::leagues::found(&name);
+        first.extend(smooth_core::sports::arrange(all, &name));
+        link.send(Msg::Teams(first));
     });
 }
 /// The pages of the channels, one after the other.

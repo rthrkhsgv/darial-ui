@@ -16,6 +16,7 @@ pub mod ics;
 pub mod judge;
 pub mod jump;
 pub mod layout;
+pub mod leagues;
 pub mod looks;
 pub mod matches;
 pub mod news;

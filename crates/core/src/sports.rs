@@ -12,12 +12,13 @@ const ALONE: [(&str, &str); 4] = [("tennis", "atp"), ("mma", "ufc"), ("racing", 
 /// Whose teams have a page with all their games. For the others the games of the league are gone through.
 const PAGES: [&str; 4] = ["basketball", "football", "hockey", "baseball"];
 
-/// What an id stands for: `t:basketball:nba:13`, `a:tennis:atp:2383`, `e:126688`. Those of football have no colon.
+/// What an id stands for: `t:basketball:nba:13`, `a:tennis:atp:2383`, `e:126688`, and a whole tournament `l:soccer:uefa.champions` or `l:esports:4197`. Those of football have no colon.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Whom<'a> {
     Team { sport: &'a str, league: &'a str, id: &'a str },
     One { sport: &'a str, league: &'a str, id: &'a str },
     Esports(&'a str),
+    All { sport: &'a str, league: &'a str },
 }
 pub fn whom(id: &str) -> Option<Whom<'_>> {
     let p: Vec<_> = id.split(':').collect();
@@ -28,6 +29,7 @@ pub fn whom(id: &str) -> Option<Whom<'_>> {
         ["t", sport, league, id] => Some(Whom::Team { sport, league, id }),
         ["a", sport, league, id] => Some(Whom::One { sport, league, id }),
         ["e", id] => Some(Whom::Esports(id)),
+        ["l", sport, league] => Some(Whom::All { sport, league }),
         _ => None,
     }
 }
@@ -62,7 +64,7 @@ pub fn sport_name(sport: &str) -> &'static str {
 /// The sport of somebody who is followed.
 pub fn sport_of(id: &str) -> &'static str {
     sport_name(match whom(id) {
-        Some(Whom::Team { sport, .. } | Whom::One { sport, .. }) => sport,
+        Some(Whom::Team { sport, .. } | Whom::One { sport, .. } | Whom::All { sport, .. }) => sport,
         Some(Whom::Esports(_)) => "esports",
         None => "soccer",
     })
@@ -78,6 +80,18 @@ pub fn urls(w: Whom, now: i64) -> Vec<String> {
             vec![format!("{SITE}/{sport}/{league}/scoreboard?limit=100&dates={}-{}", day(from), day(to))]
         }
         Whom::One { sport, league, .. } => vec![format!("{SITE}/{sport}/{league}/scoreboard")],
+        Whom::All { sport: "esports", league } => vec![format!("{PANDA}/matches?filter[league_id]={league}&sort=-begin_at&per_page=60")],
+        Whom::All { sport, league } => {
+            // Cups pause for weeks, and in the big leagues somebody plays every evening.
+            let (from, to) = match sport {
+                "soccer" => (-10, 45),
+                "mma" => (-30, 60),
+                "racing" | "golf" => (-10, 30),
+                "football" => (-7, 14),
+                _ => (-3, 7),
+            };
+            vec![format!("{SITE}/{sport}/{league}/scoreboard?limit=300&dates={}-{}", day(from), day(to))]
+        }
         Whom::Esports(id) => vec![format!("{PANDA}/matches?filter[opponent_id]={id}&sort=-begin_at&per_page=30")],
     }
 }
@@ -128,7 +142,7 @@ pub fn search_urls(q: &str, key: bool) -> Vec<String> {
     if key {
         // Of the same organisation one is called Team Spirit there and another only Spirit.
         let q = crate::search::encode(&bare(latin(q).first().map_or(q, |q| q)));
-        v.extend([format!("{PANDA}/teams?search[name]={q}&per_page=100"), format!("{PANDA}/players?search[name]={q}&per_page=20")]);
+        v.extend([format!("{PANDA}/teams?search[name]={q}&per_page=100"), format!("{PANDA}/players?search[name]={q}&per_page=20"), format!("{PANDA}/leagues?search[name]={q}&per_page=20")]);
     }
     v
 }
@@ -243,6 +257,11 @@ fn item(t: &Value) -> Option<Found> {
     }
 }
 fn gamer(t: &Value) -> Option<Found> {
+    let game = words(&t["videogame"]["name"]);
+    if !game.is_empty() {
+        let (id, name) = (t["id"].as_u64()?, words(&t["name"]));
+        return (!name.is_empty()).then(|| Found { team: Team { id: format!("l:esports:{id}"), name, at: game.clone() }, league: game, sport: "esports".into(), slug: "leagues".into(), look: None });
+    }
     // A player is followed through the team.
     let of = t.get("current_team");
     let id = of.unwrap_or(t)["id"].as_u64()?;
@@ -351,14 +370,19 @@ pub fn about(url: &str) -> Option<(&str, &str)> {
 pub fn games(json: &str, sport: &str, slug: &str, teams: &[Team]) -> Vec<Game> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
     let league = [&v["leagues"][0]["abbreviation"], &v["leagues"][0]["name"]].into_iter().map(words).find(|n| !n.is_empty() && n.chars().count() < 12).unwrap_or_else(|| league_name(slug));
+    let all = teams.iter().any(|t| whom(&t.id) == Some(Whom::All { sport, league: slug }));
     let mut out = vec![];
     for e in v["events"].as_array().into_iter().flatten() {
         let groups = e["groupings"].as_array().into_iter().flatten().flat_map(|g| g["competitions"].as_array().into_iter().flatten());
-        for c in e["competitions"].as_array().into_iter().flatten().chain(groups) {
+        let last = e["competitions"].as_array().map_or(0, Vec::len);
+        for (n, c) in e["competitions"].as_array().into_iter().flatten().chain(groups).enumerate() {
             if field(sport) {
                 out.extend(placed(e, c, sport, slug, &league, teams));
             } else {
-                out.extend(duel(e, c, sport, slug, &league, teams));
+                let g = duel(e, c, sport, slug, &league, teams);
+                // Of an evening of fights whoever follows them all sees the main one, which comes last.
+                let ours = |g: &Game| sport != "mma" || !all || n + 1 == last || teams.iter().any(|t| !t.id.starts_with("l:") && g.has(&t.id));
+                out.extend(g.filter(ours));
             }
         }
     }
@@ -467,8 +491,13 @@ fn placed(e: &Value, c: &Value, sport: &str, slug: &str, league: &str, teams: &[
     let all = c["competitors"].as_array().map_or(&[][..], |a| a);
     let what = if sport == "racing" && !kind.is_empty() { format!("{event} · {kind}") } else { event };
     let one = |t: &Team| {
-        let Some(Whom::One { sport: s1, league: l1, id: who }) = whom(&t.id) else { return None };
-        let place = all.iter().position(|x| x["id"] == who);
+        let (s1, l1, who) = match whom(&t.id)? {
+            Whom::One { sport, league, id } => (sport, league, id),
+            Whom::All { sport, league } => (sport, league, ""),
+            _ => return None,
+        };
+        // The whole of it is told by who leads.
+        let place = if who.is_empty() { (!all.is_empty()).then(|| all.iter().position(|x| x["order"] == 1).unwrap_or(0)) } else { all.iter().position(|x| x["id"] == who) };
         // Before it begins nobody may be named yet.
         if (s1, l1) != (sport, slug) || place.is_none() && !all.is_empty() {
             return None;
@@ -476,11 +505,24 @@ fn placed(e: &Value, c: &Value, sport: &str, slug: &str, league: &str, teams: &[
         let mut home = Side { id: t.id.clone(), name: t.name.clone(), ..Default::default() };
         if let (Some(n), false) = (place, matches!(stage, Stage::Ahead | Stage::Off)) {
             let n = all[n]["order"].as_u64().filter(|n| *n > 0).unwrap_or(n as u64 + 1);
-            home.mark = format!("P{n}");
+            let leads = &all[place.unwrap_or(0)]["athlete"];
+            home.mark = if who.is_empty() { [&leads["shortName"], &leads["displayName"]].into_iter().map(words).find(|n| !n.is_empty()).unwrap_or_default() } else { format!("P{n}") };
         }
         let away = Side { name: what.clone(), ..Default::default() };
         let clock = if matches!(stage, Stage::Playing | Stage::Pause) { clock(s, sport) } else { String::new() };
-        Some(Game { id: format!("{id}-{who}"), at, timed, league: league.into(), slug: slug.into(), home, away, stage, clock, sport: sport.into(), link: String::new() })
+        Some(Game {
+            id: if who.is_empty() { id.clone() } else { format!("{id}-{who}") },
+            at,
+            timed,
+            league: league.into(),
+            slug: slug.into(),
+            home,
+            away,
+            stage,
+            clock,
+            sport: sport.into(),
+            link: String::new(),
+        })
     };
     teams.iter().filter_map(one).collect()
 }
@@ -508,7 +550,19 @@ fn esport(m: &Value) -> Option<Game> {
     let league = [words(&m["videogame"]["name"]), words(&m["league"]["name"])].into_iter().filter(|n| !n.is_empty()).collect::<Vec<_>>().join(" · ");
     let stream = m["streams_list"].as_array().into_iter().flatten().filter(|s| s["main"] == true).find_map(|s| s["raw_url"].as_str());
     let link = stream.filter(|u| ["https://www.twitch.tv/", "https://www.youtube.com/"].iter().any(|h| u.starts_with(h))).unwrap_or("").to_string();
-    Some(Game { id: format!("e-{}", m["id"].as_u64()?), at, timed: true, league, slug: String::new(), home: side(0)?, away: side(1)?, stage, clock: String::new(), sport: "esports".into(), link })
+    Some(Game {
+        id: format!("e-{}", m["id"].as_u64()?),
+        at,
+        timed: true,
+        league,
+        slug: m["league_id"].as_u64().or(m["league"]["id"].as_u64()).map_or(String::new(), |n| n.to_string()),
+        home: side(0)?,
+        away: side(1)?,
+        stage,
+        clock: String::new(),
+        sport: "esports".into(),
+        link,
+    })
 }
 /// Only this may become a part of an address.
 pub fn looks_like_a_key(key: &str) -> bool {
@@ -550,7 +604,7 @@ mod tests {
         {
             assert_eq!(latin(q), [want], "{q}");
         }
-        assert_eq!((search_urls("Lakers", false).len(), search_urls("spirit", true).len()), (2, 4));
+        assert_eq!((search_urls("Lakers", false).len(), search_urls("spirit", true).len()), (2, 5));
     }
     #[test]
     fn a_game_of_teams() {
@@ -624,6 +678,28 @@ mod tests {
         assert!(g.iter().all(|g| g.alone()) && g[0].has("a:racing:f1:4665"));
     }
     #[test]
+    fn whole_tournaments() {
+        let c = |id: u32, kind: &str, state: &str, who: &str| {
+            format!(r#"{{"id":"{id}","date":"2026-12-28T18:00Z","type":{{"abbreviation":"{kind}"}},"status":{{"type":{{"state":"{state}","name":"X"}}}},"competitors":[{who}]}}"#)
+        };
+        let who = r#"{"id":"5498","order":2,"athlete":{"shortName":"C. Leclerc"}},{"id":"4665","order":1,"athlete":{"shortName":"M. Verstappen"}}"#;
+        let f1 = event("Baku GP", &format!(r#""competitions":[{},{}]"#, c(1, "Race", "post", who), c(2, "Race", "pre", "")));
+        let g = games(&f1, "racing", "f1", &[team("l:racing:f1")]);
+        assert_eq!(g.iter().map(|g| (g.id.as_str(), g.line())).collect::<Vec<_>>(), [("1", "Us – Baku GP · Race, M. Verstappen".to_string()), ("2", "Us – Baku GP · Race".into())]);
+        assert!(g[0].has("l:racing:f1") && !g[0].has("l:racing:irl"));
+        // Of an evening of fights only the last, and those of whoever is followed.
+        let two = |a: u32, b: u32| format!(r#"{{"id":"{a}","order":1,"athlete":{{"displayName":"A{a}"}}}},{{"id":"{b}","order":2,"athlete":{{"displayName":"A{b}"}}}}"#);
+        let ufc = event("UFC 330", &format!(r#""competitions":[{},{},{}]"#, c(1, "", "pre", &two(1, 2)), c(2, "", "pre", &two(3, 4)), c(3, "", "pre", &two(5, 6))));
+        let ids = |t: &[Team]| games(&ufc, "mma", "ufc", t).iter().map(|g| g.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&[team("l:mma:ufc")]), ["3"]);
+        assert_eq!(ids(&[team("l:mma:ufc"), team("a:mma:ufc:3")]), ["2", "3"]);
+        // Esports.
+        let l = found(r#"[{"id":4197,"name":"ESL Pro League","videogame":{"name":"Counter-Strike"}}]"#).remove(0);
+        assert_eq!((l.team.id.as_str(), l.league.as_str()), ("l:esports:4197", "Counter-Strike"));
+        assert!(urls(whom("l:esports:4197").unwrap(), 0)[0].contains("filter[league_id]=4197"));
+        assert_eq!(sport_of("l:esports:4197"), "Esports");
+    }
+    #[test]
     fn whom_a_search_finds() {
         let f = found(
             r#"{"items":[
@@ -678,12 +754,13 @@ mod tests {
     fn esports_are_read() {
         let m = |status: &str| {
             format!(
-                r#"[{{"id":9,"status":"{status}","begin_at":"2026-12-28T18:00:00Z","videogame":{{"name":"Dota 2"}},"league":{{"name":"DreamLeague"}},"results":[{{"team_id":6,"score":1}},{{"team_id":5,"score":2}}],
+                r#"[{{"id":9,"status":"{status}","begin_at":"2026-12-28T18:00:00Z","videogame":{{"name":"Dota 2"}},"league_id":77,"league":{{"name":"DreamLeague"}},"results":[{{"team_id":6,"score":1}},{{"team_id":5,"score":2}}],
             "opponents":[{{"type":"Team","opponent":{{"id":5,"name":"Spirit","image_url":"https://cdn.pandascore.co/a.png"}}}},{{"type":"Team","opponent":{{"id":6,"name":"Falcons","image_url":null}}}}]}},{{"id":10,"status":"not_started","begin_at":null,"opponents":[]}}]"#
             )
         };
         let g = crate::matches::games(&m("running"), &urls(Whom::Esports("5"), 0)[0], &[]);
         assert_eq!((g.len(), g[0].line().as_str(), g[0].league.as_str()), (1, "Spirit 2 : 1 Falcons", "Dota 2 · DreamLeague"));
+        assert!(g[0].has("l:esports:77") && !g[0].has("l:esports:7"));
         assert!(g[0].has("e:5") && board_url(&g[0]).unwrap().ends_with("matches?filter[id]=9"));
         assert_eq!(esports(&m("not_started"))[0].line(), "Spirit – Falcons");
         assert!(looks_like_a_key("aB3-_kdjfhgkdjfhgkdjfhg") && !looks_like_a_key("short") && !looks_like_a_key("aaaaaaaaaaaaaaaaaaaaaaaaa&x=1"));

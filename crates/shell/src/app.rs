@@ -1498,7 +1498,7 @@ impl App {
                 if !now.is_empty() {
                     let _ = store::save(&file("games.json"), &self.st.games);
                 }
-                if let Some(g) = news.first().filter(|_| self.st.cfg.matches.tell) {
+                if let Some(g) = news.iter().find(|g| self.st.cfg.matches.tell && g.own(&self.st.cfg.matches.teams)) {
                     let what = match g.stage == smooth_core::matches::Stage::Over {
                         true if g.alone() => tr("Finished").to_string(),
                         true => tr("Full time").to_string(),

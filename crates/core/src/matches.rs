@@ -88,8 +88,16 @@ impl Game {
     pub fn on(&self) -> bool {
         matches!(self.stage, Stage::Playing | Stage::Pause)
     }
+    /// Whether it concerns somebody who is followed, or belongs to a tournament that is.
     pub fn has(&self, team: &str) -> bool {
-        self.home.id == team || self.away.id == team
+        match crate::sports::whom(team) {
+            Some(crate::sports::Whom::All { sport, league }) => self.slug == league && (self.sport == sport || self.sport.is_empty() && sport == "soccer"),
+            _ => self.home.id == team || self.away.id == team,
+        }
+    }
+    /// One of those who are followed themselves, not only their tournament.
+    pub fn own(&self, teams: &[Team]) -> bool {
+        teams.iter().any(|t| !t.id.starts_with("l:") && self.has(&t.id))
     }
     /// It is on, or could be: a match with extra time and penalties takes less than four hours.
     pub fn near(&self, now: i64) -> bool {
@@ -205,7 +213,15 @@ pub fn games(json: &str, url: &str, teams: &[Team]) -> Vec<Game> {
     if let Some(all) = v["matches"].as_array() {
         return all.iter().filter_map(fnl_game).collect();
     }
-    v["events"].as_array().into_iter().flatten().filter_map(game).collect()
+    // The board of one league says only once which it is.
+    let (name, slug) = (words(&v["leagues"][0]["name"]), words(&v["leagues"][0]["slug"]));
+    let whole = |mut g: Game| {
+        if g.slug.is_empty() && plain(&slug) {
+            (g.league, g.slug) = (name.clone(), slug.clone());
+        }
+        g
+    };
+    v["events"].as_array().into_iter().flatten().filter_map(game).map(whole).collect()
 }
 fn fnl_game(m: &Value) -> Option<Game> {
     let league = m["leagueId"].as_u64()?;
@@ -317,10 +333,17 @@ pub fn update(all: &mut [Game], board: &[Game]) -> Vec<Game> {
 }
 
 /// The one for the bar: what is on, what has just ended, then what comes next.
-pub fn main(all: &[Game], now: i64) -> Option<&Game> {
-    all.iter()
-        .find(|g| g.on() && g.near(now))
-        .or_else(|| all.iter().rev().find(|g| g.stage == Stage::Over && (0..5 * 3600).contains(&(now - g.at))))
+/// Those of one's own teams go before the rest of a tournament.
+pub fn main<'a>(all: &'a [Game], teams: &[Team], now: i64) -> Option<&'a Game> {
+    let on = |g: &&Game| g.on() && g.near(now);
+    let over = |g: &&Game| g.stage == Stage::Over && (0..5 * 3600).contains(&(now - g.at));
+    let own = |g: &&Game| g.own(teams);
+    let today = |g: &&Game| g.stage == Stage::Ahead && (-4 * 3600..12 * 3600).contains(&(g.at - now));
+    (all.iter().find(|g| on(g) && own(g)))
+        .or_else(|| all.iter().rev().find(|g| over(g) && own(g)))
+        .or_else(|| all.iter().find(|g| today(g) && own(g)))
+        .or_else(|| all.iter().find(on))
+        .or_else(|| all.iter().rev().find(over))
         .or_else(|| all.iter().find(|g| g.stage == Stage::Ahead && g.at > now - 4 * 3600))
 }
 
@@ -386,9 +409,29 @@ mod tests {
         assert!(merge(&played, vec![], &teams, AT + 9 * DAY).is_empty());
         assert!(merge(&m, m.clone(), &[], AT).is_empty());
         // For the bar.
-        assert_eq!(main(&m, AT + 9000).unwrap().id, "1");
-        assert_eq!(main(&m, AT + DAY).unwrap().id, "2");
-        assert!(main(&[], AT).is_none());
+        assert_eq!(main(&m, &[], AT + 9000).unwrap().id, "1");
+        assert_eq!(main(&m, &[], AT + DAY).unwrap().id, "2");
+        assert!(main(&[], &[], AT).is_none());
+    }
+    #[test]
+    fn a_whole_tournament() {
+        let all = [Team { id: "l:soccer:eng.1".into(), ..Default::default() }];
+        let e = |id: &str, home: &str, state: &str, name: &str| {
+            event(id, "2026-12-26T20:00Z", state, name, "\"1\"|\"0\"")
+                .replace(r#""id":"361""#, &format!(r#""id":"{home}""#))
+                .replace(r#","league":{"name":"English Premier League","slug":"eng.1"}"#, "")
+        };
+        let json =
+            format!(r#"{{"leagues":[{{"name":"English Premier League","slug":"eng.1"}}],"events":[{},{}]}}"#, e("1", "1", "in", "FIRST_HALF"), e("2", "2", "in", "FIRST_HALF").replace("363", "99"));
+        let url = &schedule_urls(&all[0].id, AT)[0];
+        assert!(url.ends_with("/soccer/eng.1/scoreboard?limit=300&dates=20261216-20270209"), "{url}");
+        let g = merge(&[], games(&json, url, &all), &all, AT);
+        assert_eq!(g.iter().map(|g| (g.id.as_str(), g.league.as_str(), g.slug.as_str())).collect::<Vec<_>>(), [("1", "English Premier League", "eng.1"), ("2", "English Premier League", "eng.1")]);
+        assert!(board_url(&g[0]).is_some() && !g[0].own(&all));
+        // One's own team goes first.
+        assert_eq!(main(&g, &all, AT).unwrap().id, "1");
+        assert_eq!(main(&g, &[all[0].clone(), Team { id: "2".into(), ..Default::default() }], AT).unwrap().id, "2");
+        assert!(merge(&g, g.clone(), &[Team { id: "l:soccer:esp.1".into(), ..Default::default() }], AT).is_empty());
     }
     #[test]
     fn the_russian_leagues_have_their_own_source() {

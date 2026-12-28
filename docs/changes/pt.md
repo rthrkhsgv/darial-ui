@@ -5,6 +5,7 @@
 ### Novo
 
 - Jogos: times de basquete, hóquei, beisebol e outros esportes, e atletas de tênis, artes marciais, Fórmula 1 e golfe. Um jogador é encontrado pelo nome, e a ilha mostra os jogos do time dele.
+- Torneios inteiros na ilha dos jogos: Liga dos Campeões, Premier League, NBA, NHL, Fórmula 1, UFC, ligas de e-sports e muitos mais.
 - E-sports na ilha dos jogos: Dota 2, Counter-Strike, League of Legends e outros, com uma chave própria e gratuita do PandaScore.
 - Um botão para remover o Darial UI nas configurações, na página sobre o programa.
 

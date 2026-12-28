@@ -5,6 +5,7 @@
 ### Neu
 
 - Spiele: Mannschaften aus Basketball, Eishockey, Baseball und anderen Sportarten, dazu einzelne Sportler aus Tennis, Kampfsport, Formel 1 und Golf. Spieler findet man mit ihrem Namen, die Insel zeigt dann die Spiele ihres Vereins.
+- Ganze Turniere auf der Insel der Spiele: Champions League, Premier League, Bundesliga, NBA, NHL, Formel 1, UFC, Ligen im E-Sport und viele mehr.
 - E-Sport auf der Insel der Spiele: Dota 2, Counter-Strike, League of Legends und andere, mit einem eigenen kostenlosen Schlüssel von PandaScore.
 - Ein Knopf zum Entfernen von Darial UI in den Einstellungen, unter Info.
 
