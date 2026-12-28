@@ -100,7 +100,8 @@ fn notes(db: &Db, now: i64, booted: i64, known: &[Note]) -> Option<Vec<Note>> {
         }
         // What the sender gave apart from the text, which then only says `{name}` in that place.
         // Without that table there is still the text.
-        let values: Vec<(String, String)> = if xml.contains('{') { db.rows(VALUES, id.parse().ok()?).unwrap_or_default() } else { vec![] }.into_iter().filter_map(|r| <[String; 2]>::try_from(r).ok()).map(|[k, v]| (k, v)).collect();
+        let values: Vec<(String, String)> =
+            if xml.contains('{') { db.rows(VALUES, id.parse().ok()?).unwrap_or_default() } else { vec![] }.into_iter().filter_map(|r| <[String; 2]>::try_from(r).ok()).map(|[k, v]| (k, v)).collect();
         let mut lines = lines(&xml, &values);
         let title = if lines.is_empty() { String::new() } else { lines.remove(0) };
         out.push(Note {

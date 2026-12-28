@@ -469,7 +469,9 @@ mod tests {
         let height = |st: &State, h: f32| (list_height(st, on(h)), size(st, on(h)).1);
         let few = height(&st, 1080.0);
         assert_eq!(few.0, LIST);
-        st.notes = (0..5).map(|id| smooth_platform::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, link: None, source: None }).collect();
+        st.notes = (0..5)
+            .map(|id| smooth_platform::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, link: None, source: None })
+            .collect();
         let five = height(&st, 1080.0);
         assert_eq!(five.0, 5.0 * row_height(Tab::Notes) + 34.0);
         assert_eq!(five.1 - few.1, five.0 - few.0);

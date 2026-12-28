@@ -124,6 +124,8 @@ pub struct Shown {
     pub picker: Option<Panel>,
     /// An island under the pointer while it is being dragged, and the pointer's place.
     pub held: Option<(Island, f32)>,
+    /// The settings while they are being moved: where their middle is, as parts of the screen.
+    pub sheet: Option<(f32, f32)>,
     pub cargo: Option<Cargo>,
 }
 
@@ -433,6 +435,7 @@ impl Overlay {
             match &p.what {
                 // The rim of the glass is just outside of the screen.
                 What::Overview => rect(-1.0, -1.0, s.0, s.1),
+                What::Settings(_) => layout::sheet(st, cx.ctx, shown.sheet.or(st.cfg.general.settings_at), s),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
@@ -461,7 +464,7 @@ impl Overlay {
                     let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
                     // From one app to the next the pointer is waiting for the pictures.
                     let quick = s.what == p.what || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
-                    s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.panel()) })?;
+                    s.update(&cx, &p.what, r, dirty, if jump || shown.sheet.is_some() && matches!(p.what, What::Settings(_)) { None } else { motion.follow().filter(|_| quick).or(motion.panel()) })?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
@@ -502,6 +505,14 @@ impl Overlay {
         Ok(())
     }
 
+    /// The settings follow the pointer. Where they take clicks is settled once they are let go.
+    pub fn shift(&mut self, st: &State, motion: Motion, at: (f32, f32)) -> Result<()> {
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        match self.sheet.as_mut().filter(|s| matches!(s.what, What::Settings(_))) {
+            Some(s) => s.shift(&cx, layout::sheet(st, cx.ctx, Some(at), (s.rect.w, s.rect.h))),
+            None => Ok(()),
+        }
+    }
     /// The picture of a carried window, if any of it is on this screen.
     fn card(&self, c: &Cargo) -> Option<Rect> {
         let (x, y) = self.point(c.at.0 - self.m.x, c.at.1 - self.m.y);

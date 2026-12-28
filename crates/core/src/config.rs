@@ -179,6 +179,8 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    /// Where the middle of the settings was put, as parts of the screen.
+    pub settings_at: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -464,6 +466,7 @@ impl Default for General {
             welcomed: false,
             // Своя сборка: официальное обновление заменило бы её вместе с нашими правками.
             updates: false,
+            settings_at: None,
         }
     }
 }
@@ -619,6 +622,7 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.general.settings_at = self.general.settings_at.filter(|p| p.0.is_finite() && p.1.is_finite()).map(|p| (p.0.clamp(0.0, 1.0), p.1.clamp(0.0, 1.0)));
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }

@@ -201,6 +201,8 @@ pub struct Out {
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
+    /// That frame is a filled slab behind the text, not an outline.
+    pub pill: bool,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
     /// The weather as a moving picture behind everything: the sky, whether it is day, the wind in km/h.

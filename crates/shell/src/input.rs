@@ -46,12 +46,15 @@ pub enum Grab {
     Bare(Island, f32, f32),
     /// A window hanging on the pointer by its picture.
     Window,
+    /// The settings, taken between two controls: how far from their middle.
+    Sheet(f32, f32),
 }
 
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 const ISLAND_DRAG: f32 = 9.0;
 const TAKE_DRAG: f32 = 6.0;
+const SHEET_DRAG: f32 = 3.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
 
@@ -191,6 +194,10 @@ impl App {
                 if (x - px).hypot(y - py) > ISLAND_DRAG && self.movable(n, i) {
                     self.lift_island(n, i, x);
                 }
+            }
+            Grab::Sheet(gx, gy) => {
+                let grip = (*gx, *gy);
+                self.drag_sheet(n, grip, (x, y));
             }
             Grab::Window => {}
         }
@@ -388,6 +395,14 @@ impl App {
                     win::capture(Some(h));
                     self.grab = Grab::Bare(i, x, y);
                 }
+                let sheet = self.screens[n].surface(slot).filter(|s| slot == Slot::Sheet && matches!(s.what, What::Settings(_))).map(|s| s.rect);
+                if let (Some(r), Button::Left) = (sheet, button) {
+                    if wins::foreground() != h {
+                        self.keep_open(h);
+                    }
+                    win::capture(Some(h));
+                    self.grab = Grab::Sheet(x - r.cx(), y - r.cy());
+                }
             }
             return;
         };
@@ -509,6 +524,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => self.drop_window(),
+            Grab::Sheet(..) => self.drop_sheet(),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -541,7 +557,48 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Sheet(..) => self.drop_sheet(),
             Grab::Text(..) | Grab::Bare(..) => {}
+        }
+    }
+
+    /// The settings hang on the pointer, which is at `at` of screen `n`, by the point where they were taken. They change over
+    /// to another screen together with it.
+    fn drag_sheet(&mut self, n: usize, grip: (f32, f32), at: (f32, f32)) {
+        let Some(from) = self.shown.panel.as_ref().filter(|p| matches!(p.what, What::Settings(_))).map(|p| p.monitor) else { return };
+        if self.shown.sheet.is_none() {
+            let was = self.screens[n].surface(Slot::Sheet).map_or(at, |s| (s.rect.cx() + grip.0, s.rect.cy() + grip.1));
+            if (at.0 - was.0).hypot(at.1 - was.1) < SHEET_DRAG {
+                return;
+            }
+        }
+        let on = util::monitor_at(self.last.0, self.last.1);
+        let Some(s) = self.screens.iter_mut().find(|s| s.m.id == on) else { return };
+        let (x, y) = s.desktop_point(self.last.0, self.last.1);
+        let to = ((x - grip.0) / s.ctx.w, (y - grip.1) / s.ctx.h);
+        self.shown.sheet = Some(to);
+        if on != from {
+            if let Some(p) = &mut self.shown.panel {
+                p.monitor = on;
+            }
+            self.st.monitor = on;
+            self.dirty |= topic::VIEW;
+        } else if self.dirty == 0 && s.shift(&self.st, self.motion, to).is_err() {
+            self.dirty |= topic::VIEW;
+        }
+    }
+    /// They stay where they were put, also the next time they open.
+    fn drop_sheet(&mut self) {
+        let Some(at) = self.shown.sheet.take() else { return };
+        self.set(|c| c.general.settings_at = Some(at));
+        self.dirty |= topic::VIEW;
+        if !self.run.hands_off {
+            // On another screen another window has the keyboard.
+            if let Some(h) = self.shown.panel.as_ref().and_then(|p| self.screens.iter().find(|s| s.m.id == p.monitor)).map(|s| s.input) {
+                if wins::foreground() != h {
+                    win::focus(h);
+                }
+            }
         }
     }
 

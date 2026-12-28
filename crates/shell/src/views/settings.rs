@@ -12,11 +12,19 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
-pub const W: f32 = 880.0;
-pub const H: f32 = 620.0;
-const NAV: f32 = 216.0;
-const ROW_PAD: f32 = 16.0;
-const ROW_RADIUS: f32 = 14.0;
+pub const W: f32 = 900.0;
+pub const H: f32 = 640.0;
+/// The slab on the left with the pages, and what is left free around it.
+const NAV: f32 = 220.0;
+const EDGE: f32 = 10.0;
+const NAV_RADIUS: f32 = 20.0;
+/// A row lights up a little inside of its card.
+const SIDE: f32 = 6.0;
+const ROW_PAD: f32 = 12.0;
+const ROW_RADIUS: f32 = 12.0;
+const CARD_RADIUS: f32 = 18.0;
+/// The pages that open a new group in the list.
+const APART: [Page; 3] = [Page::Bar, Page::Alerts, Page::Privacy];
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
@@ -38,19 +46,28 @@ fn page(p: Page) -> (char, &'static str) {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
-    let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
-    let mut top = nav.cut_top(46.0);
-    top.cut_left(8.0);
-    mark(ui, top.cut_left(24.0).center(24.0, 24.0));
+    // The window can be taken anywhere between the controls. This says so.
+    ui.p.fill(rect(a.cx() - 18.0, 6.0, 36.0, 4.0), 2.0, c.text.alpha(0.2));
+    let slab = a.cut_left(EDGE + NAV).inset(0.0, EDGE);
+    let slab = rect(slab.x + EDGE, slab.y, NAV, slab.h);
+    card(ui, slab, NAV_RADIUS);
+    gorge(ui, slab);
+    let mut nav = slab.inset(8.0, 10.0);
+    let mut top = nav.cut_top(44.0);
+    top.cut_left(9.0);
+    mark(ui, top.cut_left(28.0).center(28.0, 28.0));
     top.cut_left(10.0);
-    ui.text(smooth_core::APP, top, 15.0, 600, c.text);
+    ui.text(smooth_core::APP, top, 16.0, 600, c.text);
     nav.cut_top(6.0);
     for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+        if APART.contains(&x) {
+            nav.cut_top(10.0);
+        }
+        let r = nav.cut_top(36.0).inset(0.0, 1.0);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
-            ui.out.ring = Some((r, 12.0));
+            (ui.out.ring, ui.out.pill) = (Some((r, 12.0)), true);
         }
         ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
         let mut q = r.inset(11.0, 0.0);
@@ -61,53 +78,116 @@ pub fn draw(ui: &mut Ui, p: Page) {
             ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
         }
     }
-    ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
-    let mut a = a.inset(26.0, 16.0);
-    let mut head = a.cut_top(42.0);
+    let mut a = a.inset(20.0, 0.0);
+    a.cut_top(18.0);
+    let mut head = a.cut_top(44.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
-    ui.text(page(p).1, head, 20.0, 600, c.text);
-    a.cut_top(8.0);
-    // Measure the page by laying it out without painting.
-    let h = {
-        let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true };
-        rows(&mut l, p);
-        1e5 - l.a.h
-    };
-    ui.out.body = Some((a, h + 12.0));
+    let (gl, name) = page(p);
+    let tile = head.cut_left(38.0).center(38.0, 38.0);
+    ui.p.fill(tile, 12.0, c.accent.alpha(0.2));
+    ui.p.icon(gl, tile, 18.0, c.accent);
+    head.cut_left(12.0);
+    ui.text(name, head, 22.0, 600, c.text);
+    a.cut_top(10.0);
+    a.cut_bottom(EDGE);
+    let (h, _) = plan(ui, a.w, p);
+    ui.out.body = Some((a, h));
 }
 
 pub fn body(ui: &mut Ui, p: Page) {
     let a = ui.p.area();
-    rows(&mut List { ui, a, dry: false }, p);
+    let (_, cards) = plan(ui, a.w, p);
+    for r in cards {
+        card(ui, r.offset(a.x, a.y), CARD_RADIUS);
+    }
+    rows(&mut List { ui, a, dry: false, open: None, first: true, cards: vec![] }, p);
+}
+
+/// Lay the page out without painting: how tall it is, and the cards that hold the rows of each section.
+fn plan(ui: &mut Ui, w: f32, p: Page) -> (f32, Vec<Rect>) {
+    let mut l = List { ui, a: rect(0.0, 0.0, w, 1e5), dry: true, open: None, first: true, cards: vec![] };
+    rows(&mut l, p);
+    l.close();
+    (1e5 - l.a.h, l.cards)
+}
+
+fn card(ui: &Ui, r: Rect, radius: f32) {
+    ui.p.fill(r, radius, ui.c.card);
+    if !ui.c.dark {
+        // White on white needs an edge.
+        ui.p.stroke(r, radius, 1.0, ui.c.line);
+    }
+}
+
+/// The gorge the program is named after, along the foot of the slab.
+fn gorge(ui: &Ui, r: Rect) {
+    use std::f32::consts::FRAC_PI_2;
+    let c = ui.c;
+    // Both corners of the slab, from the right one to the left.
+    let q = NAV_RADIUS;
+    let corner = |x: f32, from: f32| (0..=8).map(move |i| from + FRAC_PI_2 * i as f32 / 8.0).map(move |t| (x + q * t.cos(), r.bottom() - q + q * t.sin()));
+    let foot: Vec<_> = corner(r.right() - q, 0.0).chain(corner(r.x + q, FRAC_PI_2)).collect();
+    let far = [(0.0, 50.0), (0.13, 72.0), (0.21, 60.0), (0.36, 96.0), (0.43, 80.0), (0.50, 86.0), (0.64, 50.0), (0.78, 78.0), (0.88, 64.0), (1.0, 86.0)];
+    let near = [(0.0, 64.0), (0.10, 50.0), (0.19, 56.0), (0.34, 26.0), (0.46, 14.0), (0.55, 20.0), (0.67, 42.0), (0.76, 34.0), (0.90, 58.0), (1.0, 48.0)];
+    for (line, a) in [(far, 0.10), (near, 0.16)] {
+        let all: Vec<_> = line.iter().map(|(x, y)| (r.x + r.w * x, r.bottom() - y)).chain(foot.iter().copied()).collect();
+        // Hardly any outline: it would show where it lies over the inside.
+        ui.p.lines(&all, true, 0.01, c.accent.alpha(a));
+    }
 }
 
 struct List<'u, 'a, 'p> {
     ui: &'u mut Ui<'a, 'p>,
     a: Rect,
     dry: bool,
+    /// Where the card of the section begins, and whether nothing is in it yet.
+    open: Option<f32>,
+    first: bool,
+    cards: Vec<Rect>,
 }
 
 type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
     fn section(&mut self, s: &str) {
-        self.a.cut_top(8.0);
-        let r = self.a.cut_top(28.0);
-        if !self.dry {
-            self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+        self.close();
+        if !self.cards.is_empty() {
+            self.a.cut_top(12.0);
         }
+        (self.open, self.first) = (Some(self.a.y), true);
+        self.a.cut_top(4.0);
+        let r = self.a.cut_top(36.0);
+        if !self.dry {
+            self.ui.text(s, r.inset(SIDE + ROW_PAD, 0.0), 13.5, 600, self.ui.c.accent.mix(self.ui.c.text, 0.35));
+        }
+    }
+    /// The section is complete, and so is its card.
+    fn close(&mut self) {
+        if let Some(y) = self.open.take() {
+            self.a.cut_top(SIDE);
+            self.cards.push(rect(self.a.x, y, self.a.w, self.a.y - y));
+        }
+    }
+    /// The width between the edges of the text.
+    fn room(&self) -> f32 {
+        self.a.w - 2.0 * (SIDE + ROW_PAD)
     }
     /// Inline controls use the padded content area. A switch uses the entire card.
     fn row(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        let r = self.a.cut_top(if sub.is_empty() { 46.0 } else { 58.0 }).inset(SIDE, 1.0);
+        let first = std::mem::replace(&mut self.first, false);
         if self.dry {
             return None;
         }
         let c = self.ui.c;
-        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        if !first {
+            // On whole pixels, or some lines would look thicker than others.
+            let k = self.ui.p.scale;
+            self.ui.p.fill(rect(r.x + ROW_PAD, ((r.y - 1.0) * k).round() / k, r.w - 2.0 * ROW_PAD, k.round().max(1.0) / k), 0.0, c.line);
+        }
         let q = r.inset(ROW_PAD, 0.0);
         let w = q.w - ctl - 14.0;
         if sub.is_empty() {
@@ -131,7 +211,7 @@ impl List<'_, '_, '_> {
     }
     fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
         let w = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let w = (w * items.len() as f32).min(self.room() * 0.62);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let from = self.ui.out.spots.len();
@@ -141,7 +221,7 @@ impl List<'_, '_, '_> {
     }
     /// A choice among many, which opens as a menu under the pointer.
     fn select(&mut self, title: &str, sub: &str, label: &str, widest: f32, menu: Menu) {
-        let w = (widest + 52.0).min((self.a.w - 2.0 * ROW_PAD) * 0.5);
+        let w = (widest + 52.0).min(self.room() * 0.5);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
         self.ui.p.icon(g::DOWN, rect(r.right() - 30.0, r.y, 20.0, r.h), 12.0, self.ui.c.dim);
@@ -155,7 +235,7 @@ impl List<'_, '_, '_> {
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
-        let w = (self.a.w - 2.0 * ROW_PAD) * 0.36;
+        let w = self.room() * 0.36;
         if let Some(q) = self.row(title, sub, w) {
             self.ui.field(rect(q.right() - w, q.cy() - 17.0, w, 34.0), f, hint, None, 13.0);
             if let Some(s) = self.ui.out.spots.last_mut() {
@@ -164,11 +244,11 @@ impl List<'_, '_, '_> {
         }
     }
     fn note(&mut self, s: &str) {
-        let w = self.a.w - 8.0;
+        let w = self.room();
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
         let r = self.a.cut_top(h + 12.0);
         if !self.dry {
-            self.ui.para(s, rect(r.x + 4.0, r.y + 4.0, w, h), 12.5, self.ui.c.dim);
+            self.ui.para(s, rect(r.x + SIDE + ROW_PAD, r.y + 3.0, w, h), 12.5, self.ui.c.dim);
         }
     }
 }

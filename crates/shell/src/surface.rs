@@ -278,6 +278,9 @@ pub struct Page {
     pub out: Out,
 }
 
+/// How strongly a filled selection is coloured.
+pub const PILL: f32 = 0.26;
+
 /// Live window pictures are drawn above our visuals, so a gliding ring would pass behind them.
 fn ring_spring(follow: Option<Spring>, has_thumbs: bool) -> Option<Spring> {
     follow.filter(|_| !has_thumbs)
@@ -395,8 +398,15 @@ impl Page {
         match self.out.ring {
             Some((r, q)) => {
                 if self.ring.is_none() {
-                    let f = Frame::new(cx.gfx, area, (2.0 * k).round(), pal.accent)?;
-                    kids.InsertAtTop(&f.visual)?;
+                    let f = if self.out.pill {
+                        let f = Frame::new(cx.gfx, area, 0.0, pal.accent.alpha(PILL))?;
+                        kids.InsertAtBottom(&f.visual)?;
+                        f
+                    } else {
+                        let f = Frame::new(cx.gfx, area, (2.0 * k).round(), pal.accent)?;
+                        kids.InsertAtTop(&f.visual)?;
+                        f
+                    };
                     self.ring = Some(f);
                 }
                 let spring = ring_spring(cx.motion.follow(), !self.out.thumbs.is_empty());
@@ -914,7 +924,8 @@ impl Surface {
             self.page.paint(cx, &self.glass, what, r, true)?;
         } else if change == views::Change::Page {
             self.key = key;
-            let ring = self.page.ring.as_ref().and_then(|f| f.at());
+            let slab = self.page.out.pill || matches!(what, What::Settings(_));
+            let ring = self.page.ring.as_ref().filter(|_| !slab).and_then(|f| f.at());
             let mut next = Page::new(cx, &self.glass)?;
             // The selection frame crosses over from the old page.
             if let Some(at) = ring {
@@ -945,6 +956,11 @@ impl Surface {
         }
         self.rect = r;
         self.glass.move_to(self.shape(cx, r), spring)
+    }
+    /// Follow the pointer, which has hold of it.
+    pub fn shift(&mut self, cx: &Cx, r: Rect) -> Result<()> {
+        self.rect = r;
+        self.glass.move_to(self.shape(cx, r), None)
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {

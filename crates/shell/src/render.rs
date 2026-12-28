@@ -423,7 +423,11 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         views::draw(&mut ui, w);
         out = ui.out;
         if let Some((r, q)) = out.ring {
-            p.stroke(r, q, 2.0, st.pal.accent);
+            if out.pill {
+                p.fill(r, q, st.pal.accent.alpha(crate::surface::PILL));
+            } else {
+                p.stroke(r, q, 2.0, st.pal.accent);
+            }
         }
         for s in &out.sprites {
             draw_sprite(p, &st.pal, s, s.r);

@@ -83,8 +83,29 @@ fn plausible(tok: &str) -> bool {
 }
 
 /// What a code is called right before or after it.
-const NAMES: [&str; 21] =
-    ["code", "otp", "kod", "código", "codigo", "codice", "код", "kód", "kodu", "kodunuz", "şifreniz", "sifreniz", "parolanız", "parolaniz", "mã xác minh", "mã xác thực", "码", "碼", "コード", "番号", "번호"];
+const NAMES: [&str; 21] = [
+    "code",
+    "otp",
+    "kod",
+    "código",
+    "codigo",
+    "codice",
+    "код",
+    "kód",
+    "kodu",
+    "kodunuz",
+    "şifreniz",
+    "sifreniz",
+    "parolanız",
+    "parolaniz",
+    "mã xác minh",
+    "mã xác thực",
+    "码",
+    "碼",
+    "コード",
+    "番号",
+    "번호",
+];
 
 /// Something like `2024` is most likely a year. It is a code right after words that say so: "code is 2024", "Kod: 2024".
 fn said_to_be(before: &str, after: &str) -> bool {

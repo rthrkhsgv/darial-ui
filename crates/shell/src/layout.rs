@@ -111,9 +111,39 @@ pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
 
+/// The settings, with their middle at `at`, given as parts of the screen. All of them stays visible, and clear of the bar
+/// where there is room.
+pub fn sheet(st: &State, ctx: Ctx, at: Option<(f32, f32)>, s: (f32, f32)) -> Rect {
+    let Some((x, y)) = at else { return middle(ctx, s) };
+    let (top, bottom) = if st.cfg.bar.edge == Edge::Bottom { (MARGIN, ctx.h - STRIP) } else { (STRIP, ctx.h - MARGIN) };
+    let left = (ctx.w - s.0 - MARGIN).max(MARGIN);
+    let x = (x * ctx.w - s.0 / 2.0).clamp(MARGIN, left);
+    let y = (y * ctx.h - s.1 / 2.0).max(top).min(bottom - s.1).max(MARGIN);
+    rect(x.round(), y.round(), s.0, s.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_settings_stay_whole_wherever_they_are_put() {
+        let (ctx, mut st) = screen(1536.0, 864.0);
+        let s = (900.0, 640.0);
+        assert_eq!(sheet(&st, ctx, None, s), middle(ctx, s));
+        for edge in [Edge::Bottom, Edge::Top] {
+            st.cfg.bar.edge = edge;
+            for at in [(0.0, 0.0), (1.0, 1.0), (0.5, 0.5), (0.0, 1.0)] {
+                let r = sheet(&st, ctx, Some(at), s);
+                assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() <= ctx.h - MARGIN, "{r:?}");
+                assert!(if edge == Edge::Bottom { r.bottom() <= ctx.h - STRIP } else { r.y >= STRIP }, "{r:?} lies on the bar");
+            }
+        }
+        let small = screen(800.0, 500.0).0;
+        assert!(sheet(&st, small, Some((0.5, 0.9)), (776.0, 480.0)).y >= MARGIN);
+        // Put where it already is, it does not move.
+        let r = sheet(&st, ctx, Some((0.4, 0.55)), s);
+        assert_eq!(sheet(&st, ctx, Some((r.cx() / ctx.w, r.cy() / ctx.h)), s), r);
+    }
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

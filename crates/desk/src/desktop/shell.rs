@@ -321,7 +321,15 @@ pub fn windows_icons(on: bool) {
         let mut off = 0u32;
         let mut n = 4u32;
         unsafe {
-            let _ = RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"), w!("HideIcons"), RRF_RT_REG_DWORD, None, Some(&mut off as *mut _ as _), Some(&mut n));
+            let _ = RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"),
+                w!("HideIcons"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut off as *mut _ as _),
+                Some(&mut n),
+            );
         }
         if on {
             bare(h, false);
