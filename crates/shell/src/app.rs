@@ -197,6 +197,8 @@ pub struct App {
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
     pub waking: Option<String>,
+    /// Apps whose icon in the notification area opened no window when it was clicked. It is not asked again.
+    pub silent: std::collections::HashSet<String>,
     /// Which parts run on the desktop, and how often each ended by itself.
     running: [(bool, u32); Part::ALL.len()],
     /// How full each limit was at the last look: account, limit, length.
@@ -349,6 +351,7 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             waking: None,
+            silent: Default::default(),
             running: [(false, 0); Part::ALL.len()],
             walls: HashMap::new(),
             used_up: HashMap::new(),

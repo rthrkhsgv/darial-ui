@@ -43,6 +43,12 @@ pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
     windows.iter().find(|w| **w == active).or(windows.first()).copied()
 }
 
+/// Programs whose icon in the notification area answers a click with its menu. They bring their window back when they are
+/// started once more, and never run twice.
+pub fn click_opens_menu(exe: &str) -> bool {
+    ["steam.exe"].contains(&exe.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase().as_str())
+}
+
 /// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
 pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Task> {
     let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned });
@@ -198,6 +204,11 @@ pub fn reconcile_pin<'a>(resolved: &'a str, pins: &'a [String], shortcuts: &'a [
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn steam_is_started_again_and_not_clicked() {
+        assert!(click_opens_menu(r"C:\Program Files (x86)\Steam\Steam.exe"));
+        assert!(!click_opens_menu(r"C:\Steam.exe\other.exe") && !click_opens_menu(""));
+    }
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
     }

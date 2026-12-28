@@ -699,7 +699,8 @@ impl App {
     }
     /// Bring back what is hiding, or start it.
     fn wake(&mut self, id: &str) {
-        let Some(icon) = self.hiding(id) else { return self.launch(id.to_string(), false) };
+        let asks = |t: &tray::Icon| !self.silent.contains(id) && !util::process_path(tray::owner_pid(t)).is_some_and(|e| smooth_core::tasks::click_opens_menu(&e));
+        let Some(icon) = self.hiding(id).filter(asks) else { return self.launch(id.to_string(), false) };
         self.expect();
         self.close(false);
         self.starts(id);
@@ -714,6 +715,7 @@ impl App {
         let Some(id) = self.waking.take() else { return };
         self.windows();
         if !self.st.owner.values().any(|o| *o == id) {
+            self.silent.insert(id.clone());
             util::thread("launch", move || {
                 apps::launch(&id, false);
             });
