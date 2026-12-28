@@ -2097,7 +2097,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        let media = st.media_until.is_some_and(|t| t > now);
+        let media = st.cfg.home.media_pops && st.media_until.is_some_and(|t| t > now);
         st.volume_until.is_some_and(|t| t > now) || !full && (shot || media || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.

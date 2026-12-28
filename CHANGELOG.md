@@ -60,6 +60,7 @@ find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui
 - A sum in Start shows its result alone, without files whose names hold the same digits.
 - Several players at once: the wheel over the music on the bar or in the home panel goes from one to the next, a middle click pauses, and what is
   paused has a button to go on. The volume is on the island with the clock. A small icon says which app plays.
+- The pill can stay hidden when another song begins: Settings, Home panel.
 - No white line under a maximised Telegram any more.
 - Steam opens its window at once when it sits in the notification area, and not its menu first.
 - A click outside closes Alt+Tab. Minimised windows have their picture in the previews.
