@@ -81,6 +81,8 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// A program listed in the memory or processor panel.
+    Process(String, Vec<u32>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,6 +210,7 @@ pub enum Act {
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
+    EndProcesses(String, Vec<u32>),
     Window(isize),
     ShowDesktop,
     CloseWindow(isize),
