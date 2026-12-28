@@ -420,6 +420,14 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
         Ok((id(show), id(input)))
     }
 }
+fn rect_matches(r: RECT, x: i32, y: i32, w: i32, h_px: i32) -> bool {
+    r.left == x && r.top == y && r.right - r.left == w && r.bottom - r.top == h_px
+}
+/// Whether a window's current screen rectangle matches `(x, y, w, h_px)`.
+pub fn matches_rect(h: isize, x: i32, y: i32, w: i32, h_px: i32) -> bool {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(hwnd(h), &mut r).is_ok() && rect_matches(r, x, y, w, h_px) }
+}
 /// Move and resize a window without activating or redrawing it.
 pub fn place(h: isize, x: i32, y: i32, w: i32, h_px: i32) {
     unsafe {
@@ -607,6 +615,13 @@ pub fn call_in(dir: &std::path::Path, c: Call) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rect_matches_checks_origin_and_size() {
+        let r = RECT { left: -1920, top: 0, right: 0, bottom: 1080 };
+        assert!(rect_matches(r, -1920, 0, 1920, 1080));
+        assert!(!rect_matches(r, 0, 0, 1920, 1080));
+        assert!(!rect_matches(r, -1920, 0, 1024, 768));
+    }
     #[test]
     fn utf16_cursor_handles_cjk_and_surrogates() {
         assert_eq!(utf16_to_char_offset("hai'hao", 3), 3);

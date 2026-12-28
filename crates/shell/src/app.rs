@@ -52,6 +52,8 @@ pub enum Tick {
     /// Is anything covering a screen?
     Look,
     Cover,
+    /// Re-apply Explorer's taskbar state after Explorer restarted.
+    CoverAgain,
     Tip,
     DragHover,
     /// The pointer left a preview.
@@ -233,6 +235,8 @@ pub struct App {
     parked: Vec<Tick>,
     missed: u64,
     visible: bool,
+    /// Screen woke from display off, lock, or suspend; rebuild stale surfaces on the next `Display` tick.
+    woke: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
     used: (String, i64),
@@ -366,6 +370,7 @@ impl App {
             parked: vec![],
             missed: 0,
             visible: true,
+            woke: false,
             listening: None,
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
@@ -699,7 +704,8 @@ impl App {
                 self.layout();
                 self.after(Tick::Look, 2000);
             }
-            Tick::Cover => taskbar::cover_again(),
+            Tick::Cover => taskbar::cover(),
+            Tick::CoverAgain => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::DragHover => self.drag_ready(),
             Tick::Unhover => {
@@ -913,6 +919,7 @@ impl App {
             }
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Resumed => {
+                self.woke = true;
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::News, Tick::Table, Tick::Rates, Tick::Games, Tick::Board] {
@@ -923,10 +930,14 @@ impl App {
                 self.refresh_power();
             }
             Ev::Visible(on) => {
+                let was = self.visible;
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
-                if on {
+                if on && !was {
+                    self.woke = true;
+                    self.after(Tick::Display, 600);
+                } else if on {
                     self.after(Tick::Display, 1500);
                 }
             }
@@ -949,7 +960,7 @@ impl App {
                     s.forget_strip();
                 }
                 self.reserve();
-                self.after(Tick::Cover, 1500);
+                self.after(Tick::CoverAgain, 1500);
             }
             Ev::Strip => {
                 for s in &mut self.screens {
@@ -1161,6 +1172,8 @@ impl App {
                 self.tray_foreground(false);
                 if self.game {
                     self.after(Tick::Windows, 40);
+                } else {
+                    self.after(Tick::Look, 60);
                 }
             }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
@@ -1603,12 +1616,21 @@ impl App {
             let now = self.monitors();
             now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
         };
-        if same {
-            if self.gfx.recover() {
+        let bounds_ok = self.screens.iter().all(|s| {
+            let (bx, by, bw, bh) = s.input_bounds;
+            win::matches_rect(s.show, s.m.x, s.m.y, s.m.w, s.m.h) && win::matches_rect(s.input, s.m.x + bx, s.m.y + by, bw, bh)
+        });
+        if same && bounds_ok {
+            let woke = std::mem::take(&mut self.woke);
+            if self.gfx.recover() || woke {
                 for s in &mut self.screens {
                     s.recover_thumbs();
                 }
                 self.restyle();
+                if woke {
+                    self.wallpaper();
+                    self.look_around();
+                }
             } else {
                 for s in &mut self.screens {
                     s.check_thumbs();
@@ -1625,6 +1647,7 @@ impl App {
         self.after(Tick::Display, 2000);
     }
     pub fn start_over(&mut self) {
+        self.woke = false;
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
         self.grab = crate::input::Grab::None;
         self.gfx.recover();
@@ -1860,21 +1883,24 @@ impl App {
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
+        let desktop = wins::desktop_occlusion();
+        let behind_desktop = |h, m: &util::Monitor| desktop.as_ref().is_some_and(|d| d.hides(h, m));
         for s in &self.screens {
-            let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
+            let reaches = |w: &wins::Win| !w.minimized && !behind_desktop(w.hwnd, &s.m) && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
-            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized && !behind_desktop(w.hwnd, &s.m)).map(|w| w.hwnd);
+            if [Some(front), top].into_iter().flatten().any(|h| !behind_desktop(h, &s.m) && wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
             }
         }
         let front_is_game = !covered.is_empty() && {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || wins::game_running()
+            let front_fullscreen = wins::fullscreen(front).is_some_and(|id| self.screens.iter().any(|s| s.m.id == id && !behind_desktop(front, &s.m)));
+            front_fullscreen && known || wins::game_running()
         };
         let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
         let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
@@ -1913,7 +1939,12 @@ impl App {
             self.leave_to_game();
         }
         // The settings stay open next to other windows, but not on top of a video.
-        if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
+        if self
+            .shown
+            .panel
+            .as_ref()
+            .is_some_and(|p| matches!(p.what, What::Settings(_)) && self.screens.iter().any(|s| s.m.id == p.monitor && !behind_desktop(front, &s.m)) && wins::fullscreen(front) == Some(p.monitor))
+        {
             self.close(false);
         }
         self.aside();

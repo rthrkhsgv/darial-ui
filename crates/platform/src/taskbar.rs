@@ -19,6 +19,15 @@ fn note() -> PathBuf {
     data_dir().join("taskbar.txt")
 }
 
+fn is_explorer_exe(path: &str) -> bool {
+    path.to_lowercase().ends_with("\\explorer.exe")
+}
+/// Whether `h` belongs to Explorer rather than our own tray host.
+fn is_explorer_bar(h: HWND) -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    pid != 0 && pid != unsafe { GetCurrentProcessId() } && crate::util::process_path(pid).is_some_and(|p| is_explorer_exe(&p))
+}
 /// Explorer's taskbars. The tray host of this app has the same class name and must not be touched.
 pub fn explorer_bars() -> Vec<HWND> {
     let mut out = vec![];
@@ -26,9 +35,7 @@ pub fn explorer_bars() -> Vec<HWND> {
         for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
             let mut after = None;
             while let Ok(h) = FindWindowExW(None, after, class, None) {
-                let mut pid = 0;
-                GetWindowThreadProcessId(h, Some(&mut pid));
-                if pid != GetCurrentProcessId() && crate::util::process_path(pid).is_some_and(|p| p.to_lowercase().ends_with("\\explorer.exe")) {
+                if is_explorer_bar(h) {
                     out.push(h);
                 }
                 after = Some(h);
@@ -191,6 +198,19 @@ pub fn hide() {
         set_state(ABS_AUTOHIDE);
         cover();
     });
+}
+/// Hide a single Explorer taskbar window immediately without calling `ABM_SETSTATE`, which
+/// can make Explorer re-evaluate and re-show secondary taskbars.
+pub fn cover_window(h: HWND) {
+    if RETURNED.load(SeqCst) || !hidden() || !is_explorer_bar(h) {
+        return;
+    }
+    unsafe {
+        if IsWindowVisible(h).as_bool() {
+            // Not waiting: if Explorer hangs, the hook thread must not hang with it.
+            let _ = ShowWindowAsync(h, SW_HIDE);
+        }
+    }
 }
 /// Hide what Explorer has shown again.
 pub fn cover() {
@@ -381,6 +401,14 @@ mod tests {
                 DestroyWindow(h).unwrap();
             }
         }
+    }
+    #[test]
+    fn explorer_exe_matches_only_explorer_binary() {
+        assert!(is_explorer_exe(r"C:\Windows\explorer.exe"));
+        assert!(is_explorer_exe(r"c:\windows\EXPLORER.EXE"));
+        assert!(!is_explorer_exe(r"C:\Windows\fake_explorer.exe"));
+        assert!(!is_explorer_exe(r"C:\Program Files\Smooth\smooth.exe"));
+        assert!(!is_explorer_exe("explorer.exe"));
     }
     #[test]
     fn strip_rect_and_work_area_check_top_and_bottom() {
