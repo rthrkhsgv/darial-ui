@@ -267,7 +267,9 @@ impl Overlay {
         Ok(o)
     }
     fn shadow(st: &State) -> f32 {
-        st.cfg.look.shadow * if st.pal.dark { 1.0 } else { 0.55 }
+        // Under clear glass a dark shadow looks like dirt.
+        let clear = if st.cfg.look.glass == Glass::Liquid { 0.6 } else { 1.0 };
+        st.cfg.look.shadow * clear * if st.pal.dark { 1.0 } else { 0.55 }
     }
     /// Pixels of the window as units of the interface.
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
