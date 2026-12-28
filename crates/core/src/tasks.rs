@@ -162,6 +162,25 @@ pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &
     (s.program.is_empty() && !s.file.is_empty() && !apps.iter().any(|a| a.0.eq_ignore_ascii_case(aumid))).then_some(&s.file)
 }
 
+/// Reconciles a resolved app ID with a pinned `.lnk` shortcut key when there is an unambiguous match.
+/// Prefers an exact pinned ID, then a single pinned shortcut whose `id` matches `resolved` (case-insensitively).
+pub fn reconcile_pin<'a>(resolved: &'a str, pins: &'a [String], shortcuts: &'a [Shortcut]) -> &'a str {
+    if resolved.is_empty() {
+        return resolved;
+    }
+    if let Some(exact) = pins.iter().find(|p| p.eq_ignore_ascii_case(resolved)) {
+        return exact.as_str();
+    }
+    let mut matches = shortcuts.iter().filter(|s| s.id.eq_ignore_ascii_case(resolved) && !s.file.is_empty() && pins.iter().any(|p| p.eq_ignore_ascii_case(&s.file)));
+    let Some(first) = matches.next() else {
+        return resolved;
+    };
+    if !matches.all(|s| s.file.eq_ignore_ascii_case(&first.file)) {
+        return resolved;
+    }
+    pins.iter().find(|p| p.eq_ignore_ascii_case(&first.file)).map_or(resolved, String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +276,24 @@ mod tests {
         assert_eq!(own_shortcut("Browser", &shortcuts, &apps), None, "an app of its own");
         assert_eq!(own_shortcut("", &shortcuts, &apps), None);
         assert_eq!(own_shortcut("Browser.UserData.Profile3", &shortcuts, &apps), None);
+    }
+    #[test]
+    fn reconcile_pin_attaches_resolved_app_to_single_lnk_pin() {
+        let chrome_lnk = r"C:\Pins\Google Chrome.lnk";
+        let alt_lnk = r"C:\Pins\Google Chrome Alt.lnk";
+        let pwa_lnk = r"C:\Pins\WebApp.lnk";
+        let shortcuts = [Shortcut { id: "Chrome".into(), program: String::new(), file: chrome_lnk.into() }, Shortcut { id: "Chrome._crx_pwa".into(), program: String::new(), file: pwa_lnk.into() }];
+        // Reconciles when the single matching shortcut file is pinned.
+        assert_eq!(reconcile_pin("chrome", &s(&[chrome_lnk]), &shortcuts), chrome_lnk);
+        // Exact pinned ID takes precedence over a matching .lnk shortcut.
+        assert_eq!(reconcile_pin("Chrome", &s(&[chrome_lnk, "Chrome"]), &shortcuts), "Chrome");
+        // Distinct PWA/profile pin does not capture the main app ID.
+        assert_eq!(reconcile_pin("Chrome", &s(&[pwa_lnk]), &shortcuts), "Chrome");
+        // Empty input stays empty.
+        assert_eq!(reconcile_pin("", &s(&[chrome_lnk]), &shortcuts), "");
+        // Ambiguous pinned aliases sharing the same resolved ID are left untouched.
+        let ambiguous = [Shortcut { id: "Chrome".into(), program: String::new(), file: chrome_lnk.into() }, Shortcut { id: "Chrome".into(), program: String::new(), file: alt_lnk.into() }];
+        assert_eq!(reconcile_pin("Chrome", &s(&[chrome_lnk, alt_lnk]), &ambiguous), "Chrome");
     }
     #[test]
     fn pins_that_come_late_still_lead() {
