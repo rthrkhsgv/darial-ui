@@ -83,7 +83,7 @@ pub fn draw(ui: &mut Ui) {
         let b = head.cut_right(36.0).center(30.0, 30.0);
         ui.p.fill(b, 15.0, c.accent.alpha(0.18));
         ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
-        ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
+        ui.spot(b, &tr("Update to {}").replace("{}", &r.version.name()), 15.0, Act::Open(What::Update));
         head.cut_right(8.0);
     }
     let time = st.time();

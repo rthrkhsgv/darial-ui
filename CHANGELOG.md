@@ -2,9 +2,10 @@
 
 What is under a version here becomes the text of its release. It is written for those who use Darial UI: what they will notice, in plain words.
 
-## 1.0.0
+## 1.0.0-beta
 
-The first version under its own name, built on Smooth 0.6.
+The first version under its own name, built on Smooth 0.6. It is a beta: it has been used on one computer so far, and what you
+find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui/issues) what went wrong.
 
 ### New
 

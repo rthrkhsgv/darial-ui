@@ -1,0 +1,10 @@
+name: Idea · Идея
+description: Something you miss · Чего не хватает
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and what for? · Чего бы хотелось и зачем?
+    validations:
+      required: true

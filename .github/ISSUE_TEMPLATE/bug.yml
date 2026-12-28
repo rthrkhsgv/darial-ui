@@ -1,0 +1,37 @@
+name: Bug · Ошибка
+description: Something does not work as it should · Что-то работает не так
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? · Что случилось?
+      description: What you did, what you expected, what came instead. · Что вы сделали, чего ждали и что вышло.
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture · Снимок экрана
+      description: If it can be seen. Please cover anything private first. · Если это видно. Личное сначала закройте.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Darial UI · Версия Darial UI
+      description: Settings → About · Настройки → О программе
+      placeholder: 1.0 beta
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      description: Win+R, winver
+      placeholder: Windows 11 25H2
+  - type: checkboxes
+    id: more
+    attributes:
+      label: Also · Ещё
+      options:
+        - label: More than one screen · Экранов больше одного
+        - label: It also happens with --try · С --try тоже так

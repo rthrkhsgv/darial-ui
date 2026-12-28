@@ -18,13 +18,44 @@ const FILE: &str = "Darial.UI.exe";
 pub const LARGEST: u64 = 64 << 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(pub u32, pub u32, pub u32);
+pub struct Version(pub u32, pub u32, pub u32, pub Stage);
+/// Betas come before the version they lead to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    Beta(u32),
+    Whole,
+}
+impl Default for Stage {
+    fn default() -> Self {
+        Stage::Whole
+    }
+}
 impl Version {
-    /// `0.2.0`, also with a `v` in front. A beta has more after that and is not for everybody, so it is none.
+    /// `0.2.0`, also with a `v` in front; `1.0.0-beta` and `1.0.0-beta.2`. Anything else is none.
     pub fn parse(s: &str) -> Option<Version> {
-        let mut n = s.trim().trim_start_matches('v').split('.').map(|p| p.parse::<u32>().ok().filter(|_| p.bytes().all(|b| b.is_ascii_digit())));
-        let v = Version(n.next()??, n.next()??, n.next()??);
+        let number = |p: &str| p.parse::<u32>().ok().filter(|_| p.bytes().all(|b| b.is_ascii_digit()));
+        let s = s.trim().trim_start_matches('v');
+        let (s, stage) = match s.split_once("-beta") {
+            Some((s, "")) => (s, Stage::Beta(1)),
+            Some((s, n)) => (s, Stage::Beta(number(n.strip_prefix('.')?).filter(|n| *n > 1)?)),
+            None => (s, Stage::Whole),
+        };
+        let mut n = s.split('.').map(number);
+        let v = Version(n.next()??, n.next()??, n.next()??, stage);
         n.next().is_none().then_some(v)
+    }
+    /// The way people say it: `1.0 beta`.
+    pub fn name(&self) -> String {
+        let patch = if self.2 == 0 { String::new() } else { format!(".{}", self.2) };
+        match self.3 {
+            Stage::Whole => self.to_string(),
+            Stage::Beta(1) => format!("{}.{}{patch} beta", self.0, self.1),
+            Stage::Beta(n) => format!("{}.{}{patch} beta {n}", self.0, self.1),
+        }
+    }
+    /// Whether somebody who has `own` is told about this one. Betas are only for those who have one already.
+    pub fn suits(&self, own: Version) -> bool {
+        *self > own && (self.3 == Stage::Whole || own.3 != Stage::Whole)
     }
     /// The one that is running.
     pub fn own() -> Version {
@@ -33,7 +64,12 @@ impl Version {
 }
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}.{}.{}", self.0, self.1, self.2)
+        write!(f, "{}.{}.{}", self.0, self.1, self.2)?;
+        match self.3 {
+            Stage::Whole => Ok(()),
+            Stage::Beta(1) => write!(f, "-beta"),
+            Stage::Beta(n) => write!(f, "-beta.{n}"),
+        }
     }
 }
 
@@ -159,6 +195,9 @@ impl Memory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn v(a: u32, b: u32, c: u32) -> Version {
+        Version(a, b, c, Stage::Whole)
+    }
 
     fn answer(change: impl Fn(&mut Value)) -> Option<Release> {
         let mut v = serde_json::json!({
@@ -176,18 +215,28 @@ mod tests {
 
     #[test]
     fn versions() {
-        let v = |s| Version::parse(s);
-        assert_eq!(v("v0.2.10"), Some(Version(0, 2, 10)));
-        assert!(v("0.2.10") > v("0.2.9") && v("1.0.0") > v("0.99.99"));
-        for bad in ["", "v", "1.2", "1.2.3.4", "0.3.0-beta", "1.+2.3", "1.2.99999999999"] {
-            assert_eq!(v(bad), None, "{bad}");
+        let read = |s| Version::parse(s);
+        assert_eq!(read("v0.2.10"), Some(v(0, 2, 10)));
+        assert!(read("0.2.10") > read("0.2.9") && read("1.0.0") > read("0.99.99"));
+        for bad in ["", "v", "1.2", "1.2.3.4", "1.+2.3", "1.2.99999999999", "0.3.0-alpha", "0.3.0-beta1", "0.3.0-beta.1", "0.3.0-beta.x", "1.0-beta"] {
+            assert_eq!(read(bad), None, "{bad}");
         }
         assert_eq!(Version::own().to_string(), env!("CARGO_PKG_VERSION"));
     }
     #[test]
+    fn betas_lead_to_the_version_itself() {
+        let all = ["0.9.9", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.10", "1.0.0", "1.0.1-beta"].map(|s| Version::parse(s).unwrap());
+        assert!(all.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(all.map(|v| v.name()), ["0.9.9", "1.0 beta", "1.0 beta 2", "1.0 beta 10", "1.0.0", "1.0.1 beta"]);
+        assert!(all.iter().all(|v| Version::parse(&v.to_string()) == Some(*v)));
+        let [old, beta, second, _, whole, next] = all;
+        assert!(second.suits(beta) && whole.suits(beta) && !beta.suits(whole) && !beta.suits(second));
+        assert!(!next.suits(whole) && !beta.suits(old) && whole.suits(old));
+    }
+    #[test]
     fn a_release() {
         let r = answer(|_| {}).unwrap();
-        assert_eq!((r.version, r.size), (Version(0, 3, 0), 3_000_000));
+        assert_eq!((r.version, r.size), (v(0, 3, 0), 3_000_000));
         assert!(r.sum.starts_with("ba7816bf"));
         assert_eq!(r.notes, [Note::Head("New".into()), Note::Item("Updates from the program itself, with notes".into()), Note::Item("Second".into()), Note::Text("Thanks!".into())]);
     }
@@ -206,19 +255,19 @@ mod tests {
     #[test]
     fn told_once() {
         let mut m = Memory::default();
-        assert!(m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 2, 9)) && m.tell(Version(0, 3, 1)));
+        assert!(m.tell(v(0, 3, 0)) && !m.tell(v(0, 3, 0)) && !m.tell(v(0, 2, 9)) && m.tell(v(0, 3, 1)));
     }
     #[test]
     fn after_an_update() {
         let mut m = Memory::default();
         // The very first start is no update.
-        assert_eq!(m.begin(Version(0, 2, 0)), None);
-        assert_eq!(m.begin(Version(0, 3, 0)), Some(News::Updated));
-        assert_eq!(m.begin(Version(0, 3, 0)), None);
+        assert_eq!(m.begin(v(0, 2, 0)), None);
+        assert_eq!(m.begin(v(0, 3, 0)), Some(News::Updated));
+        assert_eq!(m.begin(v(0, 3, 0)), None);
         // Back to an old one by hand.
-        assert_eq!(m.begin(Version(0, 2, 0)), None);
+        assert_eq!(m.begin(v(0, 2, 0)), None);
         m.failed = "0.3.1".into();
-        assert_eq!(m.begin(Version(0, 2, 0)), Some(News::Failed("0.3.1".into())));
-        assert_eq!(m.begin(Version(0, 2, 0)), None);
+        assert_eq!(m.begin(v(0, 2, 0)), Some(News::Failed("0.3.1".into())));
+        assert_eq!(m.begin(v(0, 2, 0)), None);
     }
 }

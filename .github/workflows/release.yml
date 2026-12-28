@@ -67,5 +67,7 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: out/Darial.UI.exe
+      - name: The name people read, 1.0 beta for v1.0.0-beta
+        run: echo "TITLE=Darial UI $(echo "${TAG#v}" | sed -E 's/\.0-beta/ beta/; s/-beta/ beta/; s/beta\./beta /')" >> "$GITHUB_ENV"
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" out/Darial.UI.exe out/SHA256SUMS.txt --verify-tag --title "Darial UI ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" out/Darial.UI.exe out/SHA256SUMS.txt --verify-tag --title "$TITLE" --notes-file out/notes.md
