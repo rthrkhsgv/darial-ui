@@ -219,6 +219,10 @@ pub struct Bar {
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
+    /// By the names under which they are pinned in Start.
+    pub start_folders: BTreeMap<String, crate::shelf::Folder>,
+    /// The button for the desktop has been given its place in the corner once.
+    pub corner: bool,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
 }
@@ -487,6 +491,8 @@ impl Default for Bar {
             hidden_apps: vec![],
             icons: BTreeMap::new(),
             start_pins: None,
+            start_folders: BTreeMap::new(),
+            corner: false,
             tray_pins: vec![],
         }
     }
@@ -619,6 +625,12 @@ impl Config {
         match self.bar.order.iter().position(|i| *i == Island::Ai) {
             Some(i) => self.bar.order[i] = Island::News,
             None => self.bar.order.push(Island::News),
+        }
+    }
+    /// Once, the button that shows the desktop goes to the corner, where Windows has its own. Many looked for it in vain.
+    pub fn place_corner(&mut self) {
+        if !std::mem::replace(&mut self.bar.corner, true) && !self.bar.order.contains(&Island::ShowDesktop) {
+            self.bar.order.push(Island::ShowDesktop);
         }
     }
     /// Once, the new islands go beside the news. Who reads about a club wants to know when it plays.

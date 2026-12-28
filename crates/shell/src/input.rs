@@ -38,6 +38,8 @@ pub enum Grab {
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
+    /// An app or a folder in Start.
+    Tile(String),
     Island(Island),
     /// Pressed on an island where there is nothing to click: it can only be moved.
     Bare(Island, f32, f32),
@@ -133,6 +135,14 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
+                    (_, Some(key)) if far > APP_DRAG && self.screens[n].surface(*slot).is_some_and(|s| s.what == What::Start) => {
+                        let (slot, place) = (*slot, *place);
+                        self.hide_tip();
+                        self.squeeze(n, slot, false);
+                        self.feel(n, slot, place, None);
+                        self.grab = Grab::Tile(key);
+                        self.drag_tile(n, x, y);
+                    }
                     (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG => {
                         let place = *place;
                         self.hide_tip();
@@ -172,6 +182,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
+            Grab::Tile(..) => self.drag_tile(n, x, y),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -489,6 +500,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::Tile(..) => self.drop_tile(true),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -517,6 +529,7 @@ impl App {
                     self.drop_app(n, &id);
                 }
             }
+            Grab::Tile(..) => self.drop_tile(false),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -594,6 +607,24 @@ impl App {
                 self.windows();
             }
         }
+    }
+    /// The tile in Start follows the pointer, and where it would go is marked.
+    fn drag_tile(&mut self, n: usize, x: f32, y: f32) {
+        let Grab::Tile(id) = &self.grab else { return };
+        let id = id.clone();
+        let slots = [Slot::Sheet, Slot::Bar(Island::Pill), Slot::Bar(Island::Apps)];
+        let body = slots.into_iter().filter_map(|s| self.screens[n].surface(s)).find(|s| s.what == What::Start).and_then(|s| s.page.in_body(x - s.rect.x, y - s.rect.y));
+        let Some((bx, by, w)) = body else { return };
+        let aim = crate::views::start::aim(&self.st, w, (bx, by), &id);
+        self.st.lifted = Some(Lifted { id, at: (bx, by), aim });
+        self.dirty |= topic::VIEW;
+    }
+    fn drop_tile(&mut self, done: bool) {
+        self.dirty |= topic::VIEW;
+        let Some(l) = self.st.lifted.take().filter(|_| done && self.panel() == Some(&What::Start)) else { return };
+        let Some(aim) = l.aim else { return };
+        let open = self.st.folder.clone();
+        self.shelve(|s| s.drop(&l.id, &aim, open.as_deref(), tr("Folder")));
     }
     fn drop_app(&mut self, n: usize, _id: &str) {
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.held = None);
@@ -696,6 +727,10 @@ impl App {
         self.st.field = f;
         if let Some(f) = f {
             self.st.drafts.entry(f).or_default();
+            if f == Field::Folder {
+                let name = self.st.folder.as_ref().and_then(|f| self.st.cfg.bar.start_folders.get(f)).map_or("", |f| &f.name);
+                self.st.drafts.insert(f, TextBox::new(name));
+            }
         }
         self.dirty |= topic::EDIT;
     }
@@ -798,6 +833,16 @@ impl App {
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
+            Field::Folder => {
+                let (name, folder) = (self.st.draft(f).trim().to_string(), self.st.folder.clone());
+                if let Some(folder) = folder.filter(|_| !name.is_empty()) {
+                    self.shelve(|s| {
+                        if let Some(f) = s.folders.get_mut(&folder) {
+                            f.name = name;
+                        }
+                    });
+                }
+            }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Team => self.later(Tick::Teams, 350),
             Field::Filter if self.panel() == Some(&What::Overview) => {
@@ -838,6 +883,8 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
+                    Some(Field::Folder) => self.set_field(Some(Field::Search)),
+                    _ if self.panel() == Some(&What::Start) && self.st.folder.is_some() => self.act(Act::Folder(None), self.keyboard()),
                     _ => self.close(true),
                 }
                 return;

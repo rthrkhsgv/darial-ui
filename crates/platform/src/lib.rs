@@ -10,6 +10,7 @@ pub mod desks;
 pub mod files;
 pub mod folders;
 pub mod image;
+pub mod jump;
 pub mod keys;
 pub mod layout;
 pub mod media;

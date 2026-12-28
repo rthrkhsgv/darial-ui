@@ -15,6 +15,8 @@ struct Item {
     bad: bool,
     /// Shown in this typeface.
     font: Option<&'static str>,
+    /// Instead of the glyph.
+    pic: Option<IconRef>,
 }
 const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
@@ -22,6 +24,9 @@ const GAP: f32 = 9.0;
 const QUESTION: char = ' ';
 /// Leaves the place of the icon empty.
 const NONE: char = '\0';
+/// Names the lines below it.
+const HEAD: char = '\u{1}';
+const HEAD_H: f32 = 26.0;
 
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
 pub fn question(st: &State, id: &str) -> String {
@@ -31,16 +36,49 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
-fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, font: None });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, font: None });
+/// What the app itself offers: its lists, the documents opened with it, what it can do.
+fn offers(st: &State, id: &str, h: f32) -> Vec<Option<Item>> {
+    let Some((_, l)) = st.jump.as_ref().filter(|j| j.0 == id) else { return vec![] };
+    let line = |glyph, label: &str, act, pic| Some(Item { glyph, label: label.into(), act, bad: false, font: None, pic });
+    let mut v = vec![];
+    // As much as fits above what every app has.
+    let mut left = ((h - 480.0) / ROW).clamp(2.0, 8.0) as usize;
+    let head = |v: &mut Vec<Option<Item>>, s: &str| v.push(line(HEAD, s, Act::None, None));
+    // The tasks are what is looked for most.
+    let tasks = l.tasks.len().min(4).min(left);
+    left -= tasks;
+    for (name, all) in l.groups.iter().take(2) {
+        let n = all.len().min(5).min(left);
+        if n > 0 {
+            head(&mut v, name);
+            v.extend(all[..n].iter().map(|t| line(g::FILE, &t.name, Act::Run(t.exe.clone(), t.args.clone(), t.dir.clone()), None)));
+            left -= n;
+        }
+    }
+    let n = l.recent.len().min(6).min(left);
+    if n > 0 {
+        head(&mut v, tr("Recent"));
+        v.extend(l.recent[..n].iter().map(|(name, path)| line(NONE, name, Act::With(id.into(), path.clone()), Some(IconRef::File(path.clone())))));
+    }
+    if tasks > 0 {
+        head(&mut v, tr("Tasks"));
+        v.extend(l.tasks[..tasks].iter().map(|t| line(g::BOLT, &t.name, Act::Run(t.exe.clone(), t.args.clone(), t.dir.clone()), None)));
+    }
+    if !v.is_empty() {
+        v.push(None);
+    }
+    v
+}
+fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, font: None, pic: None });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, font: None, pic: None });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
-            let windows = st.windows_on(id, monitor).len();
+            let windows = st.windows_on(id, ctx.monitor).len();
             let open = windows > 0;
             let game = id.starts_with("steam:");
-            let mut v = vec![];
+            let mut v = offers(st, id, ctx.h);
             if open && !game {
                 v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
@@ -70,10 +108,16 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::StartApp(id) => {
             let [run, pins, gone] = search::with_app(st, id);
-            let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
+            let mut v = offers(st, id, ctx.h);
+            v.push(i(g::WINDOW, tr("Open"), Act::Launch(id.clone())));
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            let shelf = super::start::shelf(st);
+            if shelf.holds(id) && shelf.home(id).is_none() {
+                let folders = shelf.pins.iter().filter_map(|p| Some((p, shelf.folders.get(p)?))).take(5);
+                v.extend(folders.map(|(f, x)| i(g::FOLDER, &tr("To the folder “{}”").replace("{}", &x.name), Act::FolderPut(id.clone(), f.clone()))));
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
@@ -82,11 +126,33 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, font: None };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, font: None, pic: None };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
+        }
+        Menu::Folder(id) => vec![i(g::WINDOW, tr("Open"), Act::Folder(Some(id.clone()))), i(g::APPS, tr("Dissolve the folder"), Act::Dissolve(id.clone()))],
+        Menu::System => {
+            let page = |name: &'static str, glyph, to: &str| i(glyph, tr(name), Act::Url(to.into()));
+            vec![
+                page("Installed apps", g::APPS, "ms-settings:appsfeatures"),
+                page("Power and sleep", g::BATTERY[7], "ms-settings:powersleep"),
+                page("Network and internet", g::NETWORK, "ms-settings:network"),
+                page("About this PC", g::INFO, "ms-settings:about"),
+                None,
+                page("Device Manager", g::CPU, "devmgmt.msc"),
+                page("Disk Management", g::DISK, "diskmgmt.msc"),
+                page("Event Viewer", g::TODO, "eventvwr.msc"),
+                None,
+                i(g::CODE, tr("Terminal"), Act::Terminal(false)),
+                i(g::SHIELD, tr("Terminal (administrator)"), Act::Terminal(true)),
+                i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
+                i(g::RIGHT, tr("Run…"), Act::RunDialog),
+                None,
+                i(g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+                i(g::POWER, tr("Shut down or sign out"), Act::Open(What::Menu(Menu::Power))),
+            ]
         }
         Menu::Bar => {
             let mut v = vec![];
@@ -120,7 +186,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let now = st.cfg.look.font.as_str();
             let line = |name: &'static str, label: &str, font| {
                 let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.look.font = name.into()));
-                Some(Item { glyph: if now == name { g::CHECK } else { NONE }, label: label.into(), act, bad: false, font })
+                Some(Item { glyph: if now == name { g::CHECK } else { NONE }, label: label.into(), act, bad: false, font, pic: None })
             };
             let mut v = vec![line("", tr("Auto"), None)];
             v.extend(st.fonts.iter().map(|f| line(f, f, Some(*f))));
@@ -222,21 +288,30 @@ pub fn fonts(sh: &Shared) -> Vec<&'static str> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
-    let v = items(st, ctx.monitor, m);
+    let v = items(st, ctx, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    let high = |i: &Option<Item>| match i {
+        Some(i) if i.glyph == HEAD => HEAD_H,
+        Some(_) => ROW,
+        None => GAP,
+    };
+    (w.ceil() + 68.0, v.iter().map(high).sum::<f32>() + 14.0)
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
     let mut a = ui.p.area().inset(7.0, 7.0);
-    for i in items(ui.st, ui.ctx.monitor, m) {
+    for i in items(ui.st, ui.ctx, m) {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
             ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
             continue;
         };
+        if i.glyph == HEAD {
+            ui.text(&i.label, a.cut_top(HEAD_H).inset(11.0, 0.0), 12.0, 600, c.faint);
+            continue;
+        }
         let r = a.cut_top(ROW);
         if i.glyph == QUESTION {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
@@ -246,7 +321,9 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         let place = q.cut_left(16.0);
-        if i.glyph != NONE {
+        if let Some(p) = &i.pic {
+            ui.picture(p, place.center(18.0, 18.0));
+        } else if i.glyph != NONE {
             ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
         }
         q.cut_left(12.0);
@@ -254,5 +331,30 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             Some(f) => ui.p.text_in(f, &i.label, q, 14.0, col),
             None => ui.text(&i.label, q, 13.0, 400, col),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smooth_platform::jump::{List, Task};
+    fn state() -> State {
+        State::new(Default::default(), smooth_platform::util::system_look())
+    }
+    fn labels(v: &[Option<Item>]) -> Vec<&str> {
+        v.iter().map(|i| i.as_ref().map_or("-", |i| i.label.as_str())).collect()
+    }
+    #[test]
+    fn an_app_puts_its_own_lists_first() {
+        let mut st = state();
+        let task = |n: &str| Task { name: n.into(), exe: "C:\\a.exe".into(), args: "--x".into(), dir: String::new() };
+        let l = List { recent: (0..8).map(|n| (format!("r{n}"), format!("C:\\r{n}.txt"))).collect(), groups: vec![], tasks: (0..6).map(|n| task(&format!("t{n}"))).collect() };
+        st.jump = Some(("a".into(), l.clone()));
+        assert_eq!(labels(&offers(&st, "a", 800.0)), [tr("Recent"), "r0", "r1", "r2", "r3", tr("Tasks"), "t0", "t1", "t2", "t3", "-"]);
+        // A small screen shows less of them, and another app none.
+        assert_eq!(labels(&offers(&st, "a", 500.0)), [tr("Tasks"), "t0", "t1", "-"]);
+        assert!(offers(&st, "b", 800.0).is_empty());
+        st.jump = Some(("a".into(), List { groups: vec![("Folders".into(), vec![task("one"), task("two")])], ..Default::default() }));
+        assert_eq!(labels(&offers(&st, "a", 800.0)), ["Folders", "one", "two", "-"]);
     }
 }

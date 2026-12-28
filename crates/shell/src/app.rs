@@ -280,6 +280,7 @@ impl App {
         let mut cfg = Config::load(&file("config.toml"));
         cfg.place_news();
         cfg.place_more();
+        cfg.place_corner();
         if !cfg.desktop.adopted {
             cfg.desktop = smooth_core::config::Desktop { tiles: Part::Tiles.known(), clock: Part::Clock.known(), adopted: true, ..cfg.desktop.clone() };
         }
@@ -1190,13 +1191,19 @@ impl App {
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);
                 st.icons.borrow_mut().remove(&id);
-                let start = st.cfg.bar.start_pins.clone().filter(|v| v.contains(&id));
+                let mut shelf = crate::views::start::shelf(st);
+                let start = shelf.holds(&id).then(|| {
+                    shelf.remove(&id);
+                    shelf
+                });
                 let bar = Some(st.pins().to_vec()).filter(|v| v.contains(&id));
                 if start.is_some() || bar.is_some() {
                     let without = |v: Vec<String>| v.into_iter().filter(|p| *p != id).collect::<Vec<_>>();
-                    let (start, bar) = (start.map(without), bar.map(without));
+                    let bar = bar.map(without);
                     self.set(|c| {
-                        c.bar.start_pins = start.or(c.bar.start_pins.take());
+                        if let Some(s) = start {
+                            (c.bar.start_pins, c.bar.start_folders) = (Some(s.pins), s.folders);
+                        }
                         c.bar.pins = bar.or(c.bar.pins.take());
                     });
                 }
@@ -1216,6 +1223,12 @@ impl App {
             Msg::Name(exe, name) => {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
+            }
+            Msg::Jump(id, l) => {
+                if matches!(&self.shown.menu, Some(Panel { what: What::Menu(Menu::App(x) | Menu::StartApp(x)), .. }) if *x == id) {
+                    st.jump = Some((id, l));
+                    self.dirty |= topic::VIEW;
+                }
             }
             Msg::Recent(v) => {
                 st.recent = v;
@@ -1678,8 +1691,10 @@ impl App {
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
         let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
+        let mut folders = st.cfg.bar.start_folders.clone();
+        folders.values_mut().for_each(|f| f.apps = mend(&f.apps));
         st.taskbar_pins = mend(&st.taskbar_pins);
-        self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
+        self.set(|c| (c.bar.pins, c.bar.start_pins, c.bar.start_folders) = (bar, start, folders));
     }
 
     /// Ask how it stands while a chosen team plays, and otherwise wait until one does.
@@ -2086,6 +2101,7 @@ impl App {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
+                (self.st.folder, self.st.lifted) = (None, None);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -2204,6 +2220,10 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
+        self.st.jump = None;
+        if let (What::Menu(Menu::App(id) | Menu::StartApp(id)), false) = (&what, self.run.hands_off) {
+            self.st.jump = jobs::jump(&self.link, id, self.st.cfg.search.recent).map(|l| (id.clone(), l));
+        }
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
@@ -2637,7 +2657,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();
         }
-        if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
+        if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins || was.bar.start_folders != now.bar.start_folders {
             crate::search::pins_changed(&mut self.st);
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {

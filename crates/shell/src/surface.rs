@@ -669,6 +669,10 @@ impl Page {
         }
         self.out.spots.iter().rposition(|s| s.r.contains(x, y)).map(Place::Chrome)
     }
+    /// A point in the scrolled part, also when it lies outside what can be seen of it, and the width of that part.
+    pub fn in_body(&self, x: f32, y: f32) -> Option<(f32, f32, f32)> {
+        self.body.as_ref().map(|b| (x - b.area.x, y - b.area.y + b.scroll, b.area.w))
+    }
     pub fn spot(&self, p: Place) -> Option<&Spot> {
         match p {
             Place::Chrome(i) => self.out.spots.get(i),

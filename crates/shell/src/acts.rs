@@ -105,12 +105,53 @@ impl App {
                 self.set(|c| c.bar.pins = Some(v));
             }
             Act::StartPin(id, on) => {
-                let mut v = crate::views::start::pinned(&self.st);
-                v.retain(|p| *p != id);
-                if on {
-                    v.push(id);
+                self.shelve(|s| if on { s.add(&id) } else { s.remove(&id) });
+            }
+            Act::Folder(f) => {
+                self.set_field(Some(Field::Search));
+                self.st.folder = f;
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
+            Act::FolderNew(id) => {
+                let mut f = String::new();
+                self.shelve(|s| f = s.wrap(&id, tr("Folder")));
+                self.st.folder = Some(f);
+                // It may have been found by searching.
+                self.st.drafts.insert(Field::Search, TextBox::default());
+                self.edited(Field::Search);
+                self.act(Act::Field(Field::Folder), at);
+            }
+            Act::FolderPut(id, f) => self.shelve(|s| s.put(&id, &f)),
+            Act::FolderOut(id) => self.shelve(|s| s.take_out(&id)),
+            Act::Dissolve(f) => self.shelve(|s| s.dissolve(&f)),
+            Act::Run(exe, args, dir) => {
+                self.expect();
+                self.close(false);
+                util::thread("open", move || {
+                    util::run_in(&exe, &args, &dir);
+                });
+            }
+            Act::With(id, path) => {
+                let exe = self.st.app(&id).map(|a| a.target.clone()).filter(|t| t.to_lowercase().ends_with(".exe") && !t.to_lowercase().ends_with("\\explorer.exe"));
+                match exe {
+                    Some(exe) => self.act(Act::Run(exe, format!("\"{path}\""), String::new()), at),
+                    None => self.act(Act::Url(path), at),
                 }
-                self.set(|c| c.bar.start_pins = Some(v));
+            }
+            Act::Terminal(admin) => {
+                self.expect();
+                self.close(false);
+                util::thread("open", move || {
+                    // Not everybody has the new one. After a "no" to the question of Windows nothing else should come.
+                    let new = std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"Microsoft\WindowsApps\wt.exe").symlink_metadata().is_ok());
+                    util::run(if new { "wt.exe" } else { "powershell.exe" }, "", admin);
+                });
+            }
+            Act::RunDialog => {
+                self.close(false);
+                util::thread("run", || {
+                    smooth_platform::taskbar::run_dialog();
+                });
             }
             Act::Uninstall(id) => {
                 self.expect();
@@ -703,6 +744,19 @@ impl App {
     }
 
     /// Enter in a field, or the button next to it.
+    /// Change what is pinned in Start.
+    pub fn shelve(&mut self, f: impl FnOnce(&mut smooth_core::shelf::Shelf)) {
+        let mut s = crate::views::start::shelf(&self.st);
+        let was = s.clone();
+        f(&mut s);
+        if self.st.folder.as_ref().is_some_and(|f| !s.folders.contains_key(f)) {
+            self.st.folder = None;
+        }
+        if s != was {
+            self.set(|c| (c.bar.start_pins, c.bar.start_folders) = (Some(s.pins), s.folders));
+        }
+        self.dirty |= topic::VIEW;
+    }
     pub fn submit(&mut self, f: Field) {
         let text = self.st.draft(f).trim().to_string();
         let clear = |a: &mut App| {
@@ -711,6 +765,7 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
+            Field::Folder => self.set_field(Some(Field::Search)),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

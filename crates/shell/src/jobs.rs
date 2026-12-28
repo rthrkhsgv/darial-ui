@@ -54,6 +54,8 @@ pub enum Msg {
     /// What is pinned to the Windows taskbar.
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
+    /// What an app offers in its menu.
+    Jump(String, os::jump::List),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
     Weather(crate::weather::Answer),
@@ -321,6 +323,18 @@ pub fn describe(link: &Link, exe: String) {
         let name = os::wins::describe(&exe);
         link.send(Msg::Name(exe, name));
     });
+}
+/// What the app offers. It takes a moment, and the menu would rather be complete when it opens; what is late comes as a message.
+pub fn jump(link: &Link, id: &str, documents: bool) -> Option<os::jump::List> {
+    let (tx, rx) = channel();
+    let (link, id) = (link.clone(), id.to_string());
+    thread("jump list", move || {
+        let l = os::jump::list(&id, documents);
+        if tx.send(l.clone()).is_err() {
+            link.send(Msg::Jump(id, l));
+        }
+    });
+    rx.recv_timeout(std::time::Duration::from_millis(80)).ok()
 }
 pub fn recent(link: &Link) {
     let link = link.clone();

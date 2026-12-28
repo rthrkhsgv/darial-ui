@@ -66,7 +66,11 @@ pub enum Menu {
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
+    /// A folder of apps in Start.
+    Folder(String),
     Bar,
+    /// The tools of Windows, behind a right click on Start.
+    System,
     Power,
     /// The languages to choose from.
     Language,
@@ -109,6 +113,8 @@ pub enum Tab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
+    /// The name of the open folder in Start.
+    Folder,
     Todo,
     Agenda,
     Timer,
@@ -179,6 +185,20 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
+    /// Look into a folder of Start, or back out of it.
+    Folder(Option<String>),
+    FolderNew(String),
+    /// An app, and the folder it goes to.
+    FolderPut(String, String),
+    FolderOut(String),
+    Dissolve(String),
+    /// A program, its arguments and the folder it starts in.
+    Run(String, String, String),
+    /// Open a document with the program of this app.
+    With(String, String),
+    /// As administrator?
+    Terminal(bool),
+    RunDialog,
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -304,6 +324,15 @@ impl Timer {
     pub fn left(&self) -> Duration {
         self.paused.unwrap_or_else(|| self.ends.saturating_duration_since(Instant::now()))
     }
+}
+
+/// An app on its way to another place in Start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lifted {
+    pub id: String,
+    /// The pointer in the scrolled part of the panel.
+    pub at: (f32, f32),
+    pub aim: Option<smooth_core::shelf::Aim>,
 }
 
 /// Something the pill says for a few seconds.
@@ -448,6 +477,12 @@ pub struct State {
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     /// What the calendar on the desktop keeps, as it is in its file, and when that was written.
+    /// What the app of the open menu offers.
+    pub jump: Option<(String, os::jump::List)>,
+    /// The folder of Start that is open.
+    pub folder: Option<String>,
+    /// What is being dragged there.
+    pub lifted: Option<Lifted>,
     pub yandex: crate::weather::Yandex,
     /// What each source says, and when it did.
     pub weathers: Vec<(i64, Weather)>,
@@ -568,6 +603,9 @@ impl State {
             weather: None,
             towns: vec![],
             events: vec![],
+            jump: None,
+            folder: None,
+            lifted: None,
             yandex: Default::default(),
             weathers: vec![],
             record: Default::default(),
