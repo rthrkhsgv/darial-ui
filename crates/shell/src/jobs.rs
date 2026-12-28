@@ -75,10 +75,12 @@ pub enum Msg {
     Snap(isize, Pixels),
     Rates(Fresh),
     /// All matches of the chosen teams; none when nothing could be read.
-    Games(Option<Vec<Game>>),
+    /// What came, and those about whom nothing did.
+    Games(Option<(Vec<Game>, Vec<String>)>),
     /// How it stands right now.
     Board(Vec<Game>),
     Teams(Vec<smooth_core::matches::Found>),
+    Panda(Result<(), &'static str>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -481,12 +483,14 @@ fn news_picture(key: &str) -> Option<Pixels> {
     }
     os::image::load(&file.to_string_lossy(), 256).ok()
 }
-/// The sign of a team: `crest:363`.
+/// The sign of a team or a photo: `crest:363`, `crest:t:basketball:nba:13@https://…`.
 pub const CREST: &str = "crest:";
 fn crest(key: &str) -> Option<Pixels> {
-    let team = key.strip_prefix(CREST)?;
-    let url = smooth_core::matches::crest_url(team)?;
-    let file = data_dir().join("teams").join(format!("{team}.png"));
+    let key = key.strip_prefix(CREST)?;
+    let (team, pic) = key.split_once('@').unwrap_or((key, ""));
+    let url = if smooth_core::sports::picture(pic) { pic.to_string() } else { smooth_core::matches::crest_url(team)? };
+    // A photo of somebody shows the same person for years, but the sign of a team without a page of its own comes later.
+    let file = data_dir().join("teams").join(format!("{}.png", team.replace(':', "_")));
     if !file.exists() {
         let b = os::web::fetch(&url, 1 << 20, |_| {}).ok()?;
         std::fs::create_dir_all(file.parent()?).ok()?;
@@ -521,24 +525,54 @@ pub fn rates(link: &Link, codes: Vec<String>, have: Option<String>) {
         link.send(Msg::Rates(f));
     });
 }
-pub fn games(link: &Link, teams: Vec<String>) {
+pub fn games(link: &Link, teams: Vec<smooth_core::matches::Team>) {
     use smooth_core::matches as m;
     let link = link.clone();
     thread("matches", move || {
-        let read: Vec<_> = teams.iter().flat_map(|t| m::schedule_urls(t)).filter_map(|u| os::web::get(&u).ok()).collect();
-        link.send(Msg::Games((!read.is_empty()).then(|| read.iter().flat_map(|j| m::games(j)).collect())));
+        // Two who play in the same league share a page.
+        let mut pages = std::collections::BTreeMap::<String, Option<Vec<Game>>>::new();
+        let (mut all, mut silent) = (vec![], vec![]);
+        for t in &teams {
+            for u in m::schedule_urls(&t.id, os::util::now()) {
+                let page = pages.entry(u.clone()).or_insert_with(|| {
+                    let of = |g: &Game| teams.iter().any(|t| g.has(&t.id));
+                    Some(m::games(&crate::esports::get(&u)?, &u, &teams).into_iter().filter(of).collect())
+                });
+                if page.is_none() {
+                    silent.push(t.id.clone());
+                }
+            }
+        }
+        let any = pages.values().any(Option::is_some);
+        all.extend(pages.into_values().flatten().flatten());
+        link.send(Msg::Games(any.then_some((all, silent))));
     });
 }
-pub fn board(link: &Link, urls: Vec<String>) {
+pub fn board(link: &Link, urls: Vec<String>, teams: Vec<smooth_core::matches::Team>) {
     let link = link.clone();
     thread("scores", move || {
-        link.send(Msg::Board(urls.iter().filter_map(|u| os::web::get(u).ok()).flat_map(|j| smooth_core::matches::games(&j)).collect()));
+        link.send(Msg::Board(urls.iter().filter_map(|u| Some(smooth_core::matches::games(&crate::esports::get(u)?, u, &teams))).flatten().collect()));
     });
 }
 pub fn teams(link: &Link, name: &str) {
     use smooth_core::matches as m;
     let (link, name) = (link.clone(), name.to_string());
-    thread("teams", move || link.send(Msg::Teams(m::search_urls(&name).iter().filter_map(|u| Some(m::found(&os::web::get(u).ok()?, u, &name))).flatten().collect())));
+    thread("teams", move || {
+        let mut all: Vec<m::Found> = vec![];
+        for u in m::search_urls(&name, crate::esports::known()) {
+            for f in crate::esports::get(&u).map(|j| m::found(&j, &u, &name)).unwrap_or_default() {
+                // Whoever plays for a team is followed through it.
+                let f = match &f.look {
+                    Some(page) => crate::esports::get(page).and_then(|j| smooth_core::sports::team_of(&j, &f)),
+                    None => Some(f),
+                };
+                if let Some(f) = f.filter(|f| !all.iter().any(|x| x.team == f.team)) {
+                    all.push(f);
+                }
+            }
+        }
+        link.send(Msg::Teams(all));
+    });
 }
 /// The pages of the channels, one after the other.
 pub fn news(link: &Link, channels: Vec<String>) {

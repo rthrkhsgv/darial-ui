@@ -26,6 +26,7 @@ pub mod removal;
 pub mod scene;
 pub mod search;
 pub mod shelf;
+pub mod sports;
 pub mod stash;
 pub mod store;
 pub mod tasks;

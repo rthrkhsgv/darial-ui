@@ -6,6 +6,7 @@ mod clips;
 mod cursors;
 mod desk;
 mod drop;
+mod esports;
 mod guard;
 mod icons;
 mod input;

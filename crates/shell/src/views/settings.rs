@@ -714,13 +714,24 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Matches"));
             for t in &cfg.matches.teams {
                 let gone = t.id.clone();
-                l.button(&t.name, "", tr("Remove"), Act::Set(Rc::new(move |c| c.matches.teams.retain(|x| x.id != gone))));
+                let sub = tr(smooth_core::sports::sport_of(&t.id));
+                l.button(&t.name, sub, tr("Remove"), Act::Set(Rc::new(move |c| c.matches.teams.retain(|x| x.id != gone))));
             }
-            l.field(tr("Add a team"), tr("Chelsea in Latin letters, Russian leagues in Russian"), Field::Team, "Chelsea");
-            for f in st.teams_found.iter().take(6) {
+            l.field(tr("Add a team or an athlete"), tr("Football, basketball, hockey, tennis, fights, Formula 1 and more"), Field::Team, "Chelsea, Lakers, Medvedev");
+            for f in st.teams_found.iter().take(8) {
                 // Many clubs have a women's team of the same name.
-                let sub = if f.league.contains(".w.") { format!("{} · {}", f.league, tr("women")) } else { f.league.clone() };
+                let women = if f.league.contains(".w.") { tr("women") } else { "" };
+                let sub = [tr(smooth_core::sports::sport_name(&f.sport)), &f.league, women].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                 l.button(&f.team.name, &sub, tr("Choose"), Act::Team(f.team.clone()));
+            }
+            if st.panda_busy {
+                let _ = l.row(tr("Asking PandaScore…"), "", 0.0);
+            } else if st.panda {
+                l.button("PandaScore", tr("Esports are found by the search too"), tr("Disconnect"), Act::PandaOff);
+            } else {
+                l.note(tr("Dota 2, Counter-Strike, League of Legends and other esports come from PandaScore, with a free key of your own. Register there and put the key here."));
+                l.button("PandaScore", tr("Gives out keys, free of charge"), tr("Open"), Act::Url("https://app.pandascore.co/".into()));
+                l.field(tr("Key of PandaScore"), tr("Stays on this computer, encrypted by Windows"), Field::Panda, "");
             }
             l.toggle(tr("Tell me about goals"), "", cfg.matches.tell, |c| c.matches.tell ^= true);
             let on = cfg.bar.order.contains(&Island::Matches);
@@ -768,7 +779,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Login codes are forgotten when Darial UI closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("Only what you switch on: weather (Open-Meteo, Yr, Yandex, aviationweather.gov), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
+            l.note(tr("Only what you switch on: weather (Open-Meteo, Yr, Yandex, aviationweather.gov), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro, PandaScore). Web searches open in your browser."));
             l.note(tr("Also holidays (Nager.Date, isdayoff.ru), cities and their weather (Open-Meteo, Yr, aviationweather.gov) and reminders through your Telegram bot, if you use them."));
             if smooth_core::release::OURS {
                 l.note(tr("GitHub is asked for new versions a few times a day. You can switch that off under About."));
@@ -802,6 +813,7 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Based on Smooth"), tr("By fursonek and contributors, GPL 3.0 licence"), tr("Open page"), Act::Url("https://github.com/fursonek/smooth".into()));
             l.note(tr("Weather: Open-Meteo, MET Norway (CC BY 4.0) and Yandex Weather. Cities: Open-Meteo. Holidays: Nager.Date and isdayoff.ru. Map: Natural Earth. Names of cities: Unicode CLDR."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
+            l.button(tr("Remove Darial UI"), tr("Asks first. The taskbar, the icons and your cursors come back"), tr("Remove"), Act::Leave);
         }
     }
 }

@@ -597,6 +597,17 @@ impl App {
                 self.st.telegram = Default::default();
                 self.dirty |= topic::ALL;
             }
+            Act::PandaOff => {
+                crate::esports::forget();
+                self.st.panda = false;
+                self.dirty |= topic::ALL;
+            }
+            Act::Leave => {
+                // It asks, ends this copy and puts everything back.
+                if let Err(e) = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("--uninstall").spawn()) {
+                    self.say(tr("Remove Darial UI"), &e.to_string());
+                }
+            }
             Act::YandexOff => {
                 crate::weather::forget();
                 self.st.yandex = crate::weather::state();
@@ -916,6 +927,13 @@ impl App {
                 self.set_field(None);
                 self.st.yandex_busy = true;
                 crate::weather::connect(&self.link, &text, self.st.cfg.weather.town.as_ref());
+                self.forget_key(text.trim());
+            }
+            Field::Panda => {
+                clear(self);
+                self.set_field(None);
+                self.st.panda_busy = true;
+                crate::esports::connect(&self.link, &text);
                 self.forget_key(text.trim());
             }
             Field::Limits => {

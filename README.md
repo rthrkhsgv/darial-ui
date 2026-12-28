@@ -30,7 +30,7 @@ connected with its authors. Please do not send them reports about this version.
   and the events of the calendars you have added. Reminders can also come to Telegram, through a bot of your own.
 - **Clock** with digits or hands, **notes** with text and photos, **tiles** of glass instead of icons.
 
-**On the bar:** rates of currencies and coins, football matches with live scores, news from public Telegram channels. Islands
+**On the bar:** rates of currencies and coins, matches with live scores (football, basketball, ice hockey, tennis, fights, Formula 1 and, with a free key, esports), news from public Telegram channels. Islands
 can be moved from the settings too.
 
 **In games** the widgets hide, notifications wait and nothing is fetched; alarms still ring. *Settings → General → Game mode*.
@@ -66,6 +66,8 @@ release, or build it yourself: get [Rust](https://rustup.rs) and the Visual Stud
 Needs Windows 11 on x64. Settings, notes and the calendar live in `%LOCALAPPDATA%\DarialUI`.
 
 ## Removing it
+
+From version 1.0 beta 3: *Settings → About → Remove Darial UI*. In earlier ones, or if it does not start:
 
 1. Press `Win`, type `PowerShell`, open it, paste this line and press Enter:
 
@@ -105,7 +107,7 @@ you switch it on:
 | Holidays | the code of your country, to [Nager.Date](https://date.nager.at) and [isdayoff.ru](https://isdayoff.ru) |
 | News | the names of the channels you add, to `t.me` |
 | Rates | [jsDelivr](https://www.jsdelivr.com) and [Kraken](https://www.kraken.com) |
-| Matches | the leagues of your teams, to ESPN and fnl.pro |
+| Matches | what you type to find a team, and the leagues of those you follow, to ESPN and fnl.pro; esports to [PandaScore](https://pandascore.co) with a key of your own |
 | Reminders in Telegram | what is due, to `api.telegram.org`, with the key of your own bot, which stays on your computer encrypted by Windows |
 | GitHub, calendars, AI limits | the names and addresses you enter |
 

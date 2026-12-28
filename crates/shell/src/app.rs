@@ -316,6 +316,7 @@ impl App {
         st.user = util::user_name();
         st.telegram = crate::telegram::state();
         st.yandex = crate::weather::state();
+        st.panda = crate::esports::known();
         if !st.cfg.look.cursor.is_empty() {
             let set = st.cfg.look.cursor.clone();
             std::thread::spawn(move || crate::cursors::refresh(&set));
@@ -821,7 +822,7 @@ impl App {
             Tick::Games => {
                 let c = &self.st.cfg;
                 if c.bar.order.contains(&Island::Matches) && !c.matches.teams.is_empty() {
-                    jobs::games(&self.link, c.matches.teams.iter().map(|t| t.id.clone()).collect());
+                    jobs::games(&self.link, c.matches.teams.clone());
                     self.after(Tick::Games, 3 * 60 * 60_000);
                 }
             }
@@ -1446,6 +1447,17 @@ impl App {
                     self.say(tr("The backup could not be read"), &e);
                 }
             }
+            Msg::Panda(r) => {
+                st.panda_busy = false;
+                self.dirty |= topic::ALL;
+                match r {
+                    Ok(()) => {
+                        st.panda = true;
+                        self.later(Tick::Teams, 0);
+                    }
+                    Err(e) => self.say("PandaScore", e),
+                }
+            }
             Msg::Teams(v) => {
                 st.teams_found = v;
                 self.dirty |= topic::VIEW;
@@ -1469,7 +1481,9 @@ impl App {
             Msg::Games(all) => {
                 st.games_failed = all.is_none();
                 match all {
-                    Some(all) => {
+                    Some((mut all, silent)) => {
+                        // Whoever's source did not answer keeps what was known.
+                        all.extend(st.games.iter().filter(|g| silent.iter().any(|t| g.has(t))).cloned().collect::<Vec<_>>());
                         st.games = smooth_core::matches::merge(&st.games, all, &st.cfg.matches.teams, util::now());
                         let _ = store::save(&file("games.json"), &st.games);
                         self.later(Tick::Board, 0);
@@ -1485,9 +1499,12 @@ impl App {
                     let _ = store::save(&file("games.json"), &self.st.games);
                 }
                 if let Some(g) = news.first().filter(|_| self.st.cfg.matches.tell) {
-                    let what = if g.stage == smooth_core::matches::Stage::Over { tr("Full time").to_string() } else { format!("{} · {}", tr("Goal"), g.clock) };
-                    let (h, a) = g.score().unwrap_or_default();
-                    self.say(&format!("{} {h} : {a} {}", g.home.name, g.away.name), &what);
+                    let what = match g.stage == smooth_core::matches::Stage::Over {
+                        true if g.alone() => tr("Finished").to_string(),
+                        true => tr("Full time").to_string(),
+                        false => format!("{} · {}", tr("Goal"), g.clock),
+                    };
+                    self.say(&g.line(), &what);
                 }
             }
             Msg::Events(v) => {
@@ -1877,7 +1894,7 @@ impl App {
         let now = util::now();
         let near: std::collections::BTreeSet<_> = self.st.games.iter().filter(|g| g.near(now)).filter_map(smooth_core::matches::board_url).collect();
         if !near.is_empty() {
-            jobs::board(&self.link, near.into_iter().collect());
+            jobs::board(&self.link, near.into_iter().collect(), c.matches.teams.clone());
             return self.later(Tick::Board, 40_000);
         }
         // Six hours at most: a sleeping computer does not count.

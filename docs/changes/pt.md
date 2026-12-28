@@ -2,6 +2,12 @@
 
 ## 1.0.0-beta.3
 
+### Novo
+
+- Jogos: times de basquete, hóquei, beisebol e outros esportes, e atletas de tênis, artes marciais, Fórmula 1 e golfe. Um jogador é encontrado pelo nome, e a ilha mostra os jogos do time dele.
+- E-sports na ilha dos jogos: Dota 2, Counter-Strike, League of Legends e outros, com uma chave própria e gratuita do PandaScore.
+- Um botão para remover o Darial UI nas configurações, na página sobre o programa.
+
 ### Melhor
 
 - A lista de mudanças na janela de atualização agora aparece no idioma do programa.

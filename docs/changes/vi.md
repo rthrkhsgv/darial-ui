@@ -2,6 +2,12 @@
 
 ## 1.0.0-beta.3
 
+### Mới
+
+- Trận đấu: các đội bóng rổ, khúc côn cầu, bóng chày và môn khác, cùng vận động viên quần vợt, võ thuật, Công thức 1 và golf. Tìm cầu thủ theo tên, tiện ích sẽ hiện các trận của đội họ.
+- Thể thao điện tử trên tiện ích trận đấu: Dota 2, Counter-Strike, League of Legends và khác, bằng khóa PandaScore miễn phí của riêng bạn.
+- Nút gỡ Darial UI trong cài đặt, ở trang giới thiệu chương trình.
+
 ### Tốt hơn
 
 - Danh sách thay đổi trong cửa sổ cập nhật nay hiển thị bằng ngôn ngữ của chương trình.

@@ -4,6 +4,14 @@ What is under a version here becomes the text of its release. It is written for 
 
 ## 1.0.0-beta.3
 
+### New
+
+- Matches of more than football: teams of basketball, ice hockey, baseball and other sports, and people who compete by themselves,
+  in tennis, martial arts, Formula 1 and golf. Look for a player of a team by name, and the island shows the games of the club.
+  Names can be written in Russian letters too.
+- Esports on the island of matches: Dota 2, Counter-Strike, League of Legends and others, with a free key of PandaScore of your own.
+- A button that removes Darial UI, in the settings under About.
+
 ### Better
 
 - What is new, in the window of an update, comes in the language of the program.

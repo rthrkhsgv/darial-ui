@@ -263,6 +263,10 @@ mod tests {
         // Those the parts on the desktop keep in lists.
         all.extend(smooth_desk::WORDS.iter().map(|s| s.to_string()));
         all.extend(crate::cursors::SETS.iter().map(|s| s.1.to_string()).filter(|s| !s.starts_with("Bibata")));
+        all.extend(
+            ["", "basketball", "hockey", "baseball", "football", "tennis", "mma", "racing", "golf", "rugby", "cricket", "volleyball", "esports", "x"]
+                .map(|s| smooth_core::sports::sport_name(s).to_string()),
+        );
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");

@@ -685,7 +685,12 @@ const GAME: f32 = 74.0;
 const GAMES: usize = 40;
 /// The sign of a team, or its first letter until that is here.
 pub fn crest(ui: &mut Ui, s: &smooth_core::matches::Side, r: Rect) {
-    match ui.st.icon(&format!("{}{}", crate::jobs::CREST, s.id)) {
+    if s.id.is_empty() {
+        // Not somebody, but a race or a tournament.
+        return ui.p.icon(g::TROPHY, r, r.h * 0.7, ui.c.dim);
+    }
+    let from = if s.pic.is_empty() { String::new() } else { format!("@{}", s.pic) };
+    match ui.st.icon(&format!("{}{}{from}", crate::jobs::CREST, s.id)) {
         Some(b) => ui.p.image_fit(&b, r, 1.0),
         None => letter(ui.p, &ui.c, &s.name, r),
     }
@@ -727,7 +732,7 @@ fn matches(ui: &mut Ui, mut a: Rect) {
     a.cut_top(4.0);
     if st.cfg.matches.teams.is_empty() {
         let foot = a.cut_bottom(36.0);
-        ui.empty(a, g::TROPHY, tr("Whom do you support?"), tr("Choose teams in the settings"));
+        ui.empty(a, g::TROPHY, tr("Whom do you support?"), tr("Choose teams and athletes in the settings"));
         ui.button(foot, None, tr("Open settings"), Kind::Normal, Act::Open(What::Settings(Page::Feeds)));
         return;
     }
@@ -740,7 +745,8 @@ fn matches(ui: &mut Ui, mut a: Rect) {
     }
     let foot = a.cut_bottom(18.0);
     a.cut_bottom(6.0);
-    ui.right(tr("Sources: ESPN, fnl.pro"), foot, 11.5, 400, ui.c.faint);
+    let from = if st.panda { format!("{}, PandaScore", tr("Sources: ESPN, fnl.pro")) } else { tr("Sources: ESPN, fnl.pro").into() };
+    ui.right(&from, foot, 11.5, 400, ui.c.faint);
     ui.out.body = Some((a, n as f32 * GAME));
 }
 fn games_list(ui: &mut Ui, mut a: Rect) {
@@ -749,7 +755,7 @@ fn games_list(ui: &mut Ui, mut a: Rect) {
         let r = a.cut_top(GAME);
         let r = rect(r.x, r.y, r.w, r.h - 8.0);
         let s = ui.spot(r, &format!("{} – {}", g.home.name, g.away.name), 16.0, Act::Url(g.page()));
-        s.detail = g.score().map_or_else(|| kick_off(st, g), |(h, a)| format!("{h} : {a}"));
+        s.detail = if g.home.says().is_empty() { kick_off(st, g) } else { g.line() };
         if !ui.p.sees(r) {
             continue;
         }
@@ -757,14 +763,16 @@ fn games_list(ui: &mut Ui, mut a: Rect) {
         let mut q = r.inset(14.0, 8.0);
         let when = q.cut_right(112.0);
         q.cut_right(8.0);
-        let won = |x: &smooth_core::matches::Side, y: &smooth_core::matches::Side| g.on() || x.goals.zip(y.goals).is_none_or(|(x, y)| x >= y);
+        let won = |x: &smooth_core::matches::Side, y: &smooth_core::matches::Side| g.on() || x.goals.zip(y.goals).map_or(x.mark != "L", |(x, y)| x >= y);
         for (n, (s, o)) in [(&g.home, &g.away), (&g.away, &g.home)].into_iter().enumerate() {
             let mut l = rect(q.x, q.y + n as f32 * 25.0, q.w, 25.0);
             crest(ui, s, l.cut_left(20.0).center(20.0, 20.0));
             l.cut_left(9.0);
             let col = if won(s, o) { c.text } else { c.dim };
-            if let Some(x) = s.goals {
-                ui.right(&x.to_string(), l.cut_right(24.0), 14.5, 600, col);
+            let says = s.says();
+            if !says.is_empty() {
+                let w = ui.p.measure(&says, 14.5, 600).max(24.0) + 4.0;
+                ui.right(&says, l.cut_right(w), 14.5, 600, col);
             }
             let mine = st.cfg.matches.teams.iter().any(|t| t.id == s.id);
             ui.text(&s.name, l, 13.5, if mine { 600 } else { 400 }, col);

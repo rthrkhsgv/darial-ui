@@ -207,7 +207,9 @@ pub fn uninstall() -> Done {
     } else if ours {
         smooth_core::store::forget(&util::data_dir());
     }
-    ask(tr("Darial UI has been removed."), MB_OK | MB_ICONINFORMATION);
+    let gone = tr("Darial UI has been removed.");
+    let left = tr("You can delete the file you started it from now:");
+    ask(&if exe() == to { gone.into() } else { format!("{gone}\n\n{left}\n{}", exe().display()) }, MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.

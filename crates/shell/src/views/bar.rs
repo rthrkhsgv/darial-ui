@@ -108,10 +108,7 @@ fn detail(st: &State, i: Island) -> String {
         }
         Island::News => super::widgets::unread(st).to_string(),
         Island::Rates => rates_on_bar(st).map(|r| format!("{} {}", r.code, smooth_core::rates::money(r.value, &r.quote))).collect::<Vec<_>>().join(", "),
-        Island::Matches => game(st).map_or(String::new(), |g| match g.score() {
-            Some((h, a)) => format!("{} {h} : {a} {}", g.home.name, g.away.name),
-            None => format!("{} – {}, {}", g.home.name, g.away.name, super::widgets::kick_off(st, g)),
-        }),
+        Island::Matches => game(st).map_or(String::new(), |g| if g.home.says().is_empty() { format!("{}, {}", g.line(), super::widgets::kick_off(st, g)) } else { g.line() }),
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         _ => String::new(),
     }
@@ -529,13 +526,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             Some(m) => {
                 f.add(20.0, |ui, r| super::widgets::crest(ui, &m.home, r.center(20.0, 20.0)));
                 f.gap(7.0);
-                match m.score() {
-                    Some((h, a)) => f.text(&format!("{h} : {a}"), 13.5, 600, c.text),
-                    None => f.text(&super::widgets::kick_off(st, m), 12.5, 600, c.text),
+                match (m.home.says(), m.away.says()) {
+                    (h, _) if m.alone() && !h.is_empty() => f.text(&h, 13.5, 600, c.text),
+                    (h, a) if h.is_empty() && a.is_empty() => f.text(&super::widgets::kick_off(st, m), 12.5, 600, c.text),
+                    (h, a) => f.text(&format!("{h} : {a}"), 13.5, 600, c.text),
                 }
                 f.gap(7.0);
-                f.add(20.0, |ui, r| super::widgets::crest(ui, &m.away, r.center(20.0, 20.0)));
-                if m.on() {
+                if m.alone() {
+                    let what: String = m.away.name.chars().take(24).collect();
+                    f.text(&what, 12.5, 400, c.dim);
+                } else {
+                    f.add(20.0, |ui, r| super::widgets::crest(ui, &m.away, r.center(20.0, 20.0)));
+                }
+                if m.on() && !super::widgets::minute(m).is_empty() {
                     f.gap(8.0);
                     f.text(&super::widgets::minute(m), 12.0, 600, c.good);
                 }

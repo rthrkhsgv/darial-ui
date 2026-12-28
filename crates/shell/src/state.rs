@@ -137,6 +137,8 @@ pub enum Field {
     Bot,
     /// The key of Yandex Weather.
     Yandex,
+    /// The key of PandaScore.
+    Panda,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -262,6 +264,9 @@ pub enum Act {
     BotTest,
     BotOff,
     YandexOff,
+    PandaOff,
+    /// Asks once more, and then removes the program.
+    Leave,
     Backup,
     Restore,
     /// Something about the tiles on the desktop.
@@ -513,6 +518,9 @@ pub struct State {
     pub yandex_rests: i64,
     /// A key is being tried.
     pub yandex_busy: bool,
+    /// There is a key for esports; one is being tried.
+    pub panda: bool,
+    pub panda_busy: bool,
     pub telegram: crate::telegram::State,
     pub telegram_busy: bool,
     pub desk: (String, Option<std::time::SystemTime>),
@@ -642,6 +650,8 @@ impl State {
             record: Default::default(),
             yandex_rests: 0,
             yandex_busy: false,
+            panda: false,
+            panda_busy: false,
             telegram: Default::default(),
             telegram_busy: false,
             desk: Default::default(),
