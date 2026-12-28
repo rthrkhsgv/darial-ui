@@ -110,8 +110,13 @@ pub fn as_url(q: &str) -> Option<String> {
     if q.contains(char::is_whitespace) {
         return None;
     }
-    if ["https://", "http://"].iter().any(|s| q.get(..s.len()).is_some_and(|b| b.eq_ignore_ascii_case(s))) {
-        return (q.len() > 10).then(|| q.to_string());
+    for scheme in ["https://", "http://"] {
+        if q.get(..scheme.len()).is_some_and(|s| s.eq_ignore_ascii_case(scheme)) {
+            // A local host can be just one letter. A path or query alone is not a host.
+            let authority = q[scheme.len()..].split(['/', '?', '#']).next()?;
+            let host = authority.rsplit('@').next()?;
+            return (!host.is_empty() && !host.starts_with(':')).then(|| q.to_string());
+        }
     }
     let host = q.split(['/', '?', '#']).next()?;
     let (host, port) = host.split_once(':').unwrap_or((host, "443"));
@@ -146,6 +151,15 @@ mod tests {
         {
             assert!(score(typed, name).is_some(), "{typed}");
             assert_eq!(score(typed, name), score(name, name), "{typed}");
+        }
+    }
+    #[test]
+    fn explicit_urls_need_a_host_instead_of_a_minimum_length() {
+        for q in ["http://pi", "HTTPS://nas", "http://x/a", "https://[::1]:8443/"] {
+            assert_eq!(as_url(q).as_deref(), Some(q));
+        }
+        for q in ["http:///folder", "https://?query", "http://#anchor", "http://:8080", "https://user@/path"] {
+            assert_eq!(as_url(q), None, "{q}");
         }
     }
     #[test]
