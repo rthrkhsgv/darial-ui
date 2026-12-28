@@ -436,7 +436,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
 }
 
-/// Install the hook. Does nothing if it is already there.
+/// Install the hook. Does nothing if it is already there. If Windows refuses, the next call tries again.
 pub fn start(post: Post<Key>) {
     if THREAD.load(Relaxed) != 0 {
         return;
@@ -445,14 +445,12 @@ pub fn start(post: Post<Key>) {
     crate::util::thread("keys", move || unsafe {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         STATE.set((Machine::default(), Some(post)));
-        let h = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
+        let Ok(h) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) else { return };
         THREAD.store(GetCurrentThreadId(), Relaxed);
         let _ = tx.send(());
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {}
-        if let Ok(h) = h {
-            let _ = UnhookWindowsHookEx(h);
-        }
+        let _ = UnhookWindowsHookEx(h);
         THREAD.store(0, Relaxed);
     });
     let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
