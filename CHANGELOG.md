@@ -58,6 +58,7 @@ find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui
 - The button in the quick settings that holds notifications back says so: Do not disturb. It never touched the sound.
 - The hours of the weather know when the sun sets there: no sun at seven on a winter evening.
 - A sum in Start shows its result alone, without files whose names hold the same digits.
+- No white line under a maximised Telegram any more.
 - Steam opens its window at once when it sits in the notification area, and not its menu first.
 - A click outside closes Alt+Tab. Minimised windows have their picture in the previews.
 - Icons in the tray that were missing after the start, and black ones on dark glass.

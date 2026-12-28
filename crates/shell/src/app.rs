@@ -199,6 +199,8 @@ pub struct App {
     pub waking: Option<String>,
     /// Apps whose icon in the notification area opened no window when it was clicked. It is not asked again.
     pub silent: std::collections::HashSet<String>,
+    /// Dark lines at the bottom of screens where a window leaves a white one.
+    seams: HashMap<isize, win::Seam>,
     /// Which parts run on the desktop, and how often each ended by itself.
     running: [(bool, u32); Part::ALL.len()],
     /// How full each limit was at the last look: account, limit, length.
@@ -352,6 +354,7 @@ impl App {
             lister: wins::Lister::default(),
             waking: None,
             silent: Default::default(),
+            seams: Default::default(),
             running: [(false, 0); Part::ALL.len()],
             walls: HashMap::new(),
             used_up: HashMap::new(),
@@ -1936,6 +1939,7 @@ impl App {
         // Start takes focus from the game. Keep checking the window it will return to.
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
+        let mut seams = vec![];
         self.reached.clear();
         let desktop = wins::desktop_occlusion();
         let behind_desktop = |h, m: &util::Monitor| desktop.as_ref().is_some_and(|d| d.hides(h, m));
@@ -1946,8 +1950,25 @@ impl App {
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized && !behind_desktop(w.hwnd, &s.m)).map(|w| w.hwnd);
+            // On a light window a white line is not seen.
+            if let Some(at) = top.filter(|_| self.st.look.apps_dark && self.st.cfg.general.replace_taskbar).and_then(wins::seam) {
+                seams.push((s.m.id, at));
+            }
             if [Some(front), top].into_iter().flatten().any(|h| !behind_desktop(h, &s.m) && wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
+            }
+        }
+        self.seams.retain(|m, _| seams.iter().any(|s| s.0 == *m));
+        for (m, at) in seams {
+            use std::collections::hash_map::Entry;
+            match (self.seams.entry(m), self.run.hands_off) {
+                (Entry::Occupied(e), _) => e.get().put(at),
+                (Entry::Vacant(e), false) => {
+                    if let Ok(s) = win::Seam::new() {
+                        e.insert(s).put(at);
+                    }
+                }
+                _ => {}
             }
         }
         let front_is_game = !covered.is_empty() && {

@@ -363,6 +363,36 @@ pub fn register() -> Result<()> {
     }
 }
 
+/// A dark line over the one that some maximised windows leave at the bottom of the screen. Clicks go through it.
+pub struct Seam(isize, Cell<(i32, i32, i32, i32)>);
+impl Seam {
+    pub fn new() -> Result<Seam> {
+        unsafe {
+            let hi = GetModuleHandleW(None)?;
+            const NAME: PCWSTR = w!("DarialSeam");
+            unsafe extern "system" fn plain(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+                unsafe { DefWindowProcW(h, m, w, l) }
+            }
+            // The second time it is there already.
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(plain), hInstance: hi.into(), lpszClassName: NAME, hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), ..Default::default() });
+            let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+            let h = CreateWindowExW(ex, NAME, None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None)?;
+            SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA)?;
+            Ok(Seam(id(h), Cell::default()))
+        }
+    }
+    pub fn put(&self, at: (i32, i32, i32, i32)) {
+        if self.1.replace(at) != at {
+            let _ = unsafe { SetWindowPos(hwnd(self.0), Some(HWND_TOPMOST), at.0, at.1, at.2, at.3, SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+        }
+    }
+}
+impl Drop for Seam {
+    fn drop(&mut self) {
+        destroy(self.0);
+    }
+}
+
 /// Instances with different data are different programs.
 fn home() -> HSTRING {
     smooth_platform::util::data_dir().as_os_str().into()

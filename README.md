@@ -3,6 +3,8 @@
 <p align="center">A glass shell for Windows 11: a floating bar, and a desktop with tiles, a clock, a calendar, notes and a planet you can spin.</p>
 <p align="center"><a href="../../releases/latest">Download</a> · <a href="README.ru.md">По-русски</a> · <a href="CHANGELOG.md">What is new</a></p>
 
+![The settings, the weather, the planet with cities, and the bar](docs/images/screens.jpg)
+
 ![Four views of the glass globe: a net of points and lines over the continents, and solid land](docs/images/planet.png)
 
 Darial UI takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings, and puts glass widgets on the

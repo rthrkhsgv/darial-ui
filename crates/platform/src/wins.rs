@@ -544,6 +544,26 @@ pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> 
         q.left < r && q.right > l && q.top < b && q.bottom > t
     }
 }
+/// The line a maximised window leaves free at the bottom of its screen, `left, top, width, height`. Programs made with Qt
+/// that draw their own frame, Telegram above all, make room there for a taskbar that hides by itself, and Windows may
+/// paint the line white.
+pub fn seam(h: isize) -> Option<(i32, i32, i32, i32)> {
+    unsafe {
+        let w = hwnd(h);
+        if !IsZoomed(w).as_bool() || !class(w).starts_with("Qt") {
+            return None;
+        }
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let (mut r, mut p) = (RECT::default(), POINT::default());
+        if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() || GetClientRect(w, &mut r).is_err() || !ClientToScreen(w, &mut p).as_bool() {
+            return None;
+        }
+        seam_of(p.y + r.bottom, (i.rcMonitor.left, i.rcMonitor.top, i.rcMonitor.right, i.rcMonitor.bottom))
+    }
+}
+fn seam_of(end: i32, (l, _, r, b): (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
+    (1..=3).contains(&(b - end)).then_some((l, end, r - l, b - end))
+}
 fn is_shell_overlay(class: &str, exe: &str) -> bool {
     if matches!(class, "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "ForegroundStaging") {
         return true;
@@ -768,6 +788,13 @@ pub fn describe(exe: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_thin_line_at_the_bottom_is_a_seam() {
+        let screen = (-1920, 0, 0, 1080);
+        assert_eq!(seam_of(1079, screen), Some((-1920, 1079, 1920, 1)));
+        // Nothing left, a taskbar, and a window that hangs over the edge.
+        assert!([1080, 1032, 1088].iter().all(|e| seam_of(*e, screen).is_none()));
+    }
 
     #[test]
     fn a_window_shows_the_icon_it_was_given() {
