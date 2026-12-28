@@ -57,12 +57,25 @@ Darial.UI.exe              the real thing
 Darial.UI.exe --install    copies it to your programs, with a shortcut
 Darial.UI.exe --quit       ends it; the taskbar comes back
 Darial.UI.exe --restore    brings the taskbar back if anything went wrong
+Darial.UI.exe --uninstall  removes it
 ```
 
 The file is not signed, so Windows SmartScreen may warn about it the first time. Compare its SHA-256 with the one in the
 release, or build it yourself: get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then `cargo build --release`.
 
 Needs Windows 11 on x64. Settings, notes and the calendar live in `%LOCALAPPDATA%\DarialUI`.
+
+## Removing it
+
+1. Open Windows *Settings → Apps → Installed apps*, find Darial UI and choose *Uninstall*. If you never used `--install`,
+   it is not in that list: run `Darial.UI.exe --uninstall` instead.
+2. Say whether your settings, notes and lists should go too. Keep them if you may come back.
+3. Delete the `Darial.UI.exe` you downloaded.
+
+The taskbar and your desktop icons return, as do the cursors you had before, and Darial UI no longer starts with Windows. If you kept the
+settings and change your mind, delete the folder `%LOCALAPPDATA%\DarialUI`.
+
+Only want a break? Right-click the bar and choose *Quit*. If it starts with Windows, switch that off first under *Settings → General*.
 
 ## Your taskbar always comes back
 
