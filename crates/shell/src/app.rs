@@ -13,6 +13,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
+use smooth_core::forecast::Origin;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
@@ -424,6 +425,12 @@ impl App {
     pub fn after(&mut self, t: Tick, ms: u64) {
         self.at(t, Instant::now() + Duration::from_millis(ms));
     }
+    /// Puts one weather together from what everybody says.
+    pub fn weigh(&mut self) {
+        let all: Vec<_> = self.st.weathers.iter().map(|w| w.1.clone()).collect();
+        self.st.weather = smooth_core::judge::compose(&all, self.st.cfg.weather.source, &self.st.record);
+        self.dirty |= topic::WEATHER | topic::VIEW;
+    }
     /// Do this `ms` from now, however often it was asked for before.
     pub fn later(&mut self, t: Tick, ms: u64) {
         self.cancel(t);
@@ -741,14 +748,21 @@ impl App {
             }
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
-                    // Every wake-up asks; the free requests are few and the weather is slow.
-                    let left = self.st.weather.as_ref().map_or(0, |w| crate::weather::lasts(w, &self.st.yandex) - (util::now() - self.st.weather_at));
-                    if (60..=3600).contains(&left) {
-                        self.after(Tick::Weather, left as u64 * 1000);
-                    } else {
-                        crate::weather::fetch(&self.link, t, self.st.cfg.weather.source);
-                        self.after(Tick::Weather, 30 * 60_000);
+                    // Every wake-up comes by here; the free requests are few and the weather is slow.
+                    let now = util::now();
+                    let left = |o: Origin| {
+                        let at = self.st.weathers.iter().find(|w| w.1.from == o).map_or(0, |w| w.0);
+                        let rest = if o == Origin::Yandex { self.st.yandex_rests - now } else { 0 };
+                        (crate::weather::lasts(o) - (now - at)).clamp(0, 3600).max(rest)
+                    };
+                    let all: Vec<_> = smooth_core::forecast::order(self.st.cfg.weather.source, self.st.yandex.key).into_iter().map(|o| (left(o), o)).collect();
+                    // Answers take a moment, so that an hour is never quite over.
+                    let due: Vec<_> = all.iter().filter(|a| a.0 < 120).map(|a| a.1).collect();
+                    let next = if due.is_empty() { all.iter().map(|a| a.0).min().unwrap_or(1800) } else { 1800 };
+                    if !due.is_empty() {
+                        crate::weather::fetch(&self.link, t, due);
                     }
+                    self.after(Tick::Weather, next as u64 * 1000);
                 }
             }
             Tick::Calendars => {
@@ -1208,17 +1222,31 @@ impl App {
                 }
             }
             Msg::Weather(a) => {
-                if st.yandex != a.yandex {
-                    st.yandex = a.yandex;
-                    self.dirty |= topic::VIEW;
+                // Another town may have been chosen meanwhile.
+                if !st.cfg.weather.town.as_ref().is_some_and(|t| a.record.is_of(t.lat, t.lon)) {
+                    return;
                 }
-                match a.weather {
-                    Some(w) => {
-                        (st.weather, st.weather_at) = (Some(w), util::now());
-                        self.dirty |= topic::WEATHER;
-                    }
+                let now = util::now();
+                if a.yandex.trouble.is_some() && (!a.fresh.is_empty() || a.yandex.used > st.yandex.used) {
+                    st.yandex_rests = now + 55 * 60;
+                }
+                let none = a.fresh.is_empty();
+                // A request without Yandex says nothing about it.
+                let trouble = if a.fresh.iter().any(|w| w.from == Origin::Yandex) { None } else { a.yandex.trouble.or(st.yandex.trouble) };
+                st.yandex = crate::weather::Yandex { trouble, ..a.yandex };
+                st.weathers.retain(|w| now - w.0 < 3 * 3600 && a.fresh.iter().all(|f| f.from != w.1.from));
+                st.weathers.extend(a.fresh.into_iter().map(|w| (now, w)));
+                st.record = a.record;
+                self.weigh();
+                if none {
                     // Perhaps there is no network yet.
-                    None => self.later(Tick::Weather, 60_000),
+                    self.later(Tick::Weather, 60_000);
+                }
+            }
+            Msg::Judged(r) => {
+                if st.cfg.weather.town.as_ref().is_some_and(|t| r.is_of(t.lat, t.lon)) {
+                    st.record = r;
+                    self.weigh();
                 }
             }
             Msg::Yandex(r) => {
@@ -1227,7 +1255,7 @@ impl App {
                 match r {
                     Ok(y) => {
                         st.yandex = y;
-                        st.weather_at = 0;
+                        st.yandex_rests = 0;
                         self.later(Tick::Weather, 0);
                     }
                     Err(e) => self.say(tr("Yandex Weather"), e),
@@ -2522,11 +2550,13 @@ impl App {
             self.drop_shot();
         }
         if was.weather.source != now.weather.source {
-            self.st.weather_at = 0;
-            self.later(Tick::Weather, 0);
+            self.weigh();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
+            self.st.weathers.clear();
+            self.st.record = Default::default();
+            self.st.yandex_rests = 0;
             self.st.towns.clear();
             self.later(Tick::Weather, 0);
         }

@@ -514,8 +514,8 @@ impl App {
             Act::YandexOff => {
                 crate::weather::forget();
                 self.st.yandex = crate::weather::state();
-                self.st.weather_at = 0;
-                self.later(Tick::Weather, 0);
+                self.st.weathers.retain(|w| w.1.from != smooth_core::forecast::Origin::Yandex);
+                self.weigh();
                 self.dirty |= topic::ALL;
             }
             Act::Backup => {

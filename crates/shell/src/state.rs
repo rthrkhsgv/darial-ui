@@ -449,8 +449,11 @@ pub struct State {
     pub own: Vec<OwnEvent>,
     /// What the calendar on the desktop keeps, as it is in its file, and when that was written.
     pub yandex: crate::weather::Yandex,
-    /// When the weather came.
-    pub weather_at: i64,
+    /// What each source says, and when it did.
+    pub weathers: Vec<(i64, Weather)>,
+    pub record: smooth_core::judge::Record,
+    /// Yandex refused, and is left alone until then.
+    pub yandex_rests: i64,
     /// A key is being tried.
     pub yandex_busy: bool,
     pub telegram: crate::telegram::State,
@@ -566,7 +569,9 @@ impl State {
             towns: vec![],
             events: vec![],
             yandex: Default::default(),
-            weather_at: 0,
+            weathers: vec![],
+            record: Default::default(),
+            yandex_rests: 0,
             yandex_busy: false,
             telegram: Default::default(),
             telegram_busy: false,

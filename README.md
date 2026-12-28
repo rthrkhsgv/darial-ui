@@ -74,7 +74,7 @@ you switch it on:
 
 | | |
 |---|---|
-| Weather | what you type to find a town, to [Open-Meteo](https://open-meteo.com); then coordinates to the source you choose: Open-Meteo, [Yr](https://www.yr.no) of MET Norway, or [Yandex](https://yandex.ru/pogoda) with a key of your own. If one does not answer, another one is asked |
+| Weather | what you type to find a town, to [Open-Meteo](https://open-meteo.com); then coordinates to the sources: Open-Meteo, [Yr](https://www.yr.no) of MET Norway, and [Yandex](https://yandex.ru/pogoda) with a key of your own; once an hour the area, then the nearest airport, to [aviationweather.gov](https://aviationweather.gov) |
 | Planet | what you type to find a city, then coordinates, to Open-Meteo |
 | Holidays | the code of your country, to [Nager.Date](https://date.nager.at) and [isdayoff.ru](https://isdayoff.ru) |
 | News | the names of the channels you add, to `t.me` |
@@ -103,7 +103,7 @@ Corrections are welcome: one text per line in [`crates/core/src/lang`](crates/co
 Free software under the [GNU GPL, version 3](LICENSE), like Smooth itself. If you pass on a changed version, pass on its source too.
 `motion`, `shapes` and `compose` can be used under MIT or Apache 2.0, as in Smooth.
 
-Weather data by [Open-Meteo](https://open-meteo.com) and [MET Norway](https://api.met.no), both CC BY 4.0, and by [Yandex Weather](https://yandex.ru/pogoda) for those who enter a key. The map is made from [Natural Earth](https://www.naturalearthdata.com),
+Weather data by [Open-Meteo](https://open-meteo.com) and [MET Norway](https://api.met.no), both CC BY 4.0, and by [Yandex Weather](https://yandex.ru/pogoda) for those who enter a key. Reports of airports by the [Aviation Weather Center](https://aviationweather.gov). The map is made from [Natural Earth](https://www.naturalearthdata.com),
 public domain. Names of cities and countries come from [Unicode CLDR](https://cldr.unicode.org), Unicode License v3.
 
 The cursors Bibata Modern Classic are by [Abdulkaiz Khatri](https://github.com/ful1e5/Bibata_Cursor), GPL-3.0. Ours are drawn by

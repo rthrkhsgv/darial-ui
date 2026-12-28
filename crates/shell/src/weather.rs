@@ -1,11 +1,12 @@
-//! The weather, from whoever answers first: Yandex with a key of the user's own, Open-Meteo, or Yr of the Norwegian
-//! Meteorological Institute.
+//! The weather from all who know it: Open-Meteo, Yr of the Norwegian Meteorological Institute, and Yandex with a key of the
+//! user's own. Which of them is believed follows from what an airport nearby measures, see `smooth_core::judge`.
 use crate::jobs::{Link, Msg};
 use crate::telegram::crypt;
 use smooth_core::date::Date;
 use smooth_core::feeds::{self, Town, Weather};
-use smooth_core::forecast::{self, Budget, Origin, Source};
+use smooth_core::forecast::{self, Budget, Origin};
 use smooth_core::i18n::tr;
+use smooth_core::judge::{around, reports, station, Record};
 use smooth_platform::util::{data_dir, now, thread};
 use smooth_platform::web::{self, Ask};
 use std::path::PathBuf;
@@ -20,8 +21,9 @@ pub struct Yandex {
     pub trouble: Option<&'static str>,
 }
 pub struct Answer {
-    pub weather: Option<Weather>,
+    pub fresh: Vec<Weather>,
     pub yandex: Yandex,
+    pub record: Record,
 }
 /// Yr wants to know who asks, and turns away those who do not say.
 const AGENT: &str = concat!("DarialUI/", env!("CARGO_PKG_VERSION"), " github.com/rthrkhsgv");
@@ -74,7 +76,7 @@ fn ask(o: Origin, t: &Town, yandex: &mut Yandex) -> Option<Weather> {
     match o {
         Origin::OpenMeteo => {
             let url = format!(
-                "https://api.open-meteo.com/v1/forecast?latitude={:.3}&longitude={:.3}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7",
+                "https://api.open-meteo.com/v1/forecast?latitude={:.3}&longitude={:.3}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7",
                 t.lat, t.lon
             );
             feeds::weather(&web::get(&url).ok()?)
@@ -92,25 +94,79 @@ fn ask(o: Origin, t: &Town, yandex: &mut Yandex) -> Option<Weather> {
         },
     }
 }
-pub fn fetch(link: &Link, t: &Town, source: Source) {
+/// Asks all of `due` at once, and an airport nearby how it really is.
+pub fn fetch(link: &Link, t: &Town, due: Vec<Origin>) {
     let (link, t) = (link.clone(), t.clone());
     thread("weather", move || {
         let mut yandex = state();
-        let all = forecast::order(source, yandex.key);
-        let mut weather = all.iter().find_map(|o| ask(*o, &t, &mut yandex));
-        // It knows today and tomorrow.
-        if let Some(w) = weather.as_mut().filter(|w| w.from == Origin::Yandex) {
-            if let Some(more) = [Origin::OpenMeteo, Origin::Yr].into_iter().find_map(|o| ask(o, &t, &mut yandex)) {
-                forecast::carry_on(w, &more);
-            }
-        }
+        let fresh: Vec<Weather> = std::thread::scope(|s| {
+            let all: Vec<_> = due
+                .iter()
+                .map(|o| {
+                    let (o, t, mut y) = (*o, &t, yandex.clone());
+                    s.spawn(move || (ask(o, t, &mut y), y.trouble))
+                })
+                .collect();
+            all.into_iter()
+                .filter_map(|j| {
+                    let (w, trouble) = j.join().ok()?;
+                    yandex.trouble = yandex.trouble.or(trouble);
+                    w
+                })
+                .collect()
+        });
         yandex.used = budget().used(today());
-        link.send(Msg::Weather(Answer { weather, yandex }));
+        // First what is wanted, then who was right.
+        let record = record(&t);
+        link.send(Msg::Weather(Answer { fresh: fresh.clone(), yandex, record: record.clone() }));
+        // Everybody has to be there: they are compared by the same report.
+        if fresh.len() >= 2 && fresh.iter().any(|w| w.from == Origin::Yr) {
+            let new = judge(record, &fresh);
+            save(&new);
+            link.send(Msg::Judged(new));
+        }
     });
 }
-/// How long an answer is good for, in seconds.
-pub fn lasts(w: &Weather, yandex: &Yandex) -> i64 {
-    if w.from == Origin::OpenMeteo && !yandex.key {
+/// How the sources have done, for the last few towns.
+fn record_file() -> PathBuf {
+    data_dir().join("weather.json")
+}
+fn records() -> Vec<Record> {
+    std::fs::read(record_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn record(t: &Town) -> Record {
+    records().into_iter().find(|r| r.is_of(t.lat, t.lon)).unwrap_or_else(|| Record::new(t.lat, t.lon))
+}
+fn save(r: &Record) {
+    let mut all = records();
+    all.retain(|x| !x.is_of(r.lat, r.lon));
+    all.insert(0, r.clone());
+    all.truncate(8);
+    let _ = serde_json::to_vec(&all).map(|b| smooth_core::store::write_atomic(&record_file(), &b));
+}
+fn airports(query: &str) -> Option<String> {
+    web::ask(&format!("https://aviationweather.gov/api/data/metar?format=json&{query}"), &Ask { agent: AGENT, post: None }).ok()
+}
+fn judge(mut r: Record, fresh: &[Weather]) -> Record {
+    let at = now();
+    r.height = r.height.or_else(|| [Origin::OpenMeteo, Origin::Yr].iter().find_map(|o| fresh.iter().find(|w| w.from == *o)?.height));
+    if r.station.is_none() && at - r.looked > 86400 {
+        let [s, w, n, e] = around(r.lat, r.lon);
+        if let Some(j) = airports(&format!("bbox={s},{w},{n},{e}&hours=3")) {
+            r.looked = at;
+            r.station = station(&j, r.lat, r.lon, r.height);
+        }
+    }
+    if let Some(id) = r.station.as_ref().map(|s| s.id.clone()) {
+        let real = airports(&format!("ids={id}&hours={}", r.hours(at))).map(|j| reports(&j, &id)).unwrap_or_default();
+        r.check(&real, fresh, at);
+        r.note(fresh, at);
+    }
+    r
+}
+/// How long an answer is good for, in seconds. Yr changes once an hour, and the requests to Yandex are few.
+pub fn lasts(o: Origin) -> i64 {
+    if o == Origin::OpenMeteo {
         30 * 60
     } else {
         60 * 60

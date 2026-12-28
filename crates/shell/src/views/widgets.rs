@@ -5,6 +5,7 @@ use crate::ui::*;
 use smooth_core::color::{rgb, Color};
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
+use smooth_core::forecast::{Origin, Source};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
@@ -20,7 +21,7 @@ pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
-        What::Weather => (400.0, (DAYS + DAY_ROW * 5.0 + CREDIT + 8.0).min(max)),
+        What::Weather => (400.0, (DAYS + DAY_ROW * 5.0 + foot(st) + 6.0).min(max)),
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
@@ -203,8 +204,12 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
 /// How tall the sky is at the top of the weather, and where the days begin.
 const SKY: f32 = 170.0;
 const DAYS: f32 = 342.0;
-/// Whose weather it is.
-const CREDIT: f32 = 26.0;
+const CREDIT: f32 = 18.0;
+/// The sources, and whose weather it is.
+fn foot(st: &State) -> f32 {
+    let yandex = st.weathers.iter().any(|w| w.1.from == Origin::Yandex);
+    34.0 + 8.0 + CREDIT * (1 + yandex as u8) as f32 + 8.0
+}
 const DAY_ROW: f32 = 28.0;
 
 /// The colour of a temperature, from violet frost to red heat.
@@ -265,8 +270,10 @@ fn weather(ui: &mut Ui) {
             ui.p.circle(r.cx(), line.bottom() - v * line.h, 2.4, c.text);
         }
     }
-    credit(ui, w, rect(a.x, all.h - CREDIT - 4.0, a.w, CREDIT - 2.0));
-    a = rect(a.x, DAYS, a.w, all.h - DAYS - CREDIT - 8.0);
+    let foot = foot(st);
+    sources(ui, rect(a.x, all.h - foot, a.w, 34.0));
+    credit(ui, w, rect(a.x, all.h - foot + 42.0, a.w, CREDIT));
+    a = rect(a.x, DAYS, a.w, all.h - DAYS - foot - 4.0);
     let days: Vec<_> = w.days.iter().take(5.min((a.h / DAY_ROW) as usize)).collect();
     let (lo, hi) = days.iter().fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d.1), m.1.max(d.2)));
     for (n, (d, l, h, s)) in days.into_iter().enumerate() {
@@ -290,21 +297,48 @@ fn weather(ui: &mut Ui) {
         }
     }
 }
-/// Whose numbers these are, with the way there. Yandex asks for just these words, in this language.
-fn credit(ui: &mut Ui, w: &smooth_core::feeds::Weather, r: Rect) {
-    use smooth_core::forecast::Origin;
-    let mut s =
-        if w.from == Origin::Yandex { "Данные предоставлены сервисом Яндекс Погода".to_string() } else { tr("Weather: {}").replace("{}", w.from.name()) };
-    if let Some(o) = w.rest {
-        s = format!("{s} · {}", tr("then {}").replace("{}", o.name()));
+/// What each source says about now. The one that is pressed is believed from then on; `Auto` believes whoever was right lately.
+fn sources(ui: &mut Ui, r: Rect) {
+    let st = ui.st;
+    let chosen = st.cfg.weather.source;
+    let act = |s: Source| Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.weather.source = s));
+    let mut items = vec![(tr("Automatic").to_string(), chosen == Source::Auto, act(Source::Auto))];
+    for (o, s) in [(Origin::OpenMeteo, Source::OpenMeteo), (Origin::Yr, Source::Yr), (Origin::Yandex, Source::Yandex)] {
+        if let Some((_, w)) = st.weathers.iter().find(|w| w.1.from == o) {
+            items.push((format!("{} {}", short_name(o), degrees(st, w.temp)), chosen == s, act(s)));
+        }
     }
+    ui.segments(r, &items);
+}
+pub fn short_name(o: Origin) -> &'static str {
+    match o {
+        Origin::OpenMeteo => "Open-Meteo",
+        Origin::Yr => "Yr",
+        Origin::Yandex => tr("Yandex"),
+    }
+}
+/// Whose numbers these are, with the way there. Yandex asks for just these words, in this language, wherever its numbers are.
+fn credit(ui: &mut Ui, w: &smooth_core::feeds::Weather, r: Rect) {
+    let yandex = ui.st.weathers.iter().any(|w| w.1.from == Origin::Yandex);
+    let mut days: Vec<&str> = vec![];
+    for o in w.whose.iter().skip(1) {
+        if !days.contains(&short_name(*o)) {
+            days.push(short_name(*o));
+        }
+    }
+    let who = format!("{} · {}", tr("Now: {}").replace("{}", short_name(w.from)), tr("then {}").replace("{}", &days.join(", ")));
     let c = ui.c;
-    let wide = ui.p.measure(&s, 11.0, 400) + 16.0;
-    // Those words may not be cut off.
-    let size = (11.0 * r.w / wide).clamp(9.5, 11.0);
-    let r = r.center(wide.min(r.w), r.h);
-    ui.center(&s, r, size, 400, c.dim);
-    ui.spot(r, &s, r.h / 2.0, Act::Url(w.from.page().into()));
+    let mut lines = vec![(who, w.from)];
+    if yandex {
+        lines.push(("Данные предоставлены сервисом Яндекс Погода".into(), Origin::Yandex));
+    }
+    for (n, (s, o)) in lines.into_iter().enumerate() {
+        let r = r.offset(0.0, n as f32 * CREDIT);
+        let wide = (ui.p.measure(&s, 11.0, 400) + 16.0).min(r.w);
+        let r = r.center(wide, r.h);
+        ui.center(&s, r, 11.0, 400, c.dim);
+        ui.spot(r, &s, r.h / 2.0, Act::Url(o.page().into()));
+    }
 }
 fn sky_name(s: smooth_core::feeds::Sky) -> &'static str {
     use smooth_core::feeds::Sky::*;

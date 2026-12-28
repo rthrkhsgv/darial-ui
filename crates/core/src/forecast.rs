@@ -2,6 +2,7 @@
 //! read in `feeds`. All of them end up as the same `Weather`.
 use crate::date::Date;
 use crate::feeds::{Sky, Weather};
+use crate::judge::{Sample, STEP};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,7 +18,8 @@ pub enum Source {
     Yandex,
 }
 /// Who answered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Origin {
     OpenMeteo,
     Yr,
@@ -184,8 +186,26 @@ pub fn yr(json: &str, now: i64, shift: impl Fn(i64) -> i64) -> Option<Weather> {
             l.3.push(symbol(&s));
         }
     }
+    let ahead = all
+        .iter()
+        .filter_map(|(t, d)| Some(Sample::new(*t, air(d)?, num(&d["instant"]["details"]["wind_speed"])? * 3.6, num(&d["next_6_hours"]["details"]["precipitation_amount"])?)))
+        .filter(|s| s.at % STEP == 0)
+        .collect();
     let days = days.into_iter().map(|(d, l, h, s)| (d, l, h, whole(&s))).collect();
-    Some(Weather { temp, feels: feels(temp, humidity.unwrap_or(60.0), wind), wind: wind * 3.6, humidity, sky: symbol(&code), day, hours, days, from: Origin::Yr, rest: None })
+    Some(Weather {
+        temp,
+        feels: feels(temp, humidity.unwrap_or(60.0), wind),
+        wind: wind * 3.6,
+        humidity,
+        sky: symbol(&code),
+        day,
+        hours,
+        days,
+        from: Origin::Yr,
+        whose: vec![],
+        ahead,
+        height: num(&v["geometry"]["coordinates"][2]),
+    })
 }
 
 /// What Yandex is asked. It is the question of its own plugin for smart homes, which the free key is made for.
@@ -235,17 +255,10 @@ pub fn yandex(json: &str) -> Option<Weather> {
         hours,
         days,
         from: Origin::Yandex,
-        rest: None,
+        whose: vec![],
+        ahead: vec![],
+        height: None,
     })
-}
-/// A source that only knows the next days is carried on by another one.
-pub fn carry_on(w: &mut Weather, more: &Weather) {
-    let Some(last) = w.days.last().map(|d| d.0) else { return };
-    let new: Vec<_> = more.days.iter().filter(|d| d.0 > last).copied().collect();
-    if !new.is_empty() {
-        w.days.extend(new);
-        w.rest = Some(more.from);
-    }
 }
 /// Only this may become a part of a request.
 pub fn looks_like_a_key(s: &str) -> bool {
@@ -299,13 +312,10 @@ mod tests {
         let j = serde_json::json!({ "data": { "serverTime": "2026-12-28T14:47:26.111484847+03:00", "weatherByPoint": {
             "now": { "condition": "LIGHT_SNOW", "daytime": "NIGHT", "feelsLike": -9, "temperature": -4, "windSpeed": 5.0, "precProbability": 0.8 },
             "forecast": { "days": [day(28, "SNOWFALL"), day(29, "OVERCAST")] } } } });
-        let mut w = yandex(&j.to_string()).unwrap();
+        let w = yandex(&j.to_string()).unwrap();
         assert_eq!((w.temp, w.feels, w.wind, w.sky, w.day, w.humidity), (-4.0, -9.0, 18.0, Sky::Snow, false, None));
         assert_eq!((w.hours.len(), w.hours[0].0, w.hours[0].3.round()), (24, 14, 35.0));
         assert_eq!(w.days, [(Date::new(2026, 12, 28), -10.0, 13.0, Sky::Snow), (Date::new(2026, 12, 29), -10.0, 13.0, Sky::Cloudy)]);
-        let more = Weather { days: (27..32).map(|d| (Date::new(2026, 12, 1).add(d - 1), 1.0, 2.0, Sky::Clear)).collect(), from: Origin::OpenMeteo, ..w.clone() };
-        carry_on(&mut w, &more);
-        assert_eq!((w.days.len(), w.days[1].2, w.days[2].0, w.rest), (4, 13.0, Date::new(2026, 12, 30), Some(Origin::OpenMeteo)));
         assert!(yandex(r#"{"errors":[{"message":"x"}],"data":null}"#).is_none() && yandex("").is_none());
         assert!(serde_json::from_str::<Value>(&question(43.02, 44.68)).unwrap()["query"].as_str().unwrap().contains("lat: 43.0200, lon: 44.6800"));
     }

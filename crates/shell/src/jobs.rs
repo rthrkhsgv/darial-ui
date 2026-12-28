@@ -57,6 +57,8 @@ pub enum Msg {
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
     Weather(crate::weather::Answer),
+    /// Who was right about it lately.
+    Judged(smooth_core::judge::Record),
     /// A new key of Yandex has been tried.
     Yandex(Result<crate::weather::Yandex, &'static str>),
     Towns(Vec<Town>),

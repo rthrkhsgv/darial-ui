@@ -69,7 +69,7 @@ Darial.UI.exe --restore    вернуть панель задач, если чт
 Свободная программа под [GNU GPL 3](LICENSE), как и сам Smooth: передавая изменённую версию, передавайте и её исходники.
 `motion`, `shapes` и `compose` — MIT или Apache 2.0.
 
-Погода: [Open-Meteo](https://open-meteo.com) и [MET Norway](https://api.met.no) (Yr), обе CC BY 4.0, и [Яндекс Погода](https://yandex.ru/pogoda) – для тех, кто введёт свой ключ. Праздники: [Nager.Date](https://date.nager.at) и [isdayoff.ru](https://isdayoff.ru).
+Погода: [Open-Meteo](https://open-meteo.com) и [MET Norway](https://api.met.no) (Yr), обе CC BY 4.0, и [Яндекс Погода](https://yandex.ru/pogoda) – для тех, кто введёт свой ключ. Замеры аэродромов: [Aviation Weather Center](https://aviationweather.gov). Праздники: [Nager.Date](https://date.nager.at) и [isdayoff.ru](https://isdayoff.ru).
 Карта: [Natural Earth](https://www.naturalearthdata.com). Названия городов: [Unicode CLDR](https://cldr.unicode.org).
 
 Курсоры Bibata Modern Classic: [Abdulkaiz Khatri](https://github.com/ful1e5/Bibata_Cursor), GPL-3.0.

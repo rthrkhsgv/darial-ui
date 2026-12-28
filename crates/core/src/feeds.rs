@@ -1,6 +1,7 @@
 //! Parsers for the few things that come from the network, and for Steam's own files.
 use crate::date::Date;
 use crate::forecast::Origin;
+use crate::judge::{Sample, STEP};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -67,8 +68,12 @@ pub struct Weather {
     /// Date, low, high, sky.
     pub days: Vec<(Date, f32, f32, Sky)>,
     pub from: Origin,
-    /// Who knows the later days.
-    pub rest: Option<Origin>,
+    /// Whose each of the days is, once they are put together.
+    pub whose: Vec<Origin>,
+    /// For holding it against what is measured later.
+    pub ahead: Vec<Sample>,
+    /// Metres above the sea.
+    pub height: Option<f32>,
 }
 
 pub fn weather(json: &str) -> Option<Weather> {
@@ -84,6 +89,19 @@ pub fn weather(json: &str) -> Option<Weather> {
         .filter(|(_, t)| t.as_str().is_some_and(|t| t >= now.get(..13).unwrap_or(now)))
         .take(24)
         .filter_map(|(i, t)| Some((t.as_str()?.get(11..13)?.parse().ok()?, f(&h["temperature_2m"][i]), sky(h["weather_code"][i].as_i64()?), f(&h["precipitation_probability"][i]))))
+        .collect();
+    // Its times are local. The rain of an hour is what fell before it.
+    let shift = v["utc_offset_seconds"].as_i64().unwrap_or(0);
+    let utc = |t: &str| Some(Date::parse(t.get(..10)?)?.days() * 86400 + t.get(11..13)?.parse::<i64>().ok()? * 3600 - shift);
+    let ahead = h["time"]
+        .as_array()?
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            let at = utc(t.as_str()?).filter(|t| t % STEP == 0)?;
+            let rain = (1..=6).map(|n| h["precipitation"][i + n].as_f64()).sum::<Option<f64>>()?;
+            Some(Sample::new(at, h["temperature_2m"][i].as_f64()? as f32, h["wind_speed_10m"][i].as_f64()? as f32, rain as f32))
+        })
         .collect();
     let d = &v["daily"];
     let days = d["time"]
@@ -102,7 +120,9 @@ pub fn weather(json: &str) -> Option<Weather> {
         hours,
         days,
         from: Origin::OpenMeteo,
-        rest: None,
+        whose: vec![],
+        ahead,
+        height: v["elevation"].as_f64().map(|h| h as f32),
     })
 }
 
@@ -167,6 +187,19 @@ mod tests {
         .unwrap();
         assert_eq!((w.sky, w.hours.len(), w.hours[0].0, w.days[0].3), (Sky::Rain, 2, 11, Sky::Storm));
         assert!(weather("{}").is_none());
+    }
+    #[test]
+    fn looks_ahead_at_the_hours_of_greenwich() {
+        let list = |f: &dyn Fn(usize) -> Value| (0..24).map(f).collect::<Vec<_>>();
+        let j = serde_json::json!({ "utc_offset_seconds": 10800, "elevation": 692.0, "current": { "time": "2026-12-28T11:15", "weather_code": 0 },
+            "hourly": { "time": list(&|n| format!("2026-12-28T{n:02}:00").into()), "temperature_2m": list(&|n| n.into()), "weather_code": list(&|_| 0.into()),
+                "wind_speed_10m": list(&|_| 7.into()), "precipitation": list(&|n| if n == 15 { 0.4.into() } else { 0.into() }) },
+            "daily": { "time": ["2026-12-28"], "weather_code": [0] } });
+        let w = weather(&j.to_string()).unwrap();
+        // 03, 09 and 15 o'clock in Vladikavkaz; after 21 there is not enough left. The rain is that between 14 and 15.
+        let midnight = Date::new(2026, 12, 28).days() * 86400;
+        assert_eq!(w.ahead.iter().map(|s| ((s.at - midnight) / 3600, s.temp, s.wet)).collect::<Vec<_>>(), [(0, 3.0, false), (6, 9.0, true), (12, 15.0, false)]);
+        assert_eq!(w.height, Some(692.0));
     }
     #[test]
     fn reads_contributions() {

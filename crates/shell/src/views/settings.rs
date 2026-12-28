@@ -527,7 +527,30 @@ fn rows(l: &mut List, p: Page) {
                 &now,
                 picks!(cfg.weather.source, weather.source; tr("Automatic") => Source::Auto, "Open-Meteo" => Source::OpenMeteo, "Yr" => Source::Yr, tr("Yandex") => Source::Yandex),
             );
-            l.note(tr("If one does not answer, another one does"));
+            l.note(tr("The panel of the weather shows what each of them says. Automatic believes whoever was right lately: what they said is held against what an airport nearby measures."));
+            if cfg.weather.town.is_some() {
+                let r = &st.record;
+                if let Some(s) = &r.station {
+                    let _ = l.row(tr("Checked against"), &format!("{}, {:.0} {}", s.name, s.km, tr("km")), 0.0);
+                    let wrong = |far: u8| {
+                        let k = if cfg.weather.units == Units::Fahrenheit { 1.8 } else { 1.0 };
+                        let all: Vec<_> = [Origin::OpenMeteo, Origin::Yr, Origin::Yandex]
+                            .into_iter()
+                            .filter_map(|o| Some(format!("{} {}°", super::widgets::short_name(o), smooth_core::i18n::decimal(format!("{:.1}", r.score(o, far)?.degrees() * k)))))
+                            .collect();
+                        if all.is_empty() {
+                            tr("Not known yet").to_string()
+                        } else {
+                            all.join(" · ")
+                        }
+                    };
+                    let _ = l.row(tr("Average error now"), &wrong(0), 0.0);
+                    let _ = l.row(tr("Average error for tomorrow"), &wrong(1), 0.0);
+                    let _ = l.row(tr("Average error for the day after"), &wrong(2), 0.0);
+                } else if r.looked != 0 {
+                    l.note(tr("There is no airport nearby to check against"));
+                }
+            }
             if st.yandex_busy {
                 let _ = l.row(tr("Asking Yandex…"), "", 0.0);
             } else if y.key {
@@ -619,7 +642,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Login codes are forgotten when Darial UI closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("Only what you switch on: weather (Open-Meteo, Yr or Yandex), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
+            l.note(tr("Only what you switch on: weather (Open-Meteo, Yr, Yandex, aviationweather.gov), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
             l.note(tr("Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them."));
             if smooth_core::release::OURS {
                 l.note(tr("GitHub is asked for new versions a few times a day. You can switch that off under About."));

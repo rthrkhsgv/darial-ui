@@ -11,6 +11,7 @@ pub mod feeds;
 pub mod forecast;
 pub mod i18n;
 pub mod ics;
+pub mod judge;
 pub mod layout;
 pub mod looks;
 pub mod matches;
