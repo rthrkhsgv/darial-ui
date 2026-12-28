@@ -873,7 +873,7 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
+                if !on && !self.soft && here(&self.shown.panel) && !stays_open_on_blur(self.panel()) {
                     self.close(false);
                 } else if !on {
                     if here(&self.shown.menu) {
@@ -2837,6 +2837,11 @@ fn media_change(prev: Option<&os::media::Track>, next: Option<&os::media::Track>
     }
 }
 
+/// Panels that behave like standalone windows and stay open when focus moves elsewhere.
+fn stays_open_on_blur(panel: Option<&What>) -> bool {
+    matches!(panel, Some(What::Settings(_) | What::Welcome(_)))
+}
+
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {
     (listening && playing).then_some(incoming)
 }
@@ -2903,5 +2908,14 @@ mod tests {
         assert!(!power_source_changed(base, Some(bat(80, true, false, false, Some(240)))));
         assert!(!power_source_changed(base, Some(bat(81, true, false, false, None))));
         assert!(!power_source_changed(None, None));
+    }
+
+    #[test]
+    fn switcher_closes_on_blur_while_settings_and_welcome_stay_open() {
+        assert!(!stays_open_on_blur(Some(&What::Switcher)));
+        assert!(!stays_open_on_blur(Some(&What::Start)));
+        assert!(!stays_open_on_blur(None));
+        assert!(stays_open_on_blur(Some(&What::Settings(Page::General))));
+        assert!(stays_open_on_blur(Some(&What::Welcome(0))));
     }
 }

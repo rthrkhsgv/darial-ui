@@ -369,6 +369,10 @@ impl App {
             // The menu was in the way of whatever is under it: this click only closed it.
             return;
         }
+        if dismisses_switcher(self.panel(), hit) {
+            self.end_switch(true);
+            return;
+        }
         let Some((slot, place)) = hit else { return };
         if slot == Slot::Sheet && place.is_none() && self.panel() == Some(&What::Overview) {
             // Beside the windows is the desktop: back to where one was.
@@ -1454,6 +1458,11 @@ fn answer(open: Option<(&What, isize)>, key: &What, here: isize, any: bool) -> A
     }
 }
 
+/// Clicking outside the switcher sheet cancels it without switching windows.
+fn dismisses_switcher(panel: Option<&What>, hit: Option<(Slot, Option<Place>)>) -> bool {
+    panel == Some(&What::Switcher) && !matches!(hit, Some((Slot::Sheet, _)))
+}
+
 fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
     match *origin {
         Some(start) if (at.0 - start.0).abs().max((at.1 - start.1).abs()) <= 4 => false,
@@ -1499,5 +1508,15 @@ mod tests {
         assert!(pointer_moved(&mut origin, (505, 300)));
         assert_eq!(origin, None);
         assert!(pointer_moved(&mut origin, (500, 300)));
+    }
+
+    #[test]
+    fn clicking_outside_switcher_dismisses_it() {
+        assert!(dismisses_switcher(Some(&What::Switcher), None));
+        assert!(dismisses_switcher(Some(&What::Switcher), Some((Slot::Bar(Island::Apps), Some(Place::Chrome(0))))));
+        assert!(!dismisses_switcher(Some(&What::Switcher), Some((Slot::Sheet, Some(Place::Chrome(0))))));
+        assert!(!dismisses_switcher(Some(&What::Switcher), Some((Slot::Sheet, None))));
+        assert!(!dismisses_switcher(Some(&What::Start), None));
+        assert!(!dismisses_switcher(None, None));
     }
 }

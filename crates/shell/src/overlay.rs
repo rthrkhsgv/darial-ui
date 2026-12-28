@@ -188,6 +188,8 @@ pub struct Overlay {
     kept_off: bool,
     /// Pixels at the right end of that edge which are left to the buttons of a window.
     spared: i32,
+    /// Catch clicks across the whole monitor while a modal overlay (e.g. the switcher) is open.
+    catch_outside: bool,
     hide_at: Option<Instant>,
 }
 
@@ -252,6 +254,7 @@ impl Overlay {
             unseen: false,
             kept_off: false,
             spared: 0,
+            catch_outside: false,
             hide_at: None,
         };
         win::visible(show, true);
@@ -495,6 +498,10 @@ impl Overlay {
         if self.cargo.is_none() {
             self.pictures(st, motion);
         }
+        let catch = shown.panel.as_ref().is_some_and(|p| p.what == What::Switcher);
+        if std::mem::replace(&mut self.catch_outside, catch) != catch && catch {
+            win::raise(self.input);
+        }
         self.mask(st);
         Ok(())
     }
@@ -662,20 +669,24 @@ impl Overlay {
     fn mask(&mut self, st: &State) {
         let k = self.scale;
         let mut v: Vec<_> = vec![];
-        if self.side != Side::Here && !self.kept_off {
-            // A thread at the edge brings the bar back.
-            let strip = self.strip();
-            let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
-            v.push((0, y, self.m.w - self.spared, y + strip, 0));
-        }
-        let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(st, b.0, b.1.rect)).collect();
-        for r in resting {
-            let r = px(r, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
-        }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
-            let r = px(s.rect, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
+        if self.catch_outside {
+            v.push((0, 0, self.m.w, self.m.h, 0));
+        } else {
+            if self.side != Side::Here && !self.kept_off {
+                // A thread at the edge brings the bar back.
+                let strip = self.strip();
+                let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
+                v.push((0, y, self.m.w - self.spared, y + strip, 0));
+            }
+            let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(st, b.0, b.1.rect)).collect();
+            for r in resting {
+                let r = px(r, k);
+                v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
+            }
+            for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
+                let r = px(s.rect, k);
+                v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
+            }
         }
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
