@@ -6,6 +6,7 @@ pub mod charge;
 pub mod codes;
 pub mod config;
 pub mod date;
+pub mod drag_hover;
 pub mod edit;
 pub mod feeds;
 pub mod forecast;
