@@ -795,13 +795,17 @@ impl Page {
             None => Ok(()),
         }
     }
-    /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
-    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {
-        let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));
-        match self.body.as_mut().filter(|b| b.limit() > 0.0) {
-            Some(b) => b.go(cx, w, b.scroll + by, spring).map(|_| true),
-            None => Ok(false),
-        }
+    /// The pointer may be anywhere on the page. Keep fractional travel in the body;
+    /// only round when positioning the actual visual on the monitor.
+    pub fn scroll(&mut self, cx: &Cx, w: &What, turn: crate::win::Wheel) -> Result<bool> {
+        let Some(b) = self.body.as_mut().filter(|b| b.limit() > 0.0) else { return Ok(false) };
+        let before = b.scroll;
+        let by = turn.distance(crate::win::wheel_lines(), b.area.h);
+        // The touchpad driver already supplies momentum. Chasing every sample with a
+        // new spring makes the content trail the pointer and move after a reversal.
+        let spring = cx.motion.follow().filter(|_| !turn.precise).map(|s| Spring::new(s.omega, 1.0));
+        b.go(cx, w, before + by, spring)?;
+        Ok(b.scroll != before)
     }
 
     fn leave(&self, time: Duration) -> Result<()> {

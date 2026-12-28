@@ -12,6 +12,7 @@ use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMDT_TOUCHPAD, INPUT_MESSAGE_SOURCE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +41,7 @@ pub enum Ev {
     Release(isize, Button, i32, i32),
     /// The mouse was taken away in the middle of a drag.
     Lost,
-    Wheel(isize, i32, i32, i32),
+    Wheel(isize, Wheel, i32, i32),
     Key(u16),
     Char(char),
     Ime(Ime),
@@ -81,12 +82,45 @@ pub enum Call {
     Weather = 4,
 }
 
+/// Keep the source of a scroll even when a burst of small deltas adds up to a whole notch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wheel {
+    pub delta: i32,
+    pub precise: bool,
+}
+
+impl Wheel {
+    fn new(delta: i32, touchpad: bool) -> Self {
+        // Windows can also label a precision touchpad as a mouse.
+        Self { delta, precise: touchpad || delta % WHEEL_DELTA as i32 != 0 }
+    }
+
+    pub fn distance(self, lines: u32, viewport: f32) -> f32 {
+        // Logical units per line. Windows asks for u32::MAX for "one screen at a time".
+        let notch = (lines as f32 * 24.0).min(viewport);
+        -(self.delta as f32) * notch / WHEEL_DELTA as f32
+    }
+}
+
+pub fn wheel_lines() -> u32 {
+    if let Some(n) = WHEEL_LINES.get() {
+        return n;
+    }
+    let mut n = 3u32;
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, Some(&mut n as *mut _ as _), Default::default());
+    }
+    WHEEL_LINES.set(Some(n));
+    n
+}
+
 thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
     static TEXT_CURSOR: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
+    static WHEEL_LINES: Cell<Option<u32>> = const { Cell::new(None) };
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
 }
 
@@ -94,15 +128,26 @@ pub const WAKE: u32 = WM_APP + 1;
 /// Callback of the reserved strips.
 pub const STRIP: u32 = WM_APP + 2;
 
-pub fn push(e: Ev) {
-    QUEUE.with_borrow_mut(|q| {
-        if let (Ev::Move(a, ..), Some(Ev::Move(b, ..))) = (&e, q.back()) {
-            if a == b {
-                q.pop_back();
-            }
+fn enqueue(q: &mut VecDeque<Ev>, e: Ev) {
+    // One compositor update per queued burst. Keep reversals separate so that scrolling
+    // back from a clamped edge responds immediately, even inside one message batch.
+    if let (Ev::Wheel(h, turn, x, y), Some(Ev::Wheel(prev, last, px, py))) = (&e, q.back_mut()) {
+        if (*h, *x, *y) == (*prev, *px, *py) && last.delta.signum() == turn.delta.signum() {
+            last.delta = last.delta.saturating_add(turn.delta);
+            last.precise |= turn.precise;
+            return;
         }
-        q.push_back(e);
-    });
+    }
+    if let (Ev::Move(a, ..), Some(Ev::Move(b, ..))) = (&e, q.back()) {
+        if a == b {
+            q.pop_back();
+        }
+    }
+    q.push_back(e);
+}
+
+pub fn push(e: Ev) {
+    QUEUE.with_borrow_mut(|q| enqueue(q, e));
     // Many messages are sent, not posted, and `GetMessageW` handles those without returning. A
     // posted one makes it return, so that the event is not left until something else happens.
     if !CALLED.replace(true) {
@@ -183,7 +228,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_CAPTURECHANGED => push(Ev::Lost),
             WM_MOUSEWHEEL => {
-                push(Ev::Wheel(me, (w.0 >> 16) as i16 as i32, x, y));
+                let mut source = INPUT_MESSAGE_SOURCE::default();
+                let touchpad = GetCurrentInputMessageSource(&mut source).is_ok() && source.deviceType == IMDT_TOUCHPAD;
+                push(Ev::Wheel(me, Wheel::new((w.0 >> 16) as i16 as i32, touchpad), x, y));
             }
             WM_SETCURSOR => {
                 if let Ok(c) = LoadCursorW(None, if TEXT_CURSOR.get() { IDC_IBEAM } else { IDC_ARROW }) {
@@ -248,7 +295,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return DefWindowProcW(h, m, w, l);
             }
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
-            WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
+            WM_SETTINGCHANGE => {
+                WHEEL_LINES.set(None);
+                push(Ev::Settings(w.0 as u32));
+            }
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
             WM_POWERBROADCAST => match w.0 as u32 {
                 PBT_APMRESUMEAUTOMATIC => push(Ev::Resumed),
@@ -533,5 +583,39 @@ mod tests {
         assert_eq!(utf16_to_char_offset("a😀b", 3), 2);
         assert_eq!(utf16_to_char_offset("a😀b", 4), 3);
         assert_eq!(utf16_to_char_offset("a😀b", 99), 3);
+    }
+}
+
+#[cfg(test)]
+mod wheel_tests {
+    use super::*;
+
+    #[test]
+    fn precision_packets_keep_fractional_travel_and_reversals() {
+        let mut q = VecDeque::new();
+        let fine = Wheel::new(-1, false);
+        for _ in 0..120 {
+            enqueue(&mut q, Ev::Wheel(1, fine, 20, 30));
+        }
+        enqueue(&mut q, Ev::Wheel(1, Wheel::new(1, false), 20, 30));
+        enqueue(&mut q, Ev::Wheel(2, Wheel::new(1, false), 20, 30));
+        assert_eq!(q.len(), 3);
+        let Some(Ev::Wheel(_, batch, ..)) = q.pop_front() else { panic!() };
+        assert!(batch.precise);
+        assert!(fine.distance(3, 600.0) > 0.0 && fine.distance(3, 600.0) < 1.0);
+        let total = fine.distance(3, 600.0) * 120.0;
+        assert!((batch.distance(3, 600.0) - total).abs() < 0.001);
+        assert_eq!(batch.distance(3, 600.0), -Wheel::new(120, false).distance(3, 600.0));
+    }
+
+    #[test]
+    fn system_scroll_preferences_respect_page_size_and_zero_lines() {
+        let notch = Wheel::new(120, false);
+        assert!(!notch.precise);
+        assert!(Wheel::new(120, true).precise);
+        assert_eq!(notch.distance(0, 500.0), 0.0);
+        assert_eq!(notch.distance(u32::MAX, 500.0), -500.0);
+        assert_eq!(notch.distance(100, 350.0), -350.0);
+        assert_eq!(Wheel::new(-60, true).distance(u32::MAX, 500.0), 250.0);
     }
 }
