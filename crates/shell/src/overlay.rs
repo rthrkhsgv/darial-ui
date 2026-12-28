@@ -22,6 +22,14 @@ use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
 
+/// The three buttons of a window together, in pixels at 100 % scaling.
+const BUTTONS: f32 = 138.0;
+
+/// Pixels those buttons take on a screen. They follow its scaling, not the size chosen for the bar.
+fn buttons(scale: f32, width: i32) -> i32 {
+    ((BUTTONS * scale).round() as i32).min(width)
+}
+
 /// Something open on a screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
@@ -178,6 +186,8 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    /// Pixels at the right end of that edge which are left to the buttons of a window.
+    spared: i32,
     hide_at: Option<Instant>,
 }
 
@@ -241,6 +251,7 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: false,
+            spared: 0,
             hide_at: None,
         };
         win::visible(show, true);
@@ -642,15 +653,20 @@ impl Overlay {
         [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
     }
 
+    /// How thick the part of a hidden bar is that waits for the pointer.
+    fn strip(&self) -> i32 {
+        (2.0 * self.scale).round().max(2.0) as i32
+    }
+
     /// Take clicks exactly where there is glass.
     fn mask(&mut self, st: &State) {
         let k = self.scale;
         let mut v: Vec<_> = vec![];
         if self.side != Side::Here && !self.kept_off {
             // A thread at the edge brings the bar back.
-            let strip = (2.0 * k).round().max(2.0) as i32;
+            let strip = self.strip();
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
-            v.push((0, y, self.m.w, y + strip, 0));
+            v.push((0, y, self.m.w - self.spared, y + strip, 0));
         }
         let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(st, b.0, b.1.rect)).collect();
         for r in resting {
@@ -849,6 +865,22 @@ impl Overlay {
         if std::mem::replace(&mut self.kept_off, on) != on {
             self.mask(st);
         }
+    }
+    /// The part of the strip at the top that lies over the buttons of a window in the right corner.
+    pub fn corner(&self) -> (i32, i32, i32, i32) {
+        let (m, w) = (&self.m, buttons(self.m.scale, self.m.w));
+        (m.x + m.w - w, m.y, m.x + m.w, m.y + self.strip())
+    }
+    /// Leave that corner to the window there, so its buttons can be pointed at and clicked.
+    pub fn spare(&mut self, st: &State, on: bool) {
+        let w = if on { buttons(self.m.scale, self.m.w) } else { 0 };
+        if std::mem::replace(&mut self.spared, w) != w {
+            self.mask(st);
+        }
+    }
+    /// Is this place along the desktop in a corner that was left? A bar that is out has all of its edge.
+    pub fn spares(&self, x: i32) -> bool {
+        self.side != Side::Here && x >= self.m.x + self.m.w - self.spared
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {
@@ -1062,6 +1094,11 @@ fn plan_thumbs(list: &[(isize, Rect)], shown: bool, pending_at: Option<Instant>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_buttons_of_a_window_follow_the_scaling_of_its_screen() {
+        assert_eq!([1.0, 1.25, 1.5, 2.0].map(|k| buttons(k, 3840)), [138, 173, 207, 276]);
+        assert_eq!(buttons(2.0, 200), 200);
+    }
     #[test]
     fn refreshes_do_not_starve_pending_window_previews() {
         let t0 = Instant::now();

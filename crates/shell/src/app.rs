@@ -703,6 +703,8 @@ impl App {
                 }
             }
             Tick::Reveal => {
+                // A window may have come into the corner by now.
+                self.look_around();
                 if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
                     self.look_around();
@@ -1684,7 +1686,8 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        // A hidden bar at the top has to hear of the window in front being maximised, to leave it its buttons.
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.hide == Hide::Always && c.bar.edge == Edge::Top, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -1877,6 +1880,13 @@ impl App {
             }
             self.dirty |= topic::CLOCK;
         }
+        let top = self.st.cfg.bar.edge == Edge::Top && self.st.cfg.bar.hide != Hide::Never;
+        for s in &mut self.screens {
+            let corner = s.corner();
+            let there = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, corner);
+            let on = top && self.st.wins.iter().any(there);
+            s.spare(&self.st, on);
+        }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
@@ -1987,7 +1997,7 @@ impl App {
         (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
     }
     pub fn at_edge(&self, s: &Overlay) -> bool {
-        self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
+        self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0)) && !s.spares(self.pointer().0)
     }
     fn near(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
