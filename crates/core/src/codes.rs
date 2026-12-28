@@ -164,7 +164,13 @@ pub fn find(text: &str) -> Option<String> {
         like_a_year(t) && !said_to_be(&part(&bytes[..at]), &after) && !said_after(&after)
     };
     cands.extend(toks.iter().filter(|t| !t.2 && plausible(&t.1) && !year(t.0, &t.1)).map(|t| (t.0, t.1.clone())));
-    cands.into_iter().min_by_key(|(at, c)| (c.len() != 6, (*at as i64 - hint_at as i64).abs())).map(|c| c.1)
+    // Two as near as each other: the one right behind the word is meant, as in "No 771204, code 482913".
+    let named = |at: usize| {
+        let before: String = bytes[..at].iter().flat_map(|c| small(*c)).collect();
+        let before = before.trim_end_matches([' ', ':', '：']);
+        NAMES.iter().any(|n| before.ends_with(n))
+    };
+    cands.into_iter().min_by_key(|(at, c)| (c.len() != 6, !named(*at), (*at as i64 - hint_at as i64).abs())).map(|c| c.1)
 }
 
 #[cfg(test)]

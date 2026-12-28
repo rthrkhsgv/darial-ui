@@ -1032,7 +1032,7 @@ mod tests {
         use windows::Win32::System::WinRT::*;
         let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
         let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
-        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         for (hwnd, minimized) in [(1, false), (2, true)] {
             st.owner.insert(hwnd, "Notes".into());
             st.wins.push(Win { hwnd, title: "Notes".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized, monitor: 1 });

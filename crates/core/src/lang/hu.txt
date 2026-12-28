@@ -173,7 +173,6 @@ Power settings = Energiabeállítások
 Connected = Csatlakozva
 Connect = Csatlakozás
 Password = Jelszó
-Paired = Párosítva
 Play through = Lejátszás itt:
 Apps = Alkalmazások
 Nothing is playing = Semmi nem játszik

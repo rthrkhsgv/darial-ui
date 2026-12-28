@@ -694,6 +694,21 @@ impl State {
             Clock::H12 => false,
         }
     }
+    /// The time now, with seconds for those who want them.
+    pub fn time(&self) -> String {
+        self.time_of(self.now)
+    }
+    /// The widest it can get, so the island does not twitch.
+    pub fn widest_time(&self) -> String {
+        self.time_of(20 * 3600)
+    }
+    fn time_of(&self, secs: i64) -> String {
+        if self.cfg.general.seconds {
+            smooth_core::date::clock_with_seconds(secs, self.h24())
+        } else {
+            self.clock(smooth_core::date::minutes(secs))
+        }
+    }
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
     }

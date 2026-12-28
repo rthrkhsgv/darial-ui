@@ -173,7 +173,6 @@ Power settings = Nastavení napájení
 Connected = Připojeno
 Connect = Připojit
 Password = Heslo
-Paired = Spárované
 Play through = Přehrávat přes
 Apps = Aplikace
 Nothing is playing = Nic nehraje

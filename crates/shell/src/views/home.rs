@@ -3,7 +3,7 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::date::{countdown, minutes, part, Part};
+use smooth_core::date::{countdown, part, Part};
 use smooth_core::i18n::{capital, long_date, tr, weekday_short};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
@@ -86,8 +86,9 @@ pub fn draw(ui: &mut Ui) {
         ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
         head.cut_right(8.0);
     }
-    let time = st.clock(minutes(st.now));
-    let w = ui.p.measure(&time, 30.0, 600) + 6.0;
+    let time = st.time();
+    // Digits differ in width, and the greeting next to it should stand still.
+    let w = ui.p.measure(&time, 30.0, 600).max(if st.cfg.general.seconds { ui.p.measure(&st.widest_time(), 30.0, 600) } else { 0.0 }) + 6.0;
     ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
     head.cut_right(10.0);
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
@@ -462,13 +463,13 @@ mod tests {
     use super::*;
     #[test]
     fn the_list_grows_with_what_is_in_it() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         let on = |h: f32| Ctx { apps: 0, monitor: 0, w: 1920.0, h };
         let height = |st: &State, h: f32| (list_height(st, on(h)), size(st, on(h)).1);
         let few = height(&st, 1080.0);
         assert_eq!(few.0, LIST);
-        st.notes = (0..5).map(|id| smooth_platform::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, link: None }).collect();
+        st.notes = (0..5).map(|id| smooth_platform::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, link: None, source: None }).collect();
         let five = height(&st, 1080.0);
         assert_eq!(five.0, 5.0 * row_height(Tab::Notes) + 34.0);
         assert_eq!(five.1 - few.1, five.0 - few.0);

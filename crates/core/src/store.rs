@@ -235,6 +235,7 @@ mod tests {
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(p.with_extension("bad"));
     }
+    #[cfg(windows)]
     #[test]
     fn a_busy_file_is_not_replaced() {
         use std::os::windows::fs::OpenOptionsExt;
@@ -341,7 +342,6 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(files, 1);
     }
-    #[test]
     fn utf16(units: &[u16]) -> Vec<u8> {
         let mut bytes = vec![0xff, 0xfe];
         bytes.extend(units.iter().flat_map(|u| u.to_le_bytes()));

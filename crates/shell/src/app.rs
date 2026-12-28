@@ -45,6 +45,8 @@ pub enum Tick {
     /// Which keyboard layout is it now?
     Layout,
     Second,
+    /// The seconds of the clock on the bar.
+    Clock,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -603,6 +605,12 @@ impl App {
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
+        if self.st.cfg.general.seconds && (home || bar) {
+            // Right after the second has changed.
+            self.after(Tick::Clock, 1005 - util::millis() as u64);
+        } else {
+            self.cancel(Tick::Clock);
+        }
         // When does what the pill shows run out?
         let now = Instant::now();
         let ends = [self.st.volume_until, self.st.media_until, self.st.media_icon, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
@@ -644,6 +652,10 @@ impl App {
                 self.power();
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
+            }
+            Tick::Clock => {
+                self.st.now = util::local_now();
+                self.dirty |= topic::SECONDS;
             }
             Tick::Layout => self.layout(),
             Tick::Second => {

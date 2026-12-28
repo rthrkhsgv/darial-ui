@@ -60,6 +60,10 @@ pub fn to_local(utc: i64) -> i64 {
         ((out.dwHighDateTime as u64) << 32 | out.dwLowDateTime as u64) as i64 / 10_000_000 - EPOCH
     }
 }
+/// How far the second has gone, in milliseconds.
+pub fn millis() -> u32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis())
+}
 pub fn local_now() -> i64 {
     to_local(now())
 }

@@ -173,6 +173,8 @@ pub struct General {
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
     pub clock: Clock,
+    /// 14:32:05 on the bar and in the home panel.
+    pub seconds: bool,
     pub week_starts_monday: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
@@ -457,6 +459,7 @@ impl Default for General {
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
+            seconds: false,
             week_starts_monday: true,
             welcomed: false,
             // Своя сборка: официальное обновление заменило бы её вместе с нашими правками.

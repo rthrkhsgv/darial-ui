@@ -172,7 +172,6 @@ Power settings = Impostazioni alimentazione
 Connected = Connesso
 Connect = Connetti
 Password = Password
-Paired = Associato
 Play through = Riproduci tramite
 Apps = App
 Nothing is playing = Nulla in riproduzione

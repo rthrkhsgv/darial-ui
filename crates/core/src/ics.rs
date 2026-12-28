@@ -483,9 +483,9 @@ mod tests {
     #[test]
     fn an_unbalanced_alarm_does_not_hide_the_next_event() {
         for alarm in ["BEGIN:VALARM", "END:VALARM"] {
-            let first = format!("BEGIN:VEVENT\\n{alarm}\\nEND:VEVENT");
-            let next = "BEGIN:VEVENT\\nSUMMARY:Lunch\\nDTSTART:20261224T120000\\nEND:VEVENT";
-            let r = list(&format!("{first}\\n{next}"), Date::new(2026, 12, 24), 1);
+            let first = format!("BEGIN:VEVENT\n{alarm}\nEND:VEVENT");
+            let next = "BEGIN:VEVENT\nSUMMARY:Lunch\nDTSTART:20261224T120000\nEND:VEVENT";
+            let r = list(&format!("{first}\n{next}"), Date::new(2026, 12, 24), 1);
             assert_eq!(r, [("Lunch".to_string(), "2026-12-24 12:00".to_string())]);
         }
     }

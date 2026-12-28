@@ -221,23 +221,23 @@ mod tests {
     fn keeps_the_website_apart_from_the_message() {
         let of =
             |site: &str| format!(r#"<toast><visual><binding template="ToastGeneric"><text>Instagram</text><text>Yoo</text><text placement="Attribution">{site}</text></binding></visual></toast>"#);
-        assert_eq!(lines(&of("www.instagram.com")), ["Instagram", "Yoo"]);
+        assert_eq!(lines(&of("www.instagram.com"), &[]), ["Instagram", "Yoo"]);
         assert_eq!(source(&of("www.instagram.com")).as_deref(), Some("instagram.com"));
         assert_eq!(source(&of("example.com:8080")).as_deref(), Some("example.com:8080"));
         assert_eq!(source(&of("")), None);
         // Other programs name a source this way too.
         let sms = "<text placement = 'Attribution'>Via SMS</text><text>a</text>";
-        assert_eq!((lines(sms), source(sms).as_deref()), (vec!["a".to_string()], Some("Via SMS")));
-        assert_eq!(lines(r#"<text hint-placement="attribution">a</text><text placement="">b</text>"#), ["a", "b"]);
+        assert_eq!((lines(sms, &[]), source(sms).as_deref()), (vec!["a".to_string()], Some("Via SMS")));
+        assert_eq!(lines(r#"<text hint-placement="attribution">a</text><text placement="">b</text>"#, &[]), ["a", "b"]);
         // What a website writes itself is no source.
         assert_eq!(source("<toast><visual><text>a</text><text>placement=\"attribution\"</text></visual></toast>"), None);
     }
     #[test]
     fn literal_tags_do_not_end_a_notification() {
         let xml = "<visual><text>A &amp; <![CDATA[</text> &amp; </visual>]]> B</text><text>Next</text></visual><text>Action</text>";
-        assert_eq!(lines(xml), ["A & </text> &amp; </visual> B", "Next"]);
-        assert_eq!(lines("<text>One<!-- two --> three</text>"), ["One three"]);
-        assert!(lines("<text><![CDATA[unfinished</text>").is_empty());
+        assert_eq!(lines(xml, &[]), ["A & </text> &amp; </visual> B", "Next"]);
+        assert_eq!(lines("<text>One<!-- two --> three</text>", &[]), ["One three"]);
+        assert!(lines("<text><![CDATA[unfinished</text>", &[]).is_empty());
     }
     #[test]
     fn puts_the_values_in() {

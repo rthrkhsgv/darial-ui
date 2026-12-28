@@ -31,8 +31,6 @@ pub struct Bluetooth {
     pub battery: Option<u8>,
     /// Bluetooth address of the remote device, used to connect and disconnect.
     pub addr: u64,
-    /// What the device is for, such as `mic, audio` or `input`.
-    pub usage: String,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
@@ -306,40 +304,6 @@ fn bt_addr(id: &str) -> Option<u64> {
     (hex.len() == 12).then(|| u64::from_str_radix(&hex, 16).ok()).flatten()
 }
 
-/// Friendly names and roles of Bluetooth audio endpoints (`audio` for output, `mic` for input).
-fn audio_roles() -> Vec<(String, &'static str)> {
-    use windows::Win32::Media::Audio::*;
-    use windows::Win32::System::Com::StructuredStorage::*;
-    use windows::Win32::System::Com::*;
-    const FRIENDLY: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
-    let mut out = vec![];
-    unsafe {
-        let Ok(enumerator): Result<IMMDeviceEnumerator> = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return out };
-        for (flow, role) in [(eRender, "audio"), (eCapture, "mic")] {
-            let Ok(endpoints) = enumerator.EnumAudioEndpoints(flow, DEVICE_STATE(DEVICE_STATEMASK_ALL)) else { continue };
-            for i in 0..endpoints.GetCount().unwrap_or(0) {
-                let Ok(endpoint) = endpoints.Item(i) else { continue };
-                let Ok(topology) = endpoint.Activate::<IDeviceTopology>(CLSCTX_ALL, None) else { continue };
-                let bt = (0..topology.GetConnectorCount().unwrap_or(0)).any(|c| {
-                    let Ok(other) = topology.GetConnector(c).and_then(|k| k.GetConnectedTo()) else { return false };
-                    let Ok(part) = other.cast::<IPart>() else { return false };
-                    let Ok(filter) = part.GetTopologyObject() else { return false };
-                    filter.GetDeviceId().map(|id| id.to_string().unwrap_or_default().to_lowercase().contains("bth")).unwrap_or(false)
-                });
-                if !bt {
-                    continue;
-                }
-                let Ok(store) = endpoint.OpenPropertyStore(STGM_READ) else { continue };
-                let Ok(value) = store.GetValue(&FRIENDLY) else { continue };
-                if let Ok(name) = PropVariantToStringAlloc(&value) {
-                    out.push((name.to_string().unwrap_or_default(), role));
-                }
-            }
-        }
-    }
-    out
-}
-
 fn paired() -> Vec<Bluetooth> {
     const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
@@ -351,13 +315,7 @@ fn paired() -> Vec<Bluetooth> {
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
                 let id = d.Id().ok()?.to_string();
-                let major = BluetoothDevice::FromIdAsync(&HSTRING::from(&id)).ok().and_then(|a| a.join().ok()).and_then(|b| b.ClassOfDevice().ok()).and_then(|c| c.MajorClass().ok());
-                let usage = match major {
-                    Some(BluetoothMajorClass::AudioVideo) => "audio",
-                    Some(BluetoothMajorClass::Peripheral) => "input",
-                    _ => "",
-                };
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None, addr: bt_addr(&id).unwrap_or(0), usage: usage.into() })
+                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None, addr: bt_addr(&id).unwrap_or(0) })
             })
             .collect())
     };
@@ -385,22 +343,6 @@ fn paired() -> Vec<Bluetooth> {
             if let Some(d) = out.iter_mut().find(|d| d.connected && name.starts_with(&d.name)) {
                 d.battery = Some(v.min(100));
             }
-        }
-    }
-    let roles = audio_roles();
-    for d in &mut out {
-        let name = d.name.to_lowercase();
-        let mic = roles.iter().any(|(ep, r)| *r == "mic" && ep.to_lowercase().contains(&name));
-        let audio = roles.iter().any(|(ep, r)| *r == "audio" && ep.to_lowercase().contains(&name));
-        if mic || audio {
-            d.usage = if mic && audio {
-                "mic, audio"
-            } else if mic {
-                "mic"
-            } else {
-                "audio"
-            }
-            .into();
         }
     }
     out.retain(|d| !d.name.is_empty());
