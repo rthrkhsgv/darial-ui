@@ -317,12 +317,64 @@ fn icons_window() -> Option<HWND> {
 /// Обычные значки прячутся, но не трогаются: настройка Windows остаётся прежней.
 pub fn windows_icons(on: bool) {
     if let Some(h) = icons_window() {
+        // Сам человек мог попросить Windows не показывать значки.
+        let mut off = 0u32;
+        let mut n = 4u32;
         unsafe {
-            if IsWindowVisible(h).as_bool() != on {
-                let _ = ShowWindow(h, if on { SW_SHOWNA } else { SW_HIDE });
-            }
+            let _ = RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"), w!("HideIcons"), RRF_RT_REG_DWORD, None, Some(&mut off as *mut _ as _), Some(&mut n));
+        }
+        if on {
+            bare(h, false);
+            show(h, off != 1);
+        } else {
+            // Скрытому окну Проводник не может сдать новую папку и отвечает ошибкой 16389. Поэтому окно остаётся
+            // на месте и работает, только от него ничего не видно.
+            let done = bare(h, true);
+            show(h, done);
         }
     }
+}
+fn show(h: HWND, on: bool) {
+    unsafe {
+        if (GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE.0 != 0) != on {
+            let _ = ShowWindow(h, if on { SW_SHOWNA } else { SW_HIDE });
+        }
+    }
+}
+/// Оставить от окна пустое место или вернуть ему всю площадь. Получилось ли.
+fn bare(h: HWND, on: bool) -> bool {
+    unsafe {
+        let probe = CreateRectRgn(0, 0, 0, 0);
+        let is = GetWindowRgn(h, probe) != RGN_ERROR;
+        let _ = DeleteObject(probe.into());
+        if is == on {
+            return true;
+        }
+        // Дальше эта область принадлежит Windows.
+        let none = on.then(|| CreateRectRgn(0, 0, 0, 0));
+        let ok = SetWindowRgn(h, none, true) != 0;
+        if let (false, Some(r)) = (ok, none) {
+            let _ = DeleteObject(r.into());
+        }
+        ok
+    }
+}
+/// Проводник предлагает назвать новую папку в своём списке, а его не видно. Забрать это у него: сказать, предлагал ли.
+pub fn take_naming() -> bool {
+    const EDIT: u32 = 0x1000 + 24;
+    const CANCEL: u32 = 0x1000 + 179;
+    let Some(h) = icons_window() else { return false };
+    let ask = |m: u32| {
+        let mut out = 0usize;
+        unsafe { SendMessageTimeoutW(h, m, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 500, Some(&mut out)) };
+        out
+    };
+    let e = HWND(ask(EDIT) as _);
+    if e.is_invalid() || !unsafe { IsWindow(Some(e)) }.as_bool() {
+        return false;
+    }
+    ask(CANCEL);
+    true
 }
 pub fn start_guard() {
     if let Ok(e) = std::env::current_exe() {
@@ -343,16 +395,66 @@ pub fn guard(pid: u32) {
     }
 }
 
+/// Рабочий стол, каким его держит Проводник.
+fn view() -> Result<IFolderView> {
+    use windows::Win32::System::Variant::VARIANT;
+    unsafe {
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL)?;
+        let mut h = 0;
+        let d = all.FindWindowSW(&VARIANT::from(0i32), &VARIANT::default(), SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH)?;
+        let b: IShellBrowser = d.cast::<IServiceProvider>()?.QueryService(&SID_STopLevelBrowser)?;
+        b.QueryActiveShellView()?.cast()
+    }
+}
+/// Попросить Проводник открыть для этих вещей своё меню, каким оно бывает в Windows 11. Самим его не нарисовать.
+pub fn menu(ids: &[Id], at: POINT) -> bool {
+    let Some(list) = icons_window() else { return false };
+    let ask = || -> Result<()> {
+        unsafe {
+            let v = view()?;
+            for (n, id) in ids.iter().enumerate() {
+                let how = SVSI_SELECT.0 | SVSI_NOTAKEFOCUS.0 | if n == 0 { SVSI_DESELECTOTHERS.0 | SVSI_FOCUSED.0 } else { 0 };
+                v.SelectAndPositionItems(1, &id.get(), None, how as u32)?;
+            }
+            let host = GetParent(list)?;
+            let mut pid = 0;
+            GetWindowThreadProcessId(host, Some(&mut pid));
+            let _ = AllowSetForegroundWindow(pid);
+            let _ = SetForegroundWindow(GetAncestor(host, GA_ROOT));
+            let at = (at.y as u16 as u32) << 16 | at.x as u16 as u32;
+            PostMessageW(Some(host), WM_CONTEXTMENU, WPARAM(list.0 as usize), LPARAM(at as i32 as isize))
+        }
+    };
+    !ids.is_empty() && ask().is_ok()
+}
+/// Открыто ли сейчас меню Проводника, новое или старое.
+pub fn menu_open() -> bool {
+    struct Look(u32, bool);
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let look = &mut *(l.0 as *mut Look);
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == look.0 && IsWindowVisible(h).as_bool() && matches!(class_of(h).as_str(), "#32768" | "Microsoft.UI.Content.PopupWindowSiteBridge" | "Xaml_WindowedPopupClass") {
+                look.1 = true;
+            }
+            (!look.1).into()
+        }
+    }
+    let Some(list) = icons_window() else { return false };
+    let mut look = Look(0, false);
+    unsafe {
+        GetWindowThreadProcessId(list, Some(&mut look.0));
+        let _ = EnumWindows(Some(each), LPARAM(&mut look as *mut _ as isize));
+    }
+    look.1
+}
+
 /// Где значки стояли у самой Windows: чтобы ничего не искать заново.
 pub fn old_places(f: &IShellFolder, items: &[Item]) -> Vec<Option<(i32, i32)>> {
     let read = || -> Result<Vec<Option<(i32, i32)>>> {
         unsafe {
-            use windows::Win32::System::Variant::VARIANT;
-            let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL)?;
-            let mut h = 0;
-            let d = all.FindWindowSW(&VARIANT::from(0i32), &VARIANT::default(), SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH)?;
-            let b: IShellBrowser = d.cast::<IServiceProvider>()?.QueryService(&SID_STopLevelBrowser)?;
-            let v: IFolderView = b.QueryActiveShellView()?.cast()?;
+            let v = view()?;
             let own = icons_window();
             let _ = f;
             Ok(items
@@ -409,4 +511,26 @@ pub fn desktop_under(at: POINT) -> bool {
         let _ = EnumWindows(Some(each), LPARAM(&mut look as *mut _ as isize));
     }
     look.found.is_none_or(is_desktop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn icons_that_are_not_seen_still_work() {
+        unsafe {
+            let h = CreateWindowExW(Default::default(), w!("STATIC"), None, WS_POPUP | WS_VISIBLE, 0, 0, 50, 50, None, None, None, None).unwrap();
+            for _ in 0..2 {
+                assert!(bare(h, true) && IsWindowVisible(h).as_bool());
+                let r = CreateRectRgn(0, 0, 9, 9);
+                assert!(GetWindowRgn(h, r) != RGN_ERROR && !PtInRegion(r, 5, 5).as_bool());
+                let _ = DeleteObject(r.into());
+            }
+            assert!(bare(h, false) && bare(h, false));
+            let r = CreateRectRgn(0, 0, 0, 0);
+            assert_eq!(GetWindowRgn(h, r), RGN_ERROR);
+            let _ = DeleteObject(r.into());
+            let _ = DestroyWindow(h);
+        }
+    }
 }

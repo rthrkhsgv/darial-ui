@@ -40,6 +40,9 @@ const REREAD: usize = 3;
 const DESK: usize = 4;
 const KEEP: usize = 5;
 const SAVE: usize = 6;
+// 7 занимает рамка.
+const NAMING: usize = 8;
+const MENU_THERE: usize = 9;
 
 const ART: u32 = WM_APP + 1;
 const CHANGED: u32 = WM_APP + 2;
@@ -94,6 +97,12 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     /// Меню оболочки рисует часть пунктов само и ждёт наших сообщений.
     static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new(None) };
+    /// Плитка, для которой у Проводника попросили меню, и сколько раз уже смотрели, открылось ли.
+    static ASKED: Cell<Option<(isize, u8)>> = const { Cell::new(None) };
+    /// Сколько раз подряд не открылось.
+    static REFUSED: Cell<u8> = const { Cell::new(0) };
+    /// Вещь, которой могут сейчас давать имя, и сколько раз ещё спросить об этом Проводник.
+    static FRESH: RefCell<Option<(String, u8)>> = const { RefCell::new(None) };
     static RENAME: Cell<Option<(isize, usize)>> = const { Cell::new(None) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
@@ -679,6 +688,28 @@ fn paste() {
         }
     }
 }
+/// Меню Проводника; с Shift, или если он его не открыл, наше, в прежнем виде.
+fn ask_menu(h: HWND) {
+    let Some(Some((ids, key, host))) = with(|a| {
+        let n = a.index(h)?;
+        if !a.icons[n].st.selected {
+            a.select(|i| i == n);
+        }
+        Some((a.ids(&a.selected()), a.icons[n].item.key.clone(), a.host))
+    }) else {
+        return;
+    };
+    if held(VK_SHIFT) || REFUSED.get() >= 2 || !shell::menu(&ids, cursor()) {
+        return menu(h);
+    }
+    ASKED.set(Some((h.0 as isize, 0)));
+    unsafe {
+        SetTimer(Some(host), MENU_THERE, 60, None);
+        // «Переименовать» в этом меню открывает поле в списке, которого не видно.
+        FRESH.set(Some((key, 200)));
+        SetTimer(Some(host), NAMING, 150, None);
+    }
+}
 fn menu(h: HWND) {
     let Some(Some((list, size, names))) = with(|a| {
         let n = a.index(h)?;
@@ -916,7 +947,7 @@ unsafe extern "system" fn tile(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 drop_it(false);
                 open_selected();
             }
-            WM_RBUTTONUP => menu(h),
+            WM_RBUTTONUP => ask_menu(h),
             WM_CLOSE => {}
             _ => return DefWindowProcW(h, m, w, l),
         }
@@ -967,11 +998,55 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 REREAD => {
                     let _ = KillTimer(Some(h), REREAD);
-                    with(|a| {
+                    let new = with(|a| {
+                        let had: HashSet<String> = a.icons.iter().map(|i| i.item.key.clone()).collect();
                         a.read(false);
                         a.save_soon();
+                        let mut new = a.icons.iter().map(|i| &i.item.key).filter(|k| !had.contains(*k));
+                        // Одна новая вещь: возможно, её только что создали и хотят назвать.
+                        new.next().cloned().filter(|_| new.next().is_none())
                     });
                     order();
+                    if let Some(key) = new.flatten() {
+                        FRESH.set(Some((key, 12)));
+                        SetTimer(Some(h), NAMING, 80, None);
+                    }
+                }
+                MENU_THERE => {
+                    let Some((tile, times)) = ASKED.take() else {
+                        let _ = KillTimer(Some(h), MENU_THERE);
+                        return LRESULT(0);
+                    };
+                    if shell::menu_open() {
+                        REFUSED.set(0);
+                        let _ = KillTimer(Some(h), MENU_THERE);
+                    } else if times < 15 {
+                        ASKED.set(Some((tile, times + 1)));
+                    } else {
+                        let _ = KillTimer(Some(h), MENU_THERE);
+                        REFUSED.set(REFUSED.get() + 1);
+                        FRESH.set(None);
+                        menu(HWND(tile as _));
+                    }
+                }
+                NAMING => {
+                    let Some((key, left)) = FRESH.take() else {
+                        let _ = KillTimer(Some(h), NAMING);
+                        return LRESULT(0);
+                    };
+                    if shell::take_naming() {
+                        let _ = KillTimer(Some(h), NAMING);
+                        with(|a| {
+                            let n = a.icons.iter().position(|i| i.item.key == key);
+                            a.select(|i| Some(i) == n);
+                        });
+                        band::keyboard(h);
+                        rename();
+                    } else if left > 0 {
+                        FRESH.set(Some((key, left - 1)));
+                    } else {
+                        let _ = KillTimer(Some(h), NAMING);
+                    }
                 }
                 _ => {}
             },

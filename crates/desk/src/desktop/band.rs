@@ -168,7 +168,7 @@ fn finish(host: HWND) {
 }
 /// Delete, Ctrl+C и стрелки должны достаться плиткам. Нажимали не на наше окно, поэтому Windows
 /// отдаёт клавиатуру, только если попросить вместе с тем, у кого она сейчас.
-fn keyboard(host: HWND) {
+pub fn keyboard(host: HWND) {
     unsafe {
         if SetForegroundWindow(host).as_bool() && GetForegroundWindow() == host {
             return;

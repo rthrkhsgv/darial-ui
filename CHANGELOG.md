@@ -49,6 +49,8 @@ The first version under its own name, built on Smooth 0.6.
 
 - Windows no longer writes many megabytes to the disk because notifications are looked at.
 - Explorer's taskbar does not flash up on a second screen, and the bar is whole again after the computer has slept.
+- New > Folder on the desktop works while there are tiles, and the name is asked for right on the new tile.
+- A right click on a tile opens the menu of Windows 11. With Shift it is the older one, with the settings of the tiles.
 - The Win key opens our Start in full-screen programs too, and Ctrl+Esc does as well.
 - A click outside closes Alt+Tab. Minimised windows have their picture in the previews.
 - Icons in the tray that were missing after the start, and black ones on dark glass.
