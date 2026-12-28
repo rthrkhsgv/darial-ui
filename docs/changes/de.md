@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.0-beta.4
+
+### Neu
+
+- Flüssiges Glas: klar, biegt das Hintergrundbild an den Rändern und hat helle Kanten. In den Einstellungen unter „Darstellung → Hintergrund → Flüssig“; gilt für Leiste, Fenster, Widgets und Kacheln.
+- Der Planet dreht sich langsam von selbst. Unter dem Zeiger hält er an, und wenn Fenster ihn verdecken, auch. Das lässt sich abschalten.
+- Die Kacheln auf dem Desktop lassen sich bis zu klarem Glas aufhellen, oder die Symbole liegen ganz ohne Glas auf dem Hintergrundbild.
+
 ## 1.0.0-beta.3
 
 ### Neu

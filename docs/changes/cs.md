@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.0-beta.4
+
+### Nové
+
+- Tekuté sklo: průzračné, u okrajů ohýbá tapetu a má světlé hrany. Najdete ho v nastavení, „Vzhled → Pozadí → Tekuté“, platí pro lištu, panely, widgety i dlaždice.
+- Planeta se pomalu otáčí sama. Pod ukazatelem se zastaví, a když ji zakryjí okna, také. Dá se to vypnout.
+- Dlaždice na ploše lze zesvětlit až na čiré sklo, nebo nechat ikony bez skla přímo na tapetě.
+
 ## 1.0.0-beta.3
 
 ### Nové

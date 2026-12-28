@@ -2,6 +2,15 @@
 
 What is under a version here becomes the text of its release. It is written for those who use Darial UI: what they will notice, in plain words.
 
+## 1.0.0-beta.4
+
+### New
+
+- Liquid glass: clear, bending the wallpaper at its edges, with bright rims. It is in the settings, Appearance → Background → Liquid,
+  and is for the bar, the panels, the widgets and the tiles.
+- The planet turns slowly by itself. It stands still under the pointer and when windows cover it. This can be switched off.
+- The tiles on the desktop can be made as light as clear glass, or the icons can lie on the wallpaper without any.
+
 ## 1.0.0-beta.3
 
 ### New
