@@ -600,12 +600,14 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
     let (link, cfg) = (link.clone(), cfg.clone());
     thread("limits", move || {
         let f = claude_file();
-        let app = claude_app_file();
-        let claude = app.is_some();
+        let dir = |v: &str| std::env::var_os(v).map(PathBuf::from);
+        let app = dir("LOCALAPPDATA").map(|l| claude_app_files(&l, dir("APPDATA"))).unwrap_or_default();
+        let claude = !app.is_empty();
         let mut all = vec![];
         if cfg.claude {
             all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
-            all.extend(app.and_then(claude_app));
+            // One can be there without any numbers in it.
+            all.extend(app.into_iter().find_map(claude_app));
         }
         let home = cfg.codex.then(codex_home).flatten();
         let codex_since = home.as_ref().and_then(|p| age(&p.join("auth.json")));
@@ -672,13 +674,16 @@ fn kept(pages: &Mutex<Vec<Page>>, url: &str, get: impl FnOnce() -> String) -> St
     text
 }
 type Dated = (std::time::SystemTime, PathBuf);
-/// In the folder of the Claude app: there is one for each edition of it.
-fn claude_app_file() -> Option<Dated> {
-    const NAME: &str = "plan-usage-history.json";
-    let dir = |v: &str| std::env::var_os(v).map(PathBuf::from);
-    let editions = std::fs::read_dir(dir("LOCALAPPDATA")?.join("Claude-Data")).into_iter().flatten().flatten().map(|e| e.path());
-    let files = editions.chain(dir("APPDATA").map(|d| d.join("Claude"))).map(|d| d.join(NAME));
-    files.filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f))).max_by_key(|f| f.0)
+/// In the folder of the Claude app: there is one for each edition of it. Windows gives an app that comes as a package
+/// a folder of its own, and what was in the usual one before stays there and gets old. The newest comes first.
+fn claude_app_files(local: &std::path::Path, roaming: Option<PathBuf>) -> Vec<Dated> {
+    let below = |d: PathBuf| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    let claude = |p: &PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("claude_"));
+    let packages = below(local.join("Packages")).filter(claude).map(|p| p.join(r"LocalCache\Roaming\Claude"));
+    let folders = below(local.join("Claude-Data")).chain(packages).chain(roaming.map(|d| d.join("Claude")));
+    let mut files: Vec<Dated> = folders.map(|d| d.join("plan-usage-history.json")).filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f))).collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.0));
+    files
 }
 fn claude_app(f: Dated) -> Option<Plan> {
     // It is written a few times an hour and looked at more often.
@@ -769,5 +774,27 @@ mod tests {
             "c".into()
         });
         assert_eq!(text, "c");
+    }
+    #[test]
+
+    #[test]
+    fn the_newest_history_of_the_claude_app_comes_first() {
+        let root = std::env::temp_dir().join(format!("smooth-claude-{}", std::process::id()));
+        let (local, roaming) = (root.join("Local"), root.join("Roaming"));
+        let days_ago = |n: u64| std::time::SystemTime::now() - std::time::Duration::from_secs(n * 86400);
+        let write = |folder: PathBuf, days: u64| {
+            std::fs::create_dir_all(&folder).unwrap();
+            let f = folder.join("plan-usage-history.json");
+            std::fs::write(&f, "{}").unwrap();
+            std::fs::File::options().write(true).open(&f).unwrap().set_modified(days_ago(days)).unwrap();
+            f
+        };
+        let old = write(local.join(r"Claude-Data\claude_abc"), 50);
+        let older = write(roaming.join("Claude"), 60);
+        let new = write(local.join(r"Packages\Claude_abc\LocalCache\Roaming\Claude"), 0);
+        write(local.join(r"Packages\Other_abc\LocalCache\Roaming\Claude"), 0);
+        let found: Vec<_> = claude_app_files(&local, Some(roaming)).into_iter().map(|f| f.1).collect();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, [new, old, older]);
     }
 }
