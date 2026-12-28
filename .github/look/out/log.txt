@@ -1,0 +1,37 @@
+
+  Id  CPU WorkingSet
+  --  --- ----------
+4876 0.77   92250112
+5900 0.23   50679808
+6380 0.20   49516544
+6648 0.02     323584
+
+
+  Id  CPU WorkingSet
+  --  --- ----------
+3012 0.17   50229248
+3824 0.78   91844608
+5876 0.11   44285952
+8352 0.00     323584
+
+
+Major  Minor  Build  Revision
+-----  -----  -----  --------
+10     0      26100  0
+
+
+
+    Directory: C:\Users\runneradmin\AppData\Local\DarialUI
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a---          12/28/2026 10:31 PM           3864 air.json
+-a---          12/28/2026 10:30 PM             81 calendar.json
+-a---          12/28/2026 10:31 PM          11140 cities.json
+-a---          12/28/2026 10:31 PM            148 config.toml
+-a---          12/28/2026 10:30 PM           1507 holidays.json
+-a---          12/28/2026 10:30 PM          15706 rates.json
+-a---          12/28/2026 10:32 PM            101 screen.json
+-a---          12/28/2026 10:30 PM             57 update.json
+
+
