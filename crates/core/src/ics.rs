@@ -116,14 +116,14 @@ fn zones(text: &str, hi: i64) -> Vec<Zone> {
         let mut zone = Zone::default();
         // Standard time and summer time have a part each.
         for part in block.split("\nBEGIN:") {
-            let (mut from, mut to, mut start, mut rule, mut dates) = (None, None, None, "", vec![]);
+            let (mut from, mut to, mut start, mut rule, mut dates) = (None, None, None, String::new(), vec![]);
             for (name, _, val) in part.lines().filter_map(property) {
                 match name.as_str() {
                     "TZID" => zone.name = unescape(val),
                     "TZOFFSETFROM" => from = offset(val),
                     "TZOFFSETTO" => to = offset(val),
                     "DTSTART" => start = stamp(val, &|u| u),
-                    "RRULE" => rule = val,
+                    "RRULE" => rule = val.to_ascii_uppercase(),
                     "RDATE" => dates.extend(val.split(',').filter_map(|v| stamp(v, &|u| u))),
                     _ => {}
                 }
@@ -132,7 +132,7 @@ fn zones(text: &str, hi: i64) -> Vec<Zone> {
             // The clocks still show the old time when they change.
             let mut add = |t: i64| zone.changes.push((t - from, from, to));
             dates.iter().for_each(|d| add(d.0));
-            repeat(rule, start, i64::MIN, hi, &|u| u + from, &mut steps, &mut add);
+            repeat(&rule, start, i64::MIN, hi, &|u| u + from, &mut steps, &mut add);
         }
         zone.changes.sort();
         if !zone.changes.is_empty() {
@@ -222,7 +222,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
             "DTSTART" => r.start = read(params, val),
             "DTEND" => r.end = local(params, val),
             "DURATION" => r.length = length(val),
-            "RRULE" => r.rule = val.to_string(),
+            "RRULE" => r.rule = val.to_ascii_uppercase(),
             "EXDATE" => r.skip.extend(val.split(',').filter_map(|v| local(params, v))),
             // It can be a time with a length. The length of the event has to do.
             "RDATE" => r.more.extend(val.split(',').filter_map(|v| local(params, v.split('/').next()?))),
@@ -506,6 +506,12 @@ mod tests {
         assert_eq!(days("FREQ=YEARLY;BYMONTH=12,11;BYMONTHDAY=24", "20251124T090000", 60), ["2026-11-24", "2026-12-24"]);
         assert_eq!(days("FREQ=MONTHLY;BYMONTHDAY=1,-1", "20251101T090000", 61), ["2026-11-01", "2026-11-30", "2026-12-01", "2026-12-31"]);
         assert_eq!(days("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", "20260101T090000", 400), [""; 0]);
+    }
+    #[test]
+    fn mixed_case_rules_keep_the_weekdays_and_count() {
+        let text = "BEGIN:VEVENT\nSUMMARY:Team Sync\nDTSTART:20261207T090000\nrrule:freq=Weekly;ByDay=mo,We;count=2\nEND:VEVENT";
+        let r = list(text, Date::new(2026, 12, 1), 31);
+        assert_eq!(r, [("Team Sync".to_string(), "2026-12-07 9:00".to_string()), ("Team Sync".to_string(), "2026-12-09 9:00".to_string())]);
     }
     #[test]
     fn weeks_begin_where_the_rule_says() {
