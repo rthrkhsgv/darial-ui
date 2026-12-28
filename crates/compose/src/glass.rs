@@ -34,6 +34,8 @@ pub enum Backdrop {
     Live,
     /// The wallpaper, blurred once. Placed at the origin of the overlay.
     Wallpaper(CompositionBrush),
+    /// The wallpaper almost as it is, bent at the edges as thick glass bends it. For what no window gets under.
+    Lens(CompositionBrush),
     Solid,
 }
 
@@ -41,10 +43,24 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    pub scale: f32,
+    /// Clear glass with bright edges: how much it is coloured, instead of what the palette says.
+    pub liquid: Option<f32>,
+}
+
+/// The edge of a lens is made of rings, each a little further in and bending a little less.
+const RINGS: usize = 11;
+/// How far a ray is moved at `u` of the way from the edge to the flat part, in widths of that part.
+/// Snell's law for an edge as round as those of the widgets on the desktop.
+fn bend(u: f32) -> f32 {
+    let v = 1.0 - u.clamp(0.02, 1.0);
+    let round = 1.0 - v.powi(4);
+    let falls = (v.powi(3) * round.powf(-0.75)).atan();
+    (round.powf(0.25) + 0.35) * (falls - (falls.sin() / 1.5).asin()).tan()
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, liquid: Option<f32>) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
@@ -55,7 +71,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, scale, liquid })
     }
 }
 
@@ -108,6 +124,8 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// The rings of a lens, right above the backdrop.
+    rings: RefCell<Vec<ContainerVisual>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -161,6 +179,14 @@ impl Glass {
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
+        // The light inside the edge of liquid glass. Without a brush it is not there.
+        let glow = c.CreateRoundedRectangleGeometry()?;
+        glow.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 2.5, g.py - g.h * g.ay + 2.5)"))?)?;
+        glow.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 5, 0), Max(g.h - 5, 0))"))?)?;
+        glow.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Max(Min(g.r, g.h / 2) - 2.5, 0), Max(Min(g.r, g.h / 2) - 2.5, 0))"))?)?;
+        let inner = c.CreateSpriteShapeWithGeometry(&glow)?;
+        inner.SetStrokeThickness(3.0)?;
+        rim.Shapes()?.Append(&inner)?;
 
         let kids = root.Children()?;
         kids.InsertAtTop(&shadow)?;
@@ -186,6 +212,7 @@ impl Glass {
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            rings: RefCell::new(vec![]),
         })
     }
 
@@ -221,7 +248,7 @@ impl Glass {
                     self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
                 }
             }
-            Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
+            Backdrop::Wallpaper(b) | Backdrop::Lens(b) => self.backdrop.SetBrush(b)?,
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
         }
         if let Some(f) = &*self.frost.borrow() {
@@ -236,7 +263,7 @@ impl Glass {
         }
         // The wallpaper is drawn as if the sprite were the whole screen.
         let expr = |e: &HSTRING| self.expr(e);
-        if let Backdrop::Wallpaper(_) = s.backdrop {
+        if let Backdrop::Wallpaper(_) | Backdrop::Lens(_) = s.backdrop {
             self.backdrop.StopAnimation(h!("Offset"))?;
             self.backdrop.StopAnimation(h!("Size"))?;
             self.backdrop.SetOffset(Vector3::default())?;
@@ -245,11 +272,14 @@ impl Glass {
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
         }
+        // Without its rings it is still glass.
+        let _ = self.lens(s);
+        let colours = s.liquid.map_or(p.tint, |v| (p.tint.0.alpha(v), p.tint.1.alpha((v + 0.06).min(0.97))));
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(colours.0))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(colours.1))?)?;
         self.tint.SetBrush(&tint)?;
 
         let rim = c.CreateLinearGradientBrush()?;
@@ -257,7 +287,15 @@ impl Glass {
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        let line = |n: u32| self.rim.Shapes()?.GetAt(n)?.cast::<CompositionSpriteShape>();
+        if s.liquid.is_some() {
+            // Light falls from the upper left and comes back from the lower right.
+            line(0)?.SetStrokeBrush(&self.slant(&[(0.0, 0.88), (0.22, 0.42), (0.5, 0.16), (0.78, 0.26), (1.0, 0.62)])?)?;
+            line(1)?.SetStrokeBrush(&self.slant(&[(0.0, 0.16), (0.3, 0.05), (0.7, 0.03), (1.0, 0.11)])?)?;
+        } else {
+            line(0)?.SetStrokeBrush(&rim)?;
+            line(1)?.SetStrokeBrush(None)?;
+        }
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
@@ -265,8 +303,64 @@ impl Glass {
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
+    /// White from corner to corner, as places and strengths.
+    fn slant(&self, stops: &[(f32, f32)]) -> Result<CompositionLinearGradientBrush> {
+        let c = &self.gfx.compositor;
+        let b = c.CreateLinearGradientBrush()?;
+        b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        b.SetEndPoint(Vector2 { X: 1.0, Y: 1.0 })?;
+        for (at, a) in stops {
+            b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(Color::WHITE.alpha(*a)))?)?;
+        }
+        Ok(b)
+    }
+    /// Lay the wallpaper in rings, or take them away. Each shows it larger than the next one further in, so what is
+    /// near the edge is seen folded back. All of it follows the shape by itself.
+    fn lens(&self, s: &GlassStyle) -> Result<()> {
+        let mut rings = self.rings.borrow_mut();
+        let body = self.backdrop.Parent()?.Children()?;
+        for r in rings.drain(..) {
+            body.Remove(&r)?;
+        }
+        let Backdrop::Lens(wall) = &s.backdrop else { return Ok(()) };
+        let c = &self.gfx.compositor;
+        let size = self.rim.Size()?;
+        let bezel = 13.0 * s.scale;
+        let mut below: Visual = self.backdrop.cast()?;
+        for n in 0..=RINGS {
+            let u = n as f32 / RINGS as f32;
+            let (inset, by) = (bezel * u, if n == RINGS { 0.0 } else { bend(u + 0.5 / RINGS as f32) * bezel });
+            let geo = c.CreateRoundedRectangleGeometry()?;
+            geo.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector2(g.px - g.w * g.ax + {inset}, g.py - g.h * g.ay + {inset})")))?)?;
+            geo.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(Max(g.w - {0}, 0), Max(g.h - {0}, 0))", inset * 2.0)))?)?;
+            let r = format!("Max(Min(g.r, g.h / 2) - {inset}, 0)");
+            geo.StartAnimation(h!("CornerRadius"), &self.expr(&HSTRING::from(format!("Vector2({r}, {r})")))?)?;
+            let ring = c.CreateContainerVisual()?;
+            ring.SetSize(size)?;
+            ring.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+            let v = c.CreateSpriteVisual()?;
+            v.SetSize(size)?;
+            v.SetBrush(wall)?;
+            if by > 0.0 {
+                v.StartAnimation(h!("CenterPoint"), &self.expr(h!("Vector3(g.px - g.w * g.ax + g.w / 2, g.py - g.h * g.ay + g.h / 2, 0)"))?)?;
+                // At this ring's edge the picture is moved by `by`, in the middle not at all.
+                let side = |of: &str| format!("Max(g.{of} / 2 - {inset}, 1) / Max(g.{of} / 2 - {inset} - {by}, Max(g.{of} / 2 - {inset}, 1) * 0.3)");
+                v.StartAnimation(h!("Scale"), &self.expr(&HSTRING::from(format!("Vector3({}, {}, 1)", side("w"), side("h"))))?)?;
+            }
+            ring.Children()?.InsertAtTop(&v)?;
+            body.InsertAbove(&ring, &below)?;
+            below = ring.cast()?;
+            rings.push(ring);
+        }
+        Ok(())
+    }
+
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
+        for r in self.rings.borrow().iter() {
+            r.SetSize(s)?;
+            r.Children()?.into_iter().try_for_each(|v| v.SetSize(s))?;
+        }
         self.rim.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
@@ -531,4 +625,15 @@ pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>,
 /// Quick start, long soft landing.
 pub fn ease(c: &Compositor) -> Result<CubicBezierEasingFunction> {
     c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.3, Y: 1.0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bend;
+    #[test]
+    fn the_edge_bends_most_and_the_middle_not_at_all() {
+        let all: Vec<f32> = (0..=20).map(|n| bend(n as f32 / 20.0)).collect();
+        assert!(all[1] > 0.8 && all[20] < 0.001, "{all:?}");
+        assert!(all[2..].windows(2).all(|w| w[1] <= w[0]), "{all:?}");
+    }
 }

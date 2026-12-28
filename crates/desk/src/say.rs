@@ -28,6 +28,12 @@ pub struct Help {
     pub digest: bool,
     /// Показать или убрать планету.
     pub world: fn(),
+    /// Крутить ли планете самой: включить или выключить.
+    pub turn: fn(),
+    /// Жидкое стекло и насколько оно затемнено.
+    pub liquid: Option<f32>,
+    /// Планета крутится сама.
+    pub turns: bool,
     /// Файл шрифта, выбранного в настройках.
     pub font: Option<std::path::PathBuf>,
     /// Время в виде 3:05 PM.
@@ -39,6 +45,8 @@ pub struct Help {
 }
 static HELP: OnceLock<Help> = OnceLock::new();
 pub fn help(h: Help) {
+    crate::sheet::set_liquid(h.liquid);
+    crate::TURNS.store(h.turns, std::sync::atomic::Ordering::Relaxed);
     let _ = HELP.set(h);
 }
 pub(crate) fn from() -> Option<&'static Help> {

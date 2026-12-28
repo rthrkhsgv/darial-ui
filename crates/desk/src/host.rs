@@ -604,6 +604,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 ask(h, |a, cx| a.told(&s, cx));
                 return LRESULT(1);
             }
+            crate::GLASS => {
+                let was = crate::TURNS.load(std::sync::atomic::Ordering::Relaxed);
+                if crate::dress(w, l) {
+                    SetTimer(Some(h), RELOAD, 30, None);
+                }
+                if was != (l.0 & 1 == 1) {
+                    ask(h, |a, cx| a.fresh(cx));
+                }
+            }
             crate::REST => {
                 let on = w.0 == 1;
                 if with(h, |a| std::mem::replace(&mut a.rests, on) != on) == Some(true) {

@@ -9,7 +9,7 @@ use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-use smooth_core::config::{Edge, Island};
+use smooth_core::config::{Edge, Glass, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
@@ -152,6 +152,8 @@ pub struct Overlay {
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
+    /// For the islands of the bar.
+    bar_style: GlassStyle,
     wall: Option<Layer>,
     lens: Lens,
     thumbs: Thumbs,
@@ -228,7 +230,8 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
+            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), None)?,
+            bar_style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), None)?,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -275,8 +278,10 @@ impl Overlay {
         self.point(sx - self.m.x, sy - self.m.y)
     }
 
-    /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
-    pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
+    /// Glass made of a picture of the wallpaper; `None` for live blur or a plain colour. `live`: liquid glass above
+    /// windows can still see what is behind it.
+    pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>, live: bool) -> Result<()> {
+        let liquid = (st.cfg.look.glass == Glass::Liquid && !solid).then_some(st.cfg.look.veil);
         let backdrop = match wall {
             _ if solid => Backdrop::Solid,
             Some(b) => {
@@ -285,13 +290,25 @@ impl Overlay {
                 l.stretch()?;
                 let brush = l.brush().cast()?;
                 self.wall = Some(l);
-                Backdrop::Wallpaper(brush)
+                if liquid.is_some() {
+                    Backdrop::Lens(brush)
+                } else {
+                    Backdrop::Wallpaper(brush)
+                }
             }
             None => Backdrop::Live,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
+        // Only where no window gets under the bar is the wallpaper all there is to see through it.
+        let over = |b: Backdrop, alone: bool| if liquid.is_some() && live && !alone { Backdrop::Live } else { b };
+        let make = |b: Backdrop, liquid: Option<f32>| GlassStyle::new(&self.gfx, b, self.scale, Self::shadow(st), liquid);
+        self.bar_style = make(over(backdrop.clone(), st.cfg.keeps_clear()), liquid)?;
+        // Panels are full of words, and anything can be behind them.
+        self.style = make(over(backdrop, false), liquid.map(|v| (v + 0.22).min(0.9)))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for (_, s) in &mut self.bar {
+            s.redo(&cx, &self.bar_style)?;
+        }
+        for s in [&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten() {
             s.redo(&cx, &self.style)?;
         }
         self.target = None;
@@ -399,7 +416,7 @@ impl Overlay {
                     self.bar.push((*i, s));
                 }
                 None => {
-                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
+                    let s = Surface::new(&cx, &self.bar_style, size, &what, *r, edge)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -991,7 +1008,7 @@ impl Overlay {
 
     /// What was open is gone, but the blur of the islands may still be the one from before.
     fn freshen(&self) {
-        if matches!(self.style.backdrop, Backdrop::Live) {
+        if matches!(self.bar_style.backdrop, Backdrop::Live) {
             for (_, s) in &self.bar {
                 let _ = s.glass.freshen();
             }

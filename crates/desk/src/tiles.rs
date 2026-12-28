@@ -185,11 +185,21 @@ pub struct Glass {
     base: Pixmap,
     scale: Scale,
     accent: Color,
+    /// Стекла нет, значок лежит на обоях.
+    bare: bool,
+    liquid: bool,
 }
 impl Glass {
-    pub fn new(scale: Scale, behind: Option<&RgbaImage>, accent: Color) -> Glass {
+    /// `veil` — насколько затемнить, в процентах; само `None` — без стекла вовсе.
+    pub fn new(scale: Scale, behind: Option<&RgbaImage>, accent: Color, veil: Option<Option<u32>>) -> Glass {
         let ((w, h), k) = (size(scale), scale.tile);
         let mut base = Pixmap::new(w, h).expect("размер больше нуля");
+        let Some(veil) = veil else { return Glass { base, scale, accent, bare: true, liquid: false } };
+        let behind = behind.filter(|b| b.dimensions() == (w, h));
+        let liquid = crate::sheet::liquid().filter(|_| behind.is_some());
+        let veil = veil.map_or(liquid.map_or(0.62, |v| v * 0.6), |v| v as f32 / 100.0);
+        // Чем прозрачнее стекло, тем меньше размыто то, что за ним.
+        let soft = if liquid.is_some() { 1.2 } else { 2.0 + 7.0 * (veil / 0.62).min(1.0) };
         let (x, y, s) = (scale.side(), TOP * k, TILE * k);
         let shape = rounded(x, y, s, s, ROUND * k);
         base.fill_path(&shape, &paint(Color::BLACK.alpha(0.42)), FillRule::Winding, Transform::from_translate(0.0, 3.0 * k), None);
@@ -197,25 +207,31 @@ impl Glass {
 
         let pal = Palette::new(true, accent, 0.7);
         let mut glass = Pixmap::new(w, h).expect("размер больше нуля");
-        match behind.filter(|b| b.dimensions() == (w, h)) {
+        match behind {
             Some(b) => {
                 glass.data_mut().copy_from_slice(b.as_raw());
                 glass.data_mut().chunks_exact_mut(4).for_each(|p| p[3] = 255);
-                blur(glass.data_mut(), w as usize, h as usize, (9.0 * k) as usize);
-                glass.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32).unwrap(), &paint(rgb(0x14161d).alpha(0.62)), Transform::identity(), None);
+                blur(glass.data_mut(), w as usize, h as usize, (soft * k) as usize);
+                if liquid.is_none() {
+                    glass.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32).unwrap(), &paint(rgb(0x14161d).alpha(veil)), Transform::identity(), None);
+                }
             }
             None => glass.fill(tint(pal.solid.alpha(0.9))),
         }
         let mut hole = paint(Color::BLACK);
         hole.blend_mode = BlendMode::DestinationOut;
         base.fill_path(&shape, &hole, FillRule::Winding, Transform::identity(), None);
+        if liquid.is_some() {
+            crate::sheet::lens(&mut base, &glass, [x, y, s, s], ROUND * k, k, rgb(0x14161d).alpha(veil));
+            return Glass { base, scale, accent, bare: false, liquid: true };
+        }
         let fill = Paint { shader: Pattern::new(glass.as_ref(), SpreadMode::Pad, FilterQuality::Nearest, 1.0, Transform::identity()), anti_alias: true, ..Default::default() };
         base.fill_path(&shape, &fill, FillRule::Winding, Transform::identity(), None);
         // Свет сверху: стекло чуть выпуклое.
         if let Some(shader) = gradient(y, y + s, &[(0.0, Color::WHITE.alpha(0.13)), (0.5, Color::WHITE.alpha(0.03)), (1.0, Color::WHITE.alpha(0.0))]) {
             base.fill_path(&shape, &Paint { shader, anti_alias: true, ..Default::default() }, FillRule::Winding, Transform::identity(), None);
         }
-        Glass { base, scale, accent }
+        Glass { base, scale, accent, bare: false, liquid: false }
     }
 
     pub fn show(&self, fonts: &Fonts, art: &Art, name: &str, st: State) -> Pixmap {
@@ -235,7 +251,7 @@ impl Glass {
             Art::Empty => {}
             Art::Logo(i) => {
                 // Почти квадратный значок сам похож на плитку и может быть чуть больше.
-                let side = s * 0.64;
+                let side = s * if self.bare { 0.84 } else { 0.64 };
                 put(&mut p, i, cx, cy, side, zoom);
             }
             Art::Photo(i) => {
@@ -247,7 +263,7 @@ impl Glass {
                 let fill = Paint { shader: Pattern::new(i.as_ref(), SpreadMode::Pad, FilterQuality::Bicubic, 1.0, at), anti_alias: true, ..Default::default() };
                 p.fill_path(&rounded(x + inset, y + inset, side, side, (ROUND - 4.0) * k), &fill, FillRule::Winding, zoom, None);
             }
-            Art::Folder => folder(&mut p, cx, cy, s * 0.60, self.accent, zoom),
+            Art::Folder => folder(&mut p, cx, cy, s * if self.bare { 0.80 } else { 0.60 }, self.accent, zoom),
         }
         if st.hover > 0.0 || st.target {
             p.fill_path(&shape, &paint(Color::WHITE.alpha(0.07 * st.hover + if st.target { 0.12 } else { 0.0 })), FillRule::Winding, zoom, None);
@@ -259,8 +275,8 @@ impl Glass {
         let stroke = Stroke { width: line, ..Default::default() };
         if on {
             p.stroke_path(&edge, &paint(self.accent.alpha(if st.target { 1.0 } else { 0.9 })), &stroke, zoom, None);
-        } else {
-            let lift = 1.0 + 0.6 * st.hover;
+        } else if !(self.bare || self.liquid) || st.hover > 0.0 {
+            let lift = if self.bare || self.liquid { st.hover } else { 1.0 + 0.6 * st.hover };
             let stops = [(0.0, Color::WHITE.alpha(0.34 * lift)), (0.5, Color::WHITE.alpha(0.08 * lift)), (1.0, Color::WHITE.alpha(0.14 * lift))];
             if let Some(shader) = gradient(y, y + s, &stops) {
                 p.stroke_path(&edge, &Paint { shader, anti_alias: true, ..Default::default() }, &stroke, zoom, None);
@@ -409,7 +425,7 @@ mod tests {
         for (row, chosen) in [0.8, 1.0].into_iter().enumerate() {
             let scale = Scale::new(1.0, chosen);
             for (n, name) in names.iter().enumerate() {
-                let p = Glass::new(scale, None, rgb(0x7aa2f7)).show(&f, &Art::Folder, name, State { label: true, ..Default::default() });
+                let p = Glass::new(scale, None, rgb(0x7aa2f7), Some(None)).show(&f, &Art::Folder, name, State { label: true, ..Default::default() });
                 all.draw_pixmap((n * p.width() as usize) as i32, row as i32 * 120, p.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
             }
         }
@@ -420,7 +436,7 @@ mod tests {
         for (screen, chosen) in [(1.0, 1.0), (1.0, 0.8), (1.25, 1.0), (1.5, 0.8), (2.0, 1.5)] {
             let scale = Scale::new(screen, chosen);
             let k = scale.tile;
-            let p = Glass::new(scale, None, rgb(0x7aa2f7)).show(&fonts(), &Art::Folder, "Имя", State { label: true, ..Default::default() });
+            let p = Glass::new(scale, None, rgb(0x7aa2f7), Some(None)).show(&fonts(), &Art::Folder, "Имя", State { label: true, ..Default::default() });
             let at = |x: f32, y: f32| p.pixel((x * k) as u32, (y * k) as u32).unwrap().alpha();
             assert!(at(52.0, 44.0) > 200 && at(52.0, 86.0) > 0 && at(22.0, 100.0) > 0);
             assert_eq!(at(2.0, 118.0), 0, "угол ячейки принадлежит рабочему столу");

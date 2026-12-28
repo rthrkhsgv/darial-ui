@@ -57,6 +57,9 @@ pub const WISH: u32 = WM_APP + 4;
 const OURS: u32 = 0x7000;
 const NAMES: u32 = OURS + 1;
 const TIDY: u32 = OURS + 2;
+const BACKED: u32 = OURS + 3;
+/// Дальше идут проценты.
+const VEIL: u32 = 0x10000;
 const QUIT: u32 = OURS + 4;
 const SIZES: [(u32, u32, &str); 4] = [(OURS + 10, 80, "Small"), (OURS + 11, 100, "Normal"), (OURS + 12, 125, "Large"), (OURS + 13, 150, "Huge")];
 
@@ -250,6 +253,11 @@ impl App {
         }
     }
 
+    /// Другое стекло под каждой плиткой.
+    fn redress(&mut self) {
+        self.icons.iter_mut().for_each(|i| i.glass = None);
+        (0..self.icons.len()).for_each(|n| self.stand(n));
+    }
     /// Поставить окно на его место и нарисовать.
     fn stand(&mut self, n: usize) {
         let i = &self.icons[n];
@@ -261,7 +269,7 @@ impl App {
         if moved || i.glass.is_none() {
             let screen = ((d.rect.right - d.rect.left).max(1) as u32, (d.rect.bottom - d.rect.top).max(1) as u32);
             let b = d.wall.as_ref().map(|(i, fit, back)| behind(i, *fit, *back, screen, (x - d.rect.left, y - d.rect.top), (w, h)));
-            let glass = Glass::new(d.scale, b.as_ref(), d.accent);
+            let glass = Glass::new(d.scale, b.as_ref(), d.accent, self.set.backed.then_some(self.set.veil));
             self.icons[n].glass = Some(glass);
         }
         let win = self.icons[n].win;
@@ -729,12 +737,12 @@ fn ask_menu(h: HWND) {
     }
 }
 fn menu(h: HWND) {
-    let Some(Some((list, size, names))) = with(|a| {
+    let Some(Some((list, size, names, backed))) = with(|a| {
         let n = a.index(h)?;
         if !a.icons[n].st.selected {
             a.select(|i| i == n);
         }
-        Some((a.selected(), a.set.size, a.set.names))
+        Some((a.selected(), a.set.size, a.set.names, a.set.backed))
     }) else {
         return;
     };
@@ -752,6 +760,7 @@ fn menu(h: HWND) {
         }
         let _ = AppendMenuW(own, MF_POPUP, sizes.0 as usize, &HSTRING::from(tr("Size")));
         let _ = AppendMenuW(own, check(names), NAMES as usize, &HSTRING::from(tr("Always show names")));
+        let _ = AppendMenuW(own, check(backed), BACKED as usize, &HSTRING::from(tr("Glass under the icons")));
         let _ = AppendMenuW(own, MF_STRING, TIDY as usize, &HSTRING::from(tr("Tidy up")));
         let _ = AppendMenuW(own, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(own, MF_STRING, QUIT as usize, &HSTRING::from(tr("Back to the ordinary icons")));
@@ -793,6 +802,20 @@ fn choose(id: u32) {
                 a.set.names ^= true;
                 (0..a.icons.len()).for_each(|n| a.paint(n));
                 a.save_soon();
+            });
+        }
+        BACKED => {
+            with(|a| {
+                a.set.backed ^= true;
+                a.save_soon();
+                a.redress();
+            });
+        }
+        VEIL.. => {
+            with(|a| {
+                a.set.veil = Some((id - VEIL).min(95));
+                a.save_soon();
+                a.redress();
             });
         }
         _ => {
@@ -1130,6 +1153,11 @@ unsafe extern "system" fn host(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_CLOSE => {}
             BYE => leave(),
             WISH => choose(w.0 as u32),
+            crate::GLASS => {
+                if crate::dress(w, l) {
+                    with(|a| a.redress());
+                }
+            }
             band::START => band::start(h, l),
             // Меню откроется, когда кнопку отпустят.
             band::RIGHT if band::on_wallpaper(l) => {
@@ -1152,6 +1180,8 @@ pub fn command_of(w: crate::Wish) -> u32 {
     match w {
         crate::Wish::Names => NAMES,
         crate::Wish::Tidy => TIDY,
+        crate::Wish::Backed => BACKED,
+        crate::Wish::Veil(v) => VEIL + v,
         crate::Wish::Size(s) => SIZES.iter().min_by_key(|x| x.1.abs_diff(s)).map_or(0, |x| x.0),
     }
 }

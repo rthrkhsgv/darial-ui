@@ -362,6 +362,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
                 SetTimer(Some(h), RELOAD, 700, None);
             }
+            crate::GLASS => {
+                if crate::dress(w, l) {
+                    with(|a| a.cut(h));
+                }
+            }
             crate::REST => {
                 let _ = ShowWindow(h, if w.0 == 1 { SW_HIDE } else { SW_SHOWNOACTIVATE });
                 if w.0 == 1 {

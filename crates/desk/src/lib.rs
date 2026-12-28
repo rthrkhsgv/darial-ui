@@ -39,6 +39,9 @@ pub enum Part {
 pub const DISMISSED: i32 = 7;
 /// Идёт игра: рисовать незачем.
 pub(crate) const REST: u32 = WM_APP + 40;
+/// Другое стекло: жидкое ли, и крутится ли планета сама.
+pub(crate) const GLASS: u32 = WM_APP + 41;
+pub(crate) static TURNS: AtomicBool = AtomicBool::new(false);
 pub(crate) static BY_USER: AtomicBool = AtomicBool::new(false);
 
 impl Part {
@@ -87,6 +90,15 @@ impl Part {
         if let Some(h) = self.window() {
             unsafe {
                 let _ = PostMessageW(Some(h), REST, WPARAM(on as usize), LPARAM(0));
+            }
+        }
+    }
+    /// Сменилось стекло. `liquid` — насколько затемнено жидкое, `None` — обычное.
+    pub fn glass(self, liquid: Option<f32>, turns: bool) {
+        if let Some(h) = self.window() {
+            let v = liquid.map_or(0, |v| (v * 100.0).round() as usize + 1);
+            unsafe {
+                let _ = PostMessageW(Some(h), GLASS, WPARAM(v), LPARAM(turns as isize));
             }
         }
     }
@@ -139,6 +151,12 @@ impl Part {
             0
         }
     }
+}
+
+/// Запомнить, какое теперь стекло. `true` — стекло и правда другое.
+pub(crate) fn dress(w: WPARAM, l: LPARAM) -> bool {
+    TURNS.store(l.0 & 1 == 1, Relaxed);
+    sheet::set_liquid(w.0.checked_sub(1).map(|v| v as f32 / 100.0))
 }
 
 /// Надписи, которые лежат в списках, а не стоят прямо в `tr`: по этому перечню проверяются переводы.
@@ -218,11 +236,15 @@ pub fn guard(pid: u32) {
 pub struct Look {
     pub size: u32,
     pub names: bool,
+    /// Насколько затемнены, в процентах; `None` — как решит программа.
+    pub veil: Option<u32>,
+    /// Стекло под значками вообще есть.
+    pub backed: bool,
 }
 impl Look {
     pub fn load() -> Look {
         let s = desktop::settings::Settings::load().unwrap_or_default();
-        Look { size: s.size, names: s.names }
+        Look { size: s.size, names: s.names, veil: s.veil, backed: s.backed }
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -230,6 +252,8 @@ pub enum Wish {
     Size(u32),
     Names,
     Tidy,
+    Veil(u32),
+    Backed,
 }
 /// Попросить работающие плитки что-то изменить.
 pub fn wish(w: Wish) {

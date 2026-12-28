@@ -157,6 +157,8 @@ pub enum Slide {
     Seek,
     Tint,
     Shadow,
+    Veil,
+    TileVeil,
     IconSize,
 }
 
@@ -666,7 +668,7 @@ impl State {
             snaps: Default::default(),
             chosen: None,
             desks: Default::default(),
-            tiles: smooth_desk::Look { size: 100, names: true },
+            tiles: smooth_desk::Look { size: 100, names: true, veil: None, backed: true },
             fonts: vec![],
             backs: Default::default(),
             news: Default::default(),

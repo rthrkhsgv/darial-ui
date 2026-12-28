@@ -35,6 +35,11 @@ const SPIN: usize = 2;
 const AIR: usize = 3;
 const BACK: usize = 4;
 const ASK: usize = 5;
+/// Подождать и начать крутиться самой.
+const WAIT: usize = 7;
+/// Градусов в секунду и как часто рисовать, когда планета крутится сама: оборот за две минуты.
+const DRIFT: f32 = 3.0;
+const FRAME: u32 = 66;
 
 const NET: usize = 1;
 const SOLID: usize = 2;
@@ -42,6 +47,7 @@ const NIGHT: usize = 3;
 const HOME: usize = 4;
 const SEARCH: usize = 5;
 const WIDE: usize = 6;
+const TURN: usize = 8;
 const FAV: usize = 100;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -62,6 +68,19 @@ enum Motion {
     Free(f32, f32, Instant),
     /// Поворачивается к городу.
     To(Turn, Turn, Instant),
+    /// Медленно крутится сама: когда рисовали и с какой скоростью.
+    Drift(Instant, f32),
+}
+/// Можно ли крутиться самой: так решил пользователь, и Windows не просит покоя или бережливости.
+fn drifts() -> bool {
+    crate::TURNS.load(std::sync::atomic::Ordering::Relaxed) && crate::win::moves() && !crate::win::saving()
+}
+/// Видна ли планета хоть краем из-под других окон.
+fn seen() -> bool {
+    let Some(h) = crate::Part::World.window() else { return false };
+    let r = crate::win::place(h);
+    let k = (r.right - r.left) as f32 / W;
+    [(0.0, 0.0), (0.6, 0.0), (-0.6, 0.0), (0.0, 0.6), (0.0, -0.6)].iter().any(|(x, y)| crate::win::top_at(h, r.left + ((MID.0 + x * R) * k) as i32, r.top + ((MID.1 + y * R) * k) as i32))
 }
 struct Search {
     q: String,
@@ -103,6 +122,8 @@ pub struct World {
     /// Раскрыт ли прогноз выбранного города.
     wide: bool,
     rests: bool,
+    /// Счёт кадров, чтобы изредка смотреть, не закрыта ли планета.
+    look: u32,
     /// Насколько подвинуто время колёсиком, в секундах.
     shift: i64,
 }
@@ -183,6 +204,7 @@ impl World {
             shift: 0,
             wide: v["wide"].as_bool().unwrap_or(false),
             rests: false,
+            look: 0,
         };
         Some(Spec { class: CLASS, title: "Planet", file: Some("world.txt"), remove: "Remove the planet", first: (300.0, 4.0), widget: Box::new(w) })
     }
@@ -284,6 +306,10 @@ impl World {
         } else {
             self.turn = to;
         }
+    }
+    /// Постояла — может крутиться сама.
+    fn idle(&self, ms: u32, cx: &mut Cx) {
+        cx.timer(WAIT, (!self.rests && drifts()).then_some(ms));
     }
     fn choose(&mut self, c: City, cx: &mut Cx) {
         self.chosen = c;
@@ -551,7 +577,7 @@ impl Widget for World {
         self.rests = on;
         if on {
             self.motion = Motion::Still;
-            for t in [TICK, SPIN, AIR, BACK] {
+            for t in [TICK, SPIN, AIR, BACK, WAIT] {
                 cx.timer(t, None);
             }
             self.shift = 0;
@@ -564,6 +590,7 @@ impl Widget for World {
         self.grab = (x, y);
         self.moved = false;
         if self.held == Spot::Ball {
+            // Снова сама — когда отпустят и отведут указатель.
             self.motion = Motion::Still;
             self.last = vec![(x, y, Instant::now())];
         }
@@ -665,6 +692,15 @@ impl Widget for World {
             SPIN => {
                 match self.motion {
                     Motion::Still => {}
+                    Motion::Drift(since, v) => {
+                        let dt = since.elapsed().as_secs_f32().min(0.2);
+                        // Под указателем замирает, иначе в город не попасть.
+                        let to = if self.over == Spot::Ball || self.search.is_some() || !drifts() { 0.0 } else { DRIFT };
+                        let v = v + (to - v) * (1.0 - (-3.0 * dt).exp());
+                        self.turn.lon = globe::wrap(self.turn.lon - v * dt);
+                        self.look = (self.look + 1) % 20;
+                        self.motion = if v < 0.05 && to == 0.0 || self.look == 0 && !seen() { Motion::Still } else { Motion::Drift(Instant::now(), v) };
+                    }
                     Motion::Free(vx, vy, since) => {
                         let dt = since.elapsed().as_secs_f32().min(0.05);
                         self.turn = self.turn.roll(vx * dt, vy * dt, R);
@@ -682,11 +718,19 @@ impl Widget for World {
                 }
                 if matches!(self.motion, Motion::Still) {
                     cx.timer(SPIN, None);
+                    self.idle(4000, cx);
                 }
                 cx.redraw();
             }
             AIR => {
                 self.weather(cx);
+            }
+            WAIT if !drifts() || !matches!(self.motion, Motion::Still) => cx.timer(WAIT, None),
+            // Пока крутиться незачем, таймер просто заглянет ещё раз.
+            WAIT if self.held == Spot::None && self.over != Spot::Ball && self.search.is_none() && seen() => {
+                cx.timer(WAIT, None);
+                self.motion = Motion::Drift(Instant::now(), 0.0);
+                cx.timer(SPIN, Some(FRAME));
             }
             BACK => {
                 cx.timer(BACK, None);
@@ -790,6 +834,7 @@ impl Widget for World {
         all.push(Item::check(NET, tr("Points and lines"), self.skin == Skin::Net));
         all.push(Item::check(SOLID, tr("Solid land"), self.skin == Skin::Solid));
         all.push(Item::check(NIGHT, tr("Day and night"), self.night));
+        all.push(Item::check(TURN, tr("Turns by itself"), crate::TURNS.load(std::sync::atomic::Ordering::Relaxed)));
         all
     }
     fn chose(&mut self, id: usize, cx: &mut Cx) {
@@ -797,6 +842,12 @@ impl Widget for World {
             NET => self.skin = Skin::Net,
             SOLID => self.skin = Skin::Solid,
             NIGHT => self.night ^= true,
+            TURN => {
+                if let Some(h) = say::from() {
+                    (h.turn)();
+                }
+                return;
+            }
             HOME => return self.choose(self.home.clone(), cx),
             SEARCH => return self.look(cx),
             WIDE => return self.unfold(cx),
@@ -820,6 +871,9 @@ impl Widget for World {
         Self::tick(cx);
         // После сна погода устарела.
         cx.timer(AIR, Some(4000));
+        if matches!(self.motion, Motion::Still) {
+            self.idle(1500, cx);
+        }
         cx.redraw();
     }
 }
@@ -869,6 +923,7 @@ mod tests {
             moved: false,
             wide: true,
             rests: false,
+            look: 0,
             shift: 0,
         };
         w.glass(behind(&w, k));
@@ -922,6 +977,9 @@ mod tests {
             tell: |_| false,
             digest: false,
             world: || (),
+            turn: || {},
+            liquid: std::env::var("LIQUID").ok().and_then(|v| v.parse().ok()),
+            turns: false,
             font: None,
             half: false,
             fahrenheit: false,

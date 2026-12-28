@@ -310,12 +310,16 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
             l.pick(
                 tr("Background"),
-                tr("Live blurs what is behind; wallpaper costs less"),
-                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
+                if cfg.look.glass == Glass::Liquid { tr("Clear, and bends the wallpaper at its edges") } else { tr("Live blurs what is behind; wallpaper costs less") },
+                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Liquid") => Glass::Liquid, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
             if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-                l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+                if cfg.look.glass == Glass::Liquid {
+                    l.ui.slider(r, cfg.look.veil / 0.85, None, tr("Tint"), Slide::Veil);
+                } else {
+                    l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+                }
             }
             if let Some(q) = l.row(tr("Shadow"), tr("Slide it all the way to the left for none"), 230.0) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
@@ -360,6 +364,14 @@ fn rows(l: &mut List, p: Page) {
                         .collect();
                     l.ui.segments(rect(q.right() - 330.0, q.cy() - 17.0, 330.0, 34.0), &v);
                 }
+                l.switch(tr("Glass under the icons"), tr("Without it they lie right on the wallpaper"), st.tiles.backed, Act::Tiles(Wish::Backed));
+                if st.tiles.backed {
+                    if let Some(q) = l.row(tr("Darkness of the tiles"), tr("All the way to the left is clear glass"), 230.0) {
+                        let usual = if cfg.look.glass == Glass::Liquid { cfg.look.veil * 0.6 } else { 0.62 };
+                        let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
+                        l.ui.slider(r, st.tiles.veil.map_or(usual, |v| v as f32 / 100.0) / 0.9, None, tr("Darkness of the tiles"), Slide::TileVeil);
+                    }
+                }
                 l.switch(tr("Always show names"), tr("Otherwise only under the pointer"), st.tiles.names, Act::Tiles(Wish::Names));
                 l.button(tr("Order"), tr("Folders first, then everything else by name"), tr("Tidy up"), Act::Tiles(Wish::Tidy));
             }
@@ -369,6 +381,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Calendar on the desktop"), tr("Things to do, alarms, birthdays and holidays, right in the days"), cfg.desktop.calendar, |c| c.desktop.calendar ^= true);
             l.section(tr("Planet"));
             l.toggle(tr("Planet on the desktop"), tr("Turn it, click a place: the city, its time and weather"), cfg.desktop.world, |c| c.desktop.world ^= true);
+            if cfg.desktop.world {
+                l.toggle(tr("Turns by itself"), tr("Slowly; it stands still under the pointer and when windows cover it"), cfg.desktop.world_turns, |c| c.desktop.world_turns ^= true);
+            }
             l.section(tr("Notes"));
             l.toggle(tr("Notes on the desktop"), tr("Text, and photos with Ctrl+V"), cfg.desktop.notes, |c| c.desktop.notes ^= true);
             l.button(tr("New note"), tr("Also found in the search of Start"), tr("Create"), Act::NewNote);

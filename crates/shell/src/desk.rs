@@ -1,5 +1,5 @@
 //! What the parts on the desktop get from the program: the language, the net, the typeface, the town.
-use smooth_core::config::{Config, Units};
+use smooth_core::config::{Config, Glass, Units};
 use smooth_core::date::Date;
 use smooth_core::i18n;
 use smooth_platform::{util, web};
@@ -51,6 +51,11 @@ pub fn help() {
         world: || {
             crate::win::call(crate::win::Call::World);
         },
+        turn: || {
+            crate::win::call(crate::win::Call::Turn);
+        },
+        liquid: (cfg.look.glass == Glass::Liquid && sys.transparency).then_some(cfg.look.veil),
+        turns: cfg.desktop.world_turns,
         font: font_file(&cfg.look.font),
         half: !sys.h24,
         fahrenheit: cfg.weather.units == Units::Fahrenheit,

@@ -2,10 +2,97 @@
 use crate::draw::{blur, paint, rounded, tint};
 use image::RgbaImage;
 use smooth_shapes::color::{accent, rgb, Color, Palette};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::OnceLock;
 use tiny_skia::*;
 
 /// Сколько настоящего фона просвечивает сквозь стекло сверх размытых обоев.
 pub const CLEAR: f32 = 0.14;
+
+/// Жидкое ли стекло и насколько оно затемнено: 0 — обычное, иначе проценты плюс один.
+static LIQUID: AtomicU32 = AtomicU32::new(0);
+pub(crate) fn set_liquid(v: Option<f32>) -> bool {
+    let v = v.map_or(0, |v| (v.clamp(0.0, 0.95) * 100.0).round() as u32 + 1);
+    LIQUID.swap(v, Relaxed) != v
+}
+pub(crate) fn liquid() -> Option<f32> {
+    LIQUID.load(Relaxed).checked_sub(1).map(|v| v as f32 / 100.0)
+}
+
+/// Насколько луч уходит вбок на разном расстоянии от края, в долях ширины скоса: закон Снеллиуса для выпуклого края.
+fn bends() -> &'static [f32; 256] {
+    static ALL: OnceLock<[f32; 256]> = OnceLock::new();
+    ALL.get_or_init(|| {
+        std::array::from_fn(|n| {
+            let v = 1.0 - (n as f32 + 0.5) / 256.0;
+            let round = 1.0 - v.powi(4);
+            let (high, slope) = (round.powf(0.25), v.powi(3) * round.powf(-0.75));
+            let falls = slope.atan();
+            (high + 0.35) * (falls - (falls.sin() / 1.5).asin()).tan()
+        })
+    })
+}
+/// Линза: у краёв обои загибаются, как в толстом стекле, и чуть расслаиваются на цвета; свет ложится наискосок.
+/// `src` — обои под всей картинкой `p`, уже размытые, сколько нужно. `veil` — чем стекло подкрашено.
+pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32, veil: Color) {
+    let (w, h) = (p.width() as i32, p.height() as i32);
+    if (src.width() as i32, src.height() as i32) != (w, h) {
+        return;
+    }
+    let (hw, hh) = (r[2] / 2.0, r[3] / 2.0);
+    let (cx, cy, round) = (r[0] + hw, r[1] + hh, round.min(hw).min(hh));
+    let bezel = (22.0 * k).min(hw).min(hh).max(1.0);
+    let (bends, from) = (bends(), src.data());
+    let tone = [veil.r * 255.0, veil.g * 255.0, veil.b * 255.0];
+    let take = |x: f32, y: f32, c: usize| {
+        let (x, y) = ((x - 0.5).clamp(0.0, (w - 1) as f32), (y - 0.5).clamp(0.0, (h - 1) as f32));
+        let (a, b) = (x as i32, y as i32);
+        let (u, v) = (x - a as f32, y - b as f32);
+        let at = |x: i32, y: i32| from[((y.min(h - 1) * w + x.min(w - 1)) * 4) as usize + c] as f32;
+        (at(a, b) * (1.0 - u) + at(a + 1, b) * u) * (1.0 - v) + (at(a, b + 1) * (1.0 - u) + at(a + 1, b + 1) * u) * v
+    };
+    for y in ((r[1] - 1.0) as i32).max(0)..((r[1] + r[3] + 2.0) as i32).min(h) {
+        for x in ((r[0] - 1.0) as i32).max(0)..((r[0] + r[2] + 2.0) as i32).min(w) {
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let (dx, dy) = (fx - cx, fy - cy);
+            let (qx, qy) = (dx.abs() - hw + round, dy.abs() - hh + round);
+            // Сколько до края и куда он смотрит.
+            let deep = round - qx.max(0.0).hypot(qy.max(0.0)) - qx.max(qy).min(0.0);
+            let cover = (deep + 0.5).clamp(0.0, 1.0);
+            if cover <= 0.0 {
+                continue;
+            }
+            let (nx, ny) = if qx > 0.0 && qy > 0.0 {
+                let l = qx.hypot(qy).max(0.001);
+                (qx / l * dx.signum(), qy / l * dy.signum())
+            } else if qx > qy {
+                (dx.signum(), 0.0)
+            } else {
+                (0.0, dy.signum())
+            };
+            let deep = deep.max(0.0);
+            let u = (deep / bezel).min(1.0);
+            let bend = if u < 1.0 { bends[(u * 256.0) as usize & 255] * bezel } else { 0.0 };
+            // Свет слева сверху, его отражение справа снизу.
+            let lit = -(nx * 0.55 + ny * 0.835);
+            let (front, back) = (lit.max(0.0).powi(2), (-lit).max(0.0).powi(2));
+            let edge = (1.0 - (deep - 0.75 * k).abs() / (0.85 * k)).max(0.0);
+            let white = (edge * (0.16 + 0.80 * front + 0.50 * back) + (1.0 - u).powi(3) * (0.05 + 0.20 * front + 0.12 * back) + 0.02).min(0.95);
+            let i = ((y * w + x) * 4) as usize;
+            let mut rgb = if bend > 0.0 { [(0, 0.92), (1, 1.0), (2, 1.08)].map(|(c, m)| take(fx - nx * bend * m, fy - ny * bend * m, c)) } else { [0, 1, 2].map(|c| from[i + c] as f32) };
+            // Сквозь стекло цвета чуть сочнее.
+            let grey = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
+            for (v, t) in rgb.iter_mut().zip(tone) {
+                let c = (grey + (*v - grey) * 1.22).clamp(0.0, 255.0);
+                let c = c * (1.0 - veil.a) + t * veil.a;
+                *v = c + (255.0 - c) * white;
+            }
+            for (o, v) in p.data_mut()[i..i + 4].iter_mut().zip([rgb[0], rgb[1], rgb[2], 255.0]) {
+                *o = (v * cover + *o as f32 * (1.0 - cover)).round() as u8;
+            }
+        }
+    }
+}
 
 /// Главный цвет обоев. Нескольких тысяч точек для этого довольно.
 pub fn hue(b: &RgbaImage) -> Option<Color> {
@@ -31,6 +118,8 @@ pub struct Frost {
     pub palette: Palette,
     pub k: f32,
     pub clear: f32,
+    /// Жидкое стекло: насколько затемнено.
+    liquid: Option<f32>,
 }
 fn plain(w: u32, h: u32, c: Color) -> Pixmap {
     let mut p = Pixmap::new(w.max(1), h.max(1)).expect("размер больше нуля");
@@ -81,19 +170,21 @@ impl Frost {
     pub fn new(w: u32, h: u32, k: f32, clear: f32, behind: Option<&RgbaImage>) -> Frost {
         let behind = behind.filter(|b| b.dimensions() == (w, h));
         let palette = palette(behind);
+        let liquid = liquid().filter(|_| behind.is_some());
         let (mut glass, mut clean) = (plain(w, h, palette.solid.alpha(1.0)), plain(w, h, palette.solid.alpha(1.0)));
         if let Some(b) = behind {
             for p in [&mut glass, &mut clean] {
                 p.data_mut().copy_from_slice(b.as_raw());
                 p.data_mut().chunks_exact_mut(4).for_each(|p| p[3] = 255);
             }
-            haze(&mut glass, (11.0 * k) as usize);
+            haze(&mut glass, if liquid.is_some() { (2.5 * k) as usize } else { (11.0 * k) as usize });
         }
-        Frost { glass, clean, palette, k, clear }
+        // Сквозь линзу настоящий фон не показывается: рядом с изогнутыми обоями он двоился бы.
+        Frost { glass, clean, palette, k, clear: if liquid.is_some() { 0.0 } else { clear }, liquid }
     }
     /// Почти непрозрачное.
     pub fn thick(self) -> Frost {
-        Frost { clear: 0.03, ..self }
+        Frost { clear: 0.03, liquid: self.liquid.map(|v| v.max(0.72)), ..self }
     }
     /// Кусок картинки `p` вокруг фигуры с запасом `more` и где он начинается. Рисовать на целом окне ради одной карточки долго.
     fn around(p: &Pixmap, shape: &Path, more: f32) -> Option<(Pixmap, i32, i32)> {
@@ -120,6 +211,9 @@ impl Frost {
         let k = self.k;
         let shape = rounded(r[0], r[1], r[2], r[3], round);
         self.shadow(p, &shape, 0.30);
+        if let Some(v) = self.liquid {
+            return lens(p, &self.glass, r, round, k, tone.map_or(self.palette.solid.alpha(v), |c| c.alpha(v.max(0.34))));
+        }
         let Some((mut g, x, y)) = Self::around(p, &shape, 1.0) else { return };
         let at = Transform::from_translate(-x as f32, -y as f32);
         let fill = Paint { shader: Pattern::new(self.glass.as_ref(), SpreadMode::Pad, FilterQuality::Nearest, 1.0, Transform::identity()), anti_alias: true, ..Default::default() };
@@ -184,7 +278,11 @@ impl Frost {
                 let j = (((sy - st).clamp(0, sh - 1) * sw + (sx - sl).clamp(0, sw - 1)) * 4) as usize;
                 // Середина чистая, край матовый.
                 let m = 0.55 + 0.45 * d.powi(3);
-                let veil = if dark { 0.34 + 0.14 * d.powi(4) } else { 0.40 };
+                let veil = match self.liquid {
+                    Some(v) => v * 0.8,
+                    None if dark => 0.34 + 0.14 * d.powi(4),
+                    None => 0.40,
+                };
                 // Свет слева сверху, тень снизу справа.
                 let lit = (-dx * 0.45 - dy * 0.75 + z * 0.35).clamp(-1.0, 1.0);
                 let gleam = 0.05 + 0.10 * lit.max(0.0).powi(2);

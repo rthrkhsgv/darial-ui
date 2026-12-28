@@ -91,6 +91,16 @@ pub fn moves() -> bool {
     on.as_bool()
 }
 
+/// Включена экономия заряда.
+pub fn saving() -> bool {
+    let mut s = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();
+    unsafe { windows::Win32::System::Power::GetSystemPowerStatus(&mut s).is_ok() && s.SystemStatusFlag == 1 }
+}
+/// В этой точке экрана сверху именно это окно.
+pub fn top_at(h: HWND, x: i32, y: i32) -> bool {
+    unsafe { WindowFromPoint(POINT { x, y }) == h }
+}
+
 /// Показать картинку вместе с прозрачностью.
 pub fn put(h: HWND, p: &Pixmap) {
     put_at(h, p, None)

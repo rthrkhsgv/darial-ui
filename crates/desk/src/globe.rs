@@ -10,6 +10,20 @@ pub struct Mesh {
     pub edges: Vec<(u16, u16)>,
 }
 /// Долгота и широта в градусах.
+/// Угол точки (x, y) с ошибкой около тысячной градуса: на каждую точку шара настоящий считался бы слишком долго.
+fn angle(y: f32, x: f32) -> f32 {
+    let (a, b) = (x.abs(), y.abs());
+    let t = a.min(b) / a.max(b).max(1e-9);
+    let s = t * t;
+    let v = t * (0.999_997_7 + s * (-0.332_994_6 + s * (0.194_635_9 + s * (-0.116_432_9 + s * (0.059_308_86 - s * 0.012_323_95)))));
+    let v = if b > a { std::f32::consts::FRAC_PI_2 - v } else { v };
+    let v = if x < 0.0 { std::f32::consts::PI - v } else { v };
+    if y < 0.0 {
+        -v
+    } else {
+        v
+    }
+}
 pub fn vec(lon: f32, lat: f32) -> V {
     let (sl, cl) = lon.to_radians().sin_cos();
     let (sa, ca) = lat.to_radians().sin_cos();
@@ -224,10 +238,20 @@ fn solid(p: &mut Pixmap, b: &Ball, sun: Option<V>, c: &Paints, k: f32) {
     let [r, u, f] = b.turn.axes();
     let (w, h) = (p.width() as i32, p.height() as i32);
     let on = |v: V| {
-        let (x, y) = ((v[1].atan2(v[0]) / std::f32::consts::TAU + 0.5) * *lw as f32 - 0.5, (0.5 - v[2].clamp(-1.0, 1.0).asin() / std::f32::consts::PI) * *lh as f32 - 0.5);
-        let (x0, y0) = (x.floor(), y.floor());
-        let (fx, fy) = (x - x0, y - y0);
-        let g = |dx: i32, dy: i32| map[((y0 as i32 + dy).clamp(0, *lh as i32 - 1) * *lw as i32 + (x0 as i32 + dx).rem_euclid(*lw as i32)) as usize] as f32 / 255.0;
+        let (x, y) = ((angle(v[1], v[0]) / std::f32::consts::TAU + 0.5) * *lw as f32 - 0.5, (0.5 - angle(v[2], (1.0 - v[2] * v[2]).max(0.0).sqrt()) / std::f32::consts::PI) * *lh as f32 - 0.5);
+        // Чуть выше нуля, чтобы дробная часть отбрасывалась в одну сторону без долгого округления.
+        let (x0, y0) = ((x + 1.0) as i32 - 1, (y + 1.0) as i32 - 1);
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let around = |x: i32| {
+            if x < 0 {
+                x + *lw as i32
+            } else if x >= *lw as i32 {
+                x - *lw as i32
+            } else {
+                x
+            }
+        };
+        let g = |dx: i32, dy: i32| map[((y0 + dy).clamp(0, *lh as i32 - 1) * *lw as i32 + around(x0 + dx)) as usize] as f32 / 255.0;
         (g(0, 0) * (1.0 - fx) + g(1, 0) * fx) * (1.0 - fy) + (g(0, 1) * (1.0 - fx) + g(1, 1) * fx) * fy
     };
     for y in ((b.y - b.r) as i32).max(0)..((b.y + b.r + 1.0) as i32).min(h) {
@@ -280,6 +304,15 @@ mod tests {
     }
     fn deg(v: V) -> (f32, f32) {
         (v[1].atan2(v[0]).to_degrees(), v[2].asin().to_degrees())
+    }
+    #[test]
+    fn the_quick_angle_is_right() {
+        for n in 0..720 {
+            let a = (n as f32 / 2.0 - 180.0).to_radians();
+            let (y, x) = a.sin_cos();
+            assert!((angle(y, x) - y.atan2(x)).abs() < 2e-5, "{n}: {} {}", angle(y, x), y.atan2(x));
+        }
+        assert_eq!(angle(0.0, 0.0), 0.0);
     }
     #[test]
     fn a_point_is_picked_where_it_is_drawn() {

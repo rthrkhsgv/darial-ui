@@ -838,6 +838,11 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
         match m {
             BYE => leave(),
             NEW => add(true),
+            crate::GLASS => {
+                if crate::dress(w, l) {
+                    SetTimer(Some(h), RELOAD, 30, None);
+                }
+            }
             WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
                 SetTimer(Some(h), RELOAD, 900, None);
             }

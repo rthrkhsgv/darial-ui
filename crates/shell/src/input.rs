@@ -648,9 +648,26 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Veil => self.set(|c| c.look.veil = 0.85 * v),
+            Slide::TileVeil => self.act_tiles(smooth_desk::Wish::Veil((v * 90.0).round() as u32)),
             Slide::Shadow => self.set(|c| c.look.shadow = v),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
+    }
+    /// Change the tiles on the desktop. They keep their settings themselves.
+    pub fn act_tiles(&mut self, w: smooth_desk::Wish) {
+        use smooth_desk::Wish;
+        let t = &mut self.st.tiles;
+        match w {
+            Wish::Size(s) => t.size = s,
+            Wish::Names => t.names ^= true,
+            Wish::Backed => t.backed ^= true,
+            Wish::Veil(v) if t.veil == Some(v) => return,
+            Wish::Veil(v) => t.veil = Some(v),
+            Wish::Tidy => {}
+        }
+        smooth_desk::wish(w);
+        self.dirty |= topic::VIEW;
     }
     fn slide_end(&mut self, s: &Slide) {
         // A song is moved once, when the finger lifts.

@@ -1035,6 +1035,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Weather) => self.tell_planet(),
+            Ev::Call(Call::Turn) => self.set(|c| c.desktop.world_turns ^= true),
             Ev::Call(Call::World) => self.set(|c| c.desktop.world ^= true),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
@@ -1675,14 +1676,14 @@ impl App {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
+        matches!(self.st.cfg.look.glass, Glass::Wallpaper | Glass::Liquid) || (self.st.cfg.look.glass == Glass::Live && !util::win11())
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();
         let use_wall = self.wallpaper_glass();
         for s in &mut self.screens {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
-            let _ = s.restyle(&self.st, self.motion, solid, wall);
+            let _ = s.restyle(&self.st, self.motion, solid, wall, util::win11());
         }
         self.dirty = topic::ALL;
     }
@@ -1690,7 +1691,7 @@ impl App {
         let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         let all = self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect();
-        jobs::wallpaper(&self.link, main, v, all);
+        jobs::wallpaper(&self.link, main, v, all, self.st.cfg.look.glass == Glass::Liquid);
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {
@@ -1842,7 +1843,7 @@ impl App {
         let c = &self.st.cfg;
         // A hidden bar at the top has to hear of the window in front being maximised, to leave it its buttons.
         wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.hide == Hide::Always && c.bar.edge == Edge::Top, Relaxed);
-        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        let on = c.keeps_clear() && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }
@@ -2899,6 +2900,16 @@ impl App {
             if let Err(e) = crate::cursors::apply(&now.look.cursor) {
                 self.say(tr("The cursors could not be changed"), &e);
             }
+        }
+        let clear = self.st.look.transparency;
+        let liquid = |c: &Config| (c.look.glass == Glass::Liquid && clear).then_some(c.look.veil);
+        if (liquid(&was), was.desktop.world_turns) != (liquid(&now), now.desktop.world_turns) {
+            for p in Part::ALL.into_iter().filter(|p| self.running[*p as usize].0) {
+                p.glass(liquid(&now), now.desktop.world_turns);
+            }
+        }
+        if was.look.glass == Glass::Liquid && was.keeps_clear() != now.keeps_clear() {
+            self.after(Tick::Restyle, 25);
         }
         if was.desktop != now.desktop {
             self.running.iter_mut().for_each(|r| r.1 = 0);

@@ -50,7 +50,10 @@ choice!(
     /// What the disk island tells: the space that is left, or how busy the drive is.
     DiskShows { Free, Activity }
 );
-choice!(Glass { Live, Wallpaper, Solid });
+choice!(
+    /// `Liquid`: clear, bent at the edges, with bright rims.
+    Glass { Live, Liquid, Wallpaper, Solid }
+);
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
@@ -59,6 +62,12 @@ choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, Yandex, DuckDuckGo, Bing, Brave });
 
+impl Config {
+    /// Maximised windows end at the bar, and it never leaves.
+    pub fn keeps_clear(&self) -> bool {
+        self.bar.reserve_space && self.bar.hide == Hide::Never && self.general.replace_taskbar
+    }
+}
 impl Size {
     pub fn factor(self) -> f32 {
         match self {
@@ -190,6 +199,8 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// The same for liquid glass, which can be left without any colour: 0 – 0.85.
+    pub veil: f32,
     /// How dark the shadow around the glass is, 0 (none) – 1.
     pub shadow: f32,
     /// `#rrggbb`; empty follows the wallpaper.
@@ -361,6 +372,8 @@ pub struct Desktop {
     pub notes: bool,
     /// A globe with the time and the weather of cities.
     pub world: bool,
+    /// It turns by itself, slowly.
+    pub world_turns: bool,
     pub calendar: bool,
     /// They used to be programs of their own. Whoever had them keeps them, once.
     pub adopted: bool,
@@ -371,7 +384,7 @@ pub struct Desktop {
 }
 impl Default for Desktop {
     fn default() -> Self {
-        Self { tiles: false, clock: false, notes: false, world: false, calendar: false, adopted: false, folders: true, folders_clear: 4 }
+        Self { tiles: false, clock: false, notes: false, world: false, world_turns: true, calendar: false, adopted: false, folders: true, folders_clear: 4 }
     }
 }
 
@@ -480,6 +493,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            veil: 0.24,
             shadow: 1.0,
             accent: String::new(),
             font: String::new(),
@@ -621,6 +635,7 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        self.look.veil = if self.look.veil.is_finite() { self.look.veil.clamp(0.0, 0.85) } else { 0.24 };
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.look.shadow = if self.look.shadow.is_finite() { self.look.shadow.clamp(0.0, 1.0) } else { 1.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };

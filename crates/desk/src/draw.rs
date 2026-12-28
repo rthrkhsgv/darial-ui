@@ -174,27 +174,34 @@ impl Glass {
         base.fill_path(&shape, &hole, FillRule::Winding, Transform::identity(), None);
 
         let mut glass = Pixmap::new(w, h).expect("размер больше нуля");
+        let liquid = crate::sheet::liquid().filter(|_| behind.is_some());
         match behind {
             Some(b) => {
                 glass.data_mut().copy_from_slice(b.as_raw());
                 for p in glass.data_mut().chunks_exact_mut(4) {
                     p[3] = 255;
                 }
-                blur(glass.data_mut(), w as usize, h as usize, (11.0 * scale) as usize);
+                blur(glass.data_mut(), w as usize, h as usize, if liquid.is_some() { (2.5 * scale) as usize } else { (11.0 * scale) as usize });
+                if let Some(v) = liquid {
+                    crate::sheet::lens(&mut base, &glass, [m, m, cw, ch], radius, scale, palette.solid.alpha(v));
+                }
                 let veil = palette.solid.alpha(if palette.dark { 0.46 } else { 0.52 });
                 glass.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32).unwrap(), &paint(veil), Transform::identity(), None);
             }
             None => glass.fill(tint(palette.solid.alpha(0.86))),
         }
-        let fill = Paint { shader: Pattern::new(glass.as_ref(), SpreadMode::Pad, FilterQuality::Nearest, 1.0, Transform::identity()), anti_alias: true, ..Default::default() };
-        base.fill_path(&shape, &fill, FillRule::Winding, Transform::identity(), None);
+        if liquid.is_none() {
+            let fill = Paint { shader: Pattern::new(glass.as_ref(), SpreadMode::Pad, FilterQuality::Nearest, 1.0, Transform::identity()), anti_alias: true, ..Default::default() };
+            base.fill_path(&shape, &fill, FillRule::Winding, Transform::identity(), None);
+        }
 
         // Блик по верхнему краю, как у настоящего стекла.
         let line = 1.2 * scale;
         let inner = rounded(m + line / 2.0, m + line / 2.0, cw - line, ch - line, radius - line / 2.0);
         let (top, low) = if palette.dark { (0.42, 0.08) } else { (0.95, 0.35) };
         let stops = vec![GradientStop::new(0.0, tint(Color::WHITE.alpha(top))), GradientStop::new(0.55, tint(Color::WHITE.alpha(low))), GradientStop::new(1.0, tint(Color::WHITE.alpha(low * 1.8)))];
-        if let Some(shader) = LinearGradient::new(Point::from_xy(0.0, m), Point::from_xy(0.0, m + ch), stops, SpreadMode::Pad, Transform::identity()) {
+        let shader = LinearGradient::new(Point::from_xy(0.0, m), Point::from_xy(0.0, m + ch), stops, SpreadMode::Pad, Transform::identity());
+        if let Some(shader) = shader.filter(|_| liquid.is_none()) {
             base.stroke_path(&inner, &Paint { shader, anti_alias: true, ..Default::default() }, &Stroke { width: line, ..Default::default() }, Transform::identity(), None);
         }
 

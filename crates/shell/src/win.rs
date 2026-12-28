@@ -81,6 +81,8 @@ pub enum Call {
     World = 3,
     /// The planet asks for the weather of the town.
     Weather = 4,
+    /// Whether the planet turns by itself: the other way from now on.
+    Turn = 5,
 }
 
 /// Keep the source of a scroll even when a burst of small deltas adds up to a whole notch.
@@ -339,7 +341,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call([Call::Quit, Call::World, Call::Weather].into_iter().find(|c| *c as usize == w.0).unwrap_or(Call::Show))),
+            _ if m == call && call != 0 => push(Ev::Call([Call::Quit, Call::World, Call::Weather, Call::Turn].into_iter().find(|c| *c as usize == w.0).unwrap_or(Call::Show))),
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
