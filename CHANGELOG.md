@@ -75,6 +75,8 @@ find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui
 
 - Alarms ring only while the computer is on and awake.
 - New versions come from inside. Nothing is installed without your click.
+- Connecting Bluetooth devices from the quick settings has not been tried with real ones in this version. If you have some,
+  please tell us how it went.
 
 # Smooth, before Darial UI
 
