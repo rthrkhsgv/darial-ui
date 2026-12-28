@@ -184,6 +184,8 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// How dark the shadow around the glass is, 0 (none) – 1.
+    pub shadow: f32,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -463,6 +465,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            shadow: 1.0,
             accent: String::new(),
             font: String::new(),
             cursor: String::new(),
@@ -601,6 +604,7 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.look.shadow = if self.look.shadow.is_finite() { self.look.shadow.clamp(0.0, 1.0) } else { 1.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -789,5 +793,12 @@ mod tests {
         b.put_before(Pill, None);
         assert_eq!(b.order.last(), Some(&Pill));
         assert_eq!(b.order.len(), 5);
+    }
+    #[test]
+    fn the_shadow_stays_until_it_is_turned_down() {
+        let shadow = |s: &str| Config::parse(s).look.shadow;
+        assert_eq!((shadow(""), shadow("[look]\ntint = 0.5\n")), (1.0, 1.0));
+        assert_eq!((shadow("[look]\nshadow = 0.0\n"), shadow("[look]\nshadow = 0\n")), (0.0, 0.0));
+        assert_eq!([shadow("[look]\nshadow = -1.0\n"), shadow("[look]\nshadow = 7.0\n"), shadow("[look]\nshadow = nan\n")], [0.0, 1.0, 1.0]);
     }
 }
