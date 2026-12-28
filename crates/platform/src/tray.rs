@@ -45,7 +45,7 @@ impl Icon {
         if guid != 0 {
             self.guid == guid
         } else {
-            self.hwnd == hwnd && self.uid == uid
+            self.guid == 0 && self.hwnd == hwnd && self.uid == uid
         }
     }
 }
@@ -135,7 +135,7 @@ fn whereabouts(b: &[u8], clicked: &Clicked) -> Option<isize> {
         return None;
     }
     let guid = u128::from_le_bytes(b.get(24..40)?.try_into().unwrap());
-    let same = if guid != 0 { guid == clicked.guid } else { (u(16)? as i32 as isize, u(20)?) == (clicked.hwnd, clicked.uid) };
+    let same = guid == clicked.guid && (guid != 0 || (u(16)? as i32 as isize, u(20)?) == (clicked.hwnd, clicked.uid));
     let (x, y) = match u(4)? {
         1 => (clicked.place.left, clicked.place.top),
         2 => (clicked.place.right - clicked.place.left, clicked.place.bottom - clicked.place.top),
@@ -713,6 +713,20 @@ mod tests {
         assert_eq!(l[0].pin_key, key);
     }
     #[test]
+    fn a_numbered_icon_cannot_replace_or_delete_a_guid_icon() {
+        let mut icons = vec![];
+        let mut named = parse(&wire(ADD, 7, NIF_GUID.0 | NIF_TIP.0, "Named")).unwrap();
+        named.guid = 5;
+        assert_eq!(apply(&mut icons, &named, |_| None, drop), Some(true));
+        let mut numbered = parse(&wire(ADD, 7, NIF_TIP.0, "Numbered")).unwrap();
+        assert_eq!(apply(&mut icons, &numbered, |_| None, drop), Some(true));
+        assert_eq!(icons.len(), 2);
+        numbered.what = DELETE;
+        assert_eq!(apply(&mut icons, &numbered, |_| None, drop), Some(true));
+        assert_eq!(icons.len(), 1);
+        assert_eq!(icons[0].tip, "Named");
+    }
+    #[test]
     fn ask_once_for_an_icon_that_went_to_explorer() {
         let mut restart = Restart { bar: 10, ..Default::default() };
         let owner = |h| if h == 42 { 7 } else { 0 };
@@ -777,6 +791,7 @@ mod tests {
         assert_eq!(whereabouts(&ask(1, 0xFFFF_FF00, 8, 0), &i), None, "another icon");
         assert_eq!(whereabouts(&ask(1, 0, 0, 5), &i), None);
         i.guid = 5;
+        assert_eq!(whereabouts(&ask(1, 0xFFFF_FF00, 7, 0), &i), None);
         assert_eq!(pair(whereabouts(&ask(1, 0, 0, 5), &i)), Some((-300, 1030)));
         assert_eq!(whereabouts(&ask(1, 0, 0, 5)[..30], &i), None);
         assert_eq!(whereabouts(&[], &i), None);
