@@ -49,7 +49,7 @@ pub struct GlassStyle {
 }
 
 /// The edge of a lens is made of rings, each a little further in and bending a little less.
-const RINGS: usize = 11;
+const RINGS: usize = 13;
 /// How far a ray is moved at `u` of the way from the edge to the flat part, in widths of that part.
 /// Snell's law for an edge as round as those of the widgets on the desktop.
 fn bend(u: f32) -> f32 {
@@ -325,11 +325,11 @@ impl Glass {
         let Backdrop::Lens(wall) = &s.backdrop else { return Ok(()) };
         let c = &self.gfx.compositor;
         let size = self.rim.Size()?;
-        let bezel = 13.0 * s.scale;
+        let bezel = 16.0 * s.scale;
         let mut below: Visual = self.backdrop.cast()?;
         for n in 0..=RINGS {
             let u = n as f32 / RINGS as f32;
-            let (inset, by) = (bezel * u, if n == RINGS { 0.0 } else { bend(u + 0.5 / RINGS as f32) * bezel });
+            let (inset, by) = (bezel * u, if n == RINGS { 0.0 } else { bend(u + 0.5 / RINGS as f32) * bezel * 1.15 });
             let geo = c.CreateRoundedRectangleGeometry()?;
             geo.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector2(g.px - g.w * g.ax + {inset}, g.py - g.h * g.ay + {inset})")))?)?;
             geo.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(Max(g.w - {0}, 0), Max(g.h - {0}, 0))", inset * 2.0)))?)?;
