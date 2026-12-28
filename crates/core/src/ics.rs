@@ -296,6 +296,11 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
         v
     };
     let (places, mut dates, mut months) = (numbers("BYSETPOS"), numbers("BYMONTHDAY"), numbers("BYMONTH"));
+    // Without BYMONTH, days named in a yearly rule range over the entire year.
+    let year_days = get("FREQ") == Some("YEARLY") && get("BYMONTH").is_none() && (!by.is_empty() || !dates.is_empty()) && get("BYWEEKNO").is_none() && get("BYYEARDAY").is_none();
+    if year_days {
+        months.extend(1..=12);
+    }
     if by.is_empty() && dates.is_empty() {
         dates.push(d0.d as i64);
     }
@@ -317,8 +322,14 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
         let fits = |first: &Date, day: i64| {
             let len = first.month_len() as i64;
             let w = (first.weekday() + day as usize) % 7;
-            let nth = day / 7 + 1;
-            let from_end = -((len - 1 - day) / 7 + 1);
+            let (index, remaining) = if year_days {
+                let date = first.days() + day;
+                (date - Date::new(first.y, 1, 1).days(), Date::new(first.y, 12, 31).days() - date)
+            } else {
+                (day, len - 1 - day)
+            };
+            let nth = index / 7 + 1;
+            let from_end = -(remaining / 7 + 1);
             (by.is_empty() || by.iter().any(|&(n, weekday)| w == weekday && (n == 0 || n == nth || n == from_end))) && (dates.is_empty() || dates.contains(&(day + 1)) || dates.contains(&(day - len)))
         };
         let days: Vec<Date> = months.iter().flat_map(|first| (0..first.month_len() as i64).filter(|&day| fits(first, day)).map(|day| first.add(day))).collect();
@@ -637,5 +648,18 @@ mod tests {
     fn garbage_is_harmless() {
         assert!(events("BEGIN:VEVENT\nDTSTART:2026\nDTSTART:ąąąąąąąąąąąą\nRRULE:FREQ=WEEKLY;BYDAY=X\nRRULE:FREQ=WEEKLY;BYDAY=€\nEND:VEVENT", Date::new(2026, 1, 1), Date::new(2026, 2, 1), &|x| x)
             .is_empty());
+    }
+    #[test]
+    fn yearly_weekdays_without_a_month_are_counted_across_the_year() {
+        let days = |start: &str, rule: &str| {
+            let event = format!("BEGIN:VEVENT\nSUMMARY:x\nDTSTART:{start}T090000\nRRULE:FREQ=YEARLY;COUNT=3;{rule}\nEND:VEVENT");
+            list(&event, Date::new(2026, 1, 1), 1100).into_iter().map(|e| e.1[..10].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(days("20260105", "BYDAY=1MO"), ["2026-01-05", "2027-01-04", "2028-01-03"]);
+        assert_eq!(days("20261225", "BYDAY=-1FR"), ["2026-12-25", "2027-12-31", "2028-12-29"]);
+        assert_eq!(days("20260131", "BYMONTHDAY=-1"), ["2026-01-31", "2026-02-28", "2026-03-31"]);
+        assert_eq!(days("20260105", "BYDAY=MO;BYSETPOS=1"), ["2026-01-05", "2027-01-04", "2028-01-03"]);
+        assert_eq!(days("20260105", "BYMONTH=1,2;BYDAY=1MO"), ["2026-01-05", "2026-02-02", "2027-01-04"]);
+        assert_eq!(days("20260105", ""), ["2026-01-05", "2027-01-05", "2028-01-05"]);
     }
 }
