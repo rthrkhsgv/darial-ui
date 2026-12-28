@@ -862,3 +862,4 @@ Menu of the island: set it up, hide it, everything else = Nabídka ostrůvku: na
 Right button and wheel = Pravé tlačítko a kolečko
 Volume, whatever is playing = Hlasitost, ať hraje cokoli
 Set up this island = Nastavit tento ostrůvek
+Yandex asks to wait a little. It will be asked again by itself = Yandex prosí o chvilku strpení. Zeptáme se znovu sami

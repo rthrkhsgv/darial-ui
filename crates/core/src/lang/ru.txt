@@ -861,3 +861,4 @@ Menu of the island: set it up, hide it, everything else = Меню остров�
 Right button and wheel = Правая кнопка и колёсико
 Volume, whatever is playing = Громкость, что бы ни играло
 Set up this island = Настроить этот островок
+Yandex asks to wait a little. It will be asked again by itself = Яндекс просит немного подождать. Спросим ещё раз сами

@@ -865,3 +865,4 @@ Menu of the island: set it up, hide it, everything else = Menu da ilha: configur
 Right button and wheel = Botão direito e roda
 Volume, whatever is playing = Volume, toque o que tocar
 Set up this island = Configurar esta ilha
+Yandex asks to wait a little. It will be asked again by itself = O Yandex pede para esperar um pouco. Vamos perguntar de novo sozinhos

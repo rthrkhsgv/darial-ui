@@ -862,3 +862,4 @@ Menu of the island: set it up, hide it, everything else = Menü der Insel: einri
 Right button and wheel = Rechte Taste und Mausrad
 Volume, whatever is playing = Lautstärke, egal was läuft
 Set up this island = Diese Insel einrichten
+Yandex asks to wait a little. It will be asked again by itself = Yandex bittet um etwas Geduld. Es wird von selbst noch einmal gefragt

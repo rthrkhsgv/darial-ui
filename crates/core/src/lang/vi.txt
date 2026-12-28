@@ -865,3 +865,4 @@ Menu of the island: set it up, hide it, everything else = Menu của tiện ích
 Right button and wheel = Nút phải và con lăn
 Volume, whatever is playing = Âm lượng, dù đang phát gì
 Set up this island = Thiết lập tiện ích này
+Yandex asks to wait a little. It will be asked again by itself = Yandex yêu cầu chờ một chút. Chương trình sẽ tự hỏi lại

@@ -863,3 +863,4 @@ Menu of the island: set it up, hide it, everything else = 섬 메뉴: 설정, �
 Right button and wheel = 오른쪽 버튼과 휠
 Volume, whatever is playing = 무엇을 재생하든 볼륨
 Set up this island = 이 섬 설정
+Yandex asks to wait a little. It will be asked again by itself = Yandex가 잠시 기다려 달라고 합니다. 자동으로 다시 요청합니다

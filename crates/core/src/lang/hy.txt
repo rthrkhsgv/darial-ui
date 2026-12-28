@@ -861,3 +861,4 @@ Menu of the island: set it up, hide it, everything else = Կղզյակի ընտ�
 Right button and wheel = Աջ կոճակ և անիվ
 Volume, whatever is playing = Ձայնի ուժգնություն, ինչ էլ նվագի
 Set up this island = Կարգավորել այս կղզյակը
+Yandex asks to wait a little. It will be asked again by itself = Yandex-ը խնդրում է մի փոքր սպասել։ Ինքներս նորից կհարցնենք

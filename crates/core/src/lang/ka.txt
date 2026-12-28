@@ -861,3 +861,4 @@ Menu of the island: set it up, hide it, everything else = კუნძული�
 Right button and wheel = მარჯვენა ღილაკი და ბორბალი
 Volume, whatever is playing = ხმის სიმაღლე, რაც არ უნდა უკრავდეს
 Set up this island = ამ კუნძულის მორგება
+Yandex asks to wait a little. It will be asked again by itself = Yandex ცოტა მოცდას ითხოვს. თავად ვკითხავთ ხელახლა

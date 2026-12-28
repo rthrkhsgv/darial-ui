@@ -63,7 +63,7 @@ pub enum Msg {
     /// Who was right about it lately.
     Judged(smooth_core::judge::Record),
     /// A new key of Yandex has been tried.
-    Yandex(Result<crate::weather::Yandex, &'static str>),
+    Yandex(Result<crate::weather::Connected, &'static str>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),

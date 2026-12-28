@@ -1380,7 +1380,7 @@ impl App {
                 }
                 let now = util::now();
                 if a.yandex.trouble.is_some() && (!a.fresh.is_empty() || a.yandex.used > st.yandex.used) {
-                    st.yandex_rests = now + 55 * 60;
+                    st.yandex_rests = now + if a.yandex.hurry { 10 * 60 } else { 55 * 60 };
                 }
                 let none = a.fresh.is_empty();
                 // A request without Yandex says nothing about it.
@@ -1405,10 +1405,21 @@ impl App {
                 st.yandex_busy = false;
                 self.dirty |= topic::ALL;
                 match r {
-                    Ok(y) => {
+                    Ok((y, w)) => {
+                        let now = util::now();
+                        let trouble = y.trouble;
+                        st.yandex_rests = if y.hurry { now + 10 * 60 } else { 0 };
                         st.yandex = y;
-                        st.yandex_rests = 0;
-                        self.later(Tick::Weather, 0);
+                        // Another town may have been chosen meanwhile.
+                        if let Some((_, _, w)) = w.filter(|w| st.cfg.weather.town.as_ref().is_some_and(|t| (t.lat, t.lon) == (w.0, w.1))) {
+                            st.weathers.retain(|o| o.1.from != w.from);
+                            st.weathers.push((now, w));
+                            self.weigh();
+                        }
+                        if let Some(e) = trouble {
+                            self.say(tr("Yandex Weather"), e);
+                        }
+                        self.later(Tick::Weather, 60_000);
                     }
                     Err(e) => self.say(tr("Yandex Weather"), e),
                 }

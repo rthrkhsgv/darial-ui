@@ -2,6 +2,14 @@
 
 What is under a version here becomes the text of its release. It is written for those who use Darial UI: what they will notice, in plain words.
 
+## 1.0.0-beta.2
+
+### Fixed
+
+- The key of Yandex Weather is taken at the first try, and its forecast is there at once. Yandex turns away two requests in a row, and
+  that is what we made when a key was new.
+- When Yandex asks to wait, that is what the settings say, the key stays, and it is asked again by itself after ten minutes or so.
+
 ## 1.0.0-beta
 
 The first version under its own name, built on Smooth 0.6. It is a beta: it has been used on one computer so far, and what you

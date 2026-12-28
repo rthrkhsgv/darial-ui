@@ -22,7 +22,13 @@ pub struct Yandex {
     pub used: u32,
     /// Why the last request came to nothing.
     pub trouble: Option<&'static str>,
+    /// It only wants to be asked more slowly.
+    pub hurry: bool,
 }
+/// Why Yandex said nothing, and whether that was only because of the hurry.
+struct No(&'static str, bool);
+/// A new key, how it stands with it, and what it brought for which place.
+pub type Connected = (Yandex, Option<(f64, f64, Weather)>);
 pub struct Answer {
     pub fresh: Vec<Weather>,
     pub yandex: Yandex,
@@ -48,17 +54,17 @@ fn today() -> Date {
     Date::of(now())
 }
 pub fn state() -> Yandex {
-    Yandex { key: key().is_some(), used: budget().used(today()), trouble: None }
+    Yandex { key: key().is_some(), used: budget().used(today()), ..Default::default() }
 }
 pub fn forget() {
     let _ = std::fs::remove_file(key_file());
 }
 
-fn ask_yandex(key: &str, t: &Town) -> Result<Weather, &'static str> {
+fn ask_yandex(key: &str, t: &Town) -> Result<Weather, No> {
     // Two at once must not count as one.
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let more = budget().take(today()).ok_or(tr("The free requests are used up for now"))?;
+    let more = budget().take(today()).ok_or(No(tr("The free requests are used up for now"), false))?;
     let head = format!("Content-Type: application/json\r\nX-Yandex-Weather-Key: {key}\r\n");
     let body = forecast::question(t.lat, t.lon);
     let r = web::ask("https://api.weather.yandex.ru/graphql/query", &Ask { agent: "", post: Some((&head, body.as_bytes())) });
@@ -67,11 +73,11 @@ fn ask_yandex(key: &str, t: &Town) -> Result<Weather, &'static str> {
         let _ = serde_json::to_vec(&more).map(|b| smooth_core::store::write_atomic(&count_file(), &b));
     }
     match r {
-        Ok(j) => forecast::yandex(&j).ok_or(tr("Yandex does not answer")),
+        Ok(j) => forecast::yandex(&j).ok_or(No(tr("Yandex does not answer"), false)),
         Err(e) => Err(match web::code(&e) {
-            Some(401 | 403) => tr("Yandex does not accept this key"),
-            Some(429) => tr("The free requests are used up for now"),
-            _ => tr("Yandex does not answer"),
+            Some(401 | 403) => No(tr("Yandex does not accept this key"), false),
+            Some(429) => No(tr("Yandex asks to wait a little. It will be asked again by itself"), true),
+            _ => No(tr("Yandex does not answer"), false),
         }),
     }
 }
@@ -93,8 +99,8 @@ fn ask(o: Origin, t: &Town, yandex: &mut Yandex) -> Option<Weather> {
         }
         Origin::Yandex => match ask_yandex(&key()?, t) {
             Ok(w) => Some(w),
-            Err(e) => {
-                yandex.trouble = Some(e);
+            Err(No(e, hurry)) => {
+                (yandex.trouble, yandex.hurry) = (Some(e), hurry);
                 None
             }
         },
@@ -110,12 +116,13 @@ pub fn fetch(link: &Link, t: &Town, due: Vec<Origin>) {
                 .iter()
                 .map(|o| {
                     let (o, t, mut y) = (*o, &t, yandex.clone());
-                    s.spawn(move || (ask(o, t, &mut y), y.trouble))
+                    s.spawn(move || (ask(o, t, &mut y), y.trouble, y.hurry))
                 })
                 .collect();
             all.into_iter()
                 .filter_map(|j| {
-                    let (w, trouble) = j.join().ok()?;
+                    let (w, trouble, hurry) = j.join().ok()?;
+                    yandex.hurry |= hurry;
                     yandex.trouble = yandex.trouble.or(trouble);
                     w
                 })
@@ -294,15 +301,22 @@ pub fn lasts(o: Origin) -> i64 {
     }
 }
 
-/// Tries a new key, and keeps it if it works.
+/// Tries a new key, and keeps it if it works. What it brings is used: Yandex turns away whoever asks twice in a row.
 pub fn connect(link: &Link, key: &str, t: Option<&Town>) {
     let (link, key) = (link.clone(), key.trim().to_string());
+    let own = t.is_some();
     let t = t.cloned().unwrap_or(Town { name: String::new(), region: String::new(), lat: 55.75, lon: 37.62, zone: String::new() });
     thread("yandex", move || {
-        let r = if !forecast::looks_like_a_key(&key) { Err(tr("This does not look like a key of Yandex")) } else { ask_yandex(&key, &t).map(|_| ()) };
-        let r = r.and_then(|_| {
+        let r = if !forecast::looks_like_a_key(&key) { Err(No(tr("This does not look like a key of Yandex"), false)) } else { ask_yandex(&key, &t) };
+        // Told to wait is not told that the key is wrong.
+        let r = match r {
+            Ok(w) => Ok((None, Some((t.lat, t.lon, w)).filter(|_| own))),
+            Err(No(e, true)) => Ok((Some(e), None)),
+            Err(No(e, false)) => Err(e),
+        };
+        let r = r.and_then(|(trouble, w)| {
             let kept = crypt(key.as_bytes(), true).is_some_and(|b| std::fs::write(key_file(), b).is_ok());
-            kept.then(state).ok_or(tr("The key could not be kept"))
+            kept.then(|| (Yandex { trouble, hurry: trouble.is_some(), ..state() }, w)).ok_or(tr("The key could not be kept"))
         });
         link.send(Msg::Yandex(r));
     });

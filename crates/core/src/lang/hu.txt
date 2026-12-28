@@ -862,3 +862,4 @@ Menu of the island: set it up, hide it, everything else = A sziget menüje: beá
 Right button and wheel = Jobb gomb és görgő
 Volume, whatever is playing = Hangerő, bármi is szól
 Set up this island = A sziget beállítása
+Yandex asks to wait a little. It will be asked again by itself = A Yandex kis türelmet kér. Magától újra megkérdezzük

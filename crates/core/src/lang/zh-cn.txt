@@ -864,3 +864,4 @@ Menu of the island: set it up, hide it, everything else = 组件菜单：设置�
 Right button and wheel = 右键加滚轮
 Volume, whatever is playing = 音量，无论在播放什么
 Set up this island = 设置此组件
+Yandex asks to wait a little. It will be asked again by itself = Yandex 要求稍等片刻，稍后会自动重新请求

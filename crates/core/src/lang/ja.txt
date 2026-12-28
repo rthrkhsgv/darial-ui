@@ -864,3 +864,4 @@ Menu of the island: set it up, hide it, everything else = アイランドのメ�
 Right button and wheel = 右ボタンとホイール
 Volume, whatever is playing = 何を再生していても音量
 Set up this island = このアイランドを設定
+Yandex asks to wait a little. It will be asked again by itself = Yandex から少し待つよう求められました。自動でもう一度問い合わせます
