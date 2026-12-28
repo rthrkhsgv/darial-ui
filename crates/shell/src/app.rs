@@ -1606,6 +1606,9 @@ impl App {
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
         smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
+        if let Some(r) = &mut self.st.update.release {
+            r.speak(smooth_core::i18n::language_code());
+        }
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(smooth_core::i18n::tag());
         let dark = match cfg.look.theme {

@@ -30,7 +30,7 @@ jobs:
         run: |
           v="${TAG#v}"
           grep -qx "version = \"$v\"" Cargo.toml
-          awk -v v="$v" '/^# /{on = 0} /^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          bash docs/changes/notes.sh "$v" > notes.md
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked

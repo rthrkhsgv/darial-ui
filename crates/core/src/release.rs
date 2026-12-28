@@ -84,6 +84,8 @@ pub enum Note {
 pub struct Release {
     pub version: Version,
     pub notes: Vec<Note>,
+    /// All that was written about it, in every language.
+    pub body: String,
     /// Where the program can be fetched, and the same for somebody who has signed in.
     pub url: String,
     pub api: String,
@@ -102,20 +104,36 @@ pub fn read(json: &str) -> Option<Release> {
     }
     let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == FILE)?;
     let digest = text(file, "digest").to_lowercase();
-    let r = Release {
+    let mut r = Release {
         version: Version::parse(&text(&v, "tag_name"))?,
-        notes: notes(&text(&v, "body")),
+        notes: vec![],
+        body: text(&v, "body"),
         url: text(file, "browser_download_url"),
         api: text(file, "url"),
         size: file.get("size")?.as_u64()?,
         sum: digest.strip_prefix("sha256:")?.into(),
         page: text(&v, "html_url"),
     };
+    r.speak(crate::i18n::language_code());
     let ours = r.url.starts_with(&format!("https://github.com/{REPO}/releases/download/"))
         && r.api.starts_with(&format!("https://api.github.com/repos/{REPO}/releases/assets/"))
         && r.page.starts_with(&format!("https://github.com/{REPO}/releases/"));
     let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=LARGEST).contains(&r.size);
     (ours && whole).then_some(r)
+}
+
+impl Release {
+    /// The notes in this language, or in English if they were not written in it.
+    pub fn speak(&mut self, language: &str) {
+        self.notes = notes(&translated(&self.body, language).unwrap_or_else(|| self.body.clone()));
+    }
+}
+/// The other languages stand in comments, a line in each: `<!--ru - Новое-->`. The page of the release does not show them, and
+/// programs that do not know of them pass them over.
+fn translated(md: &str, language: &str) -> Option<String> {
+    let own = |l: &str| Some(l.trim().strip_prefix("<!--")?.strip_prefix(language)?.strip_prefix(' ')?.strip_suffix("-->")?.to_string());
+    let all: Vec<_> = md.lines().filter_map(own).collect();
+    (!all.is_empty()).then(|| all.join("\n"))
 }
 
 /// The Markdown of a release as plain lines.
@@ -239,6 +257,17 @@ mod tests {
         assert_eq!((r.version, r.size), (v(0, 3, 0), 3_000_000));
         assert!(r.sum.starts_with("ba7816bf"));
         assert_eq!(r.notes, [Note::Head("New".into()), Note::Item("Updates from the program itself, with notes".into()), Note::Item("Second".into()), Note::Text("Thanks!".into())]);
+    }
+    #[test]
+    fn notes_come_in_the_language_of_the_program() {
+        let mut r = answer(|v| v["body"] = "### Fixed\n\n- One\n  and more\n\n<!--ru ### Исправлено-->\r\n<!--ru - Раз-->\n<!--zh-cn - 一-->\n<!--zh-tw - 壹-->\n".into()).unwrap();
+        let (head, item) = (|t: &str| Note::Head(t.into()), |t: &str| Note::Item(t.into()));
+        for (language, notes) in
+            [("ru", vec![head("Исправлено"), item("Раз")]), ("zh-tw", vec![item("壹")]), ("zh", vec![head("Fixed"), item("One and more")]), ("en", vec![head("Fixed"), item("One and more")])]
+        {
+            r.speak(language);
+            assert_eq!(r.notes, notes, "{language}");
+        }
     }
     /// Whatever cannot be checked, or comes from somewhere else, is not offered.
     #[test]

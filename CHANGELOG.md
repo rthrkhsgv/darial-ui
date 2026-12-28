@@ -2,6 +2,12 @@
 
 What is under a version here becomes the text of its release. It is written for those who use Darial UI: what they will notice, in plain words.
 
+## 1.0.0-beta.3
+
+### Better
+
+- What is new, in the window of an update, comes in the language of the program.
+
 ## 1.0.0-beta.2
 
 ### Fixed
