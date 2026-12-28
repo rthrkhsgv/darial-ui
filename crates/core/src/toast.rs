@@ -4,21 +4,23 @@
 pub fn lines(xml: &str) -> Vec<String> {
     let mut out = vec![];
     // Buttons and fields come after the visible part.
-    let mut rest = &xml[..xml.find("</visual").unwrap_or(xml.len())];
-    while let Some(i) = rest.find("<text") {
-        rest = &rest[i + 5..];
+    let mut rest = xml;
+    while let Some(i) = rest.find('<') {
+        rest = &rest[i + 1..];
+        if rest.starts_with("/visual") {
+            break;
+        }
+        let Some(tag) = rest.strip_prefix("text") else { continue };
+        rest = tag;
         let Some(end) = end_of_tag(rest) else { break };
         let (tag, after) = (&rest[..end], &rest[end + 1..]);
         rest = after;
         if tag.ends_with('/') || !tag.is_empty() && !tag.starts_with(char::is_whitespace) {
             continue;
         }
-        let Some(n) = after.find("</text") else { break };
-        let words = match after[..n].trim().strip_prefix("<![CDATA[").and_then(|t| t.strip_suffix("]]>")) {
-            Some(t) => t.trim().to_string(),
-            None => plain(&after[..n]).trim().to_string(),
-        };
-        rest = &after[n..];
+        let Some((text, tail)) = text_content(after) else { break };
+        rest = tail;
+        let words = text.trim();
         if !words.is_empty() {
             // However a file ends its lines, XML has only one way.
             out.push(words.replace("\r\n", "\n"));
@@ -26,6 +28,25 @@ pub fn lines(xml: &str) -> Vec<String> {
     }
     out
 }
+/// Closing tags inside CDATA are part of the message. Only normal text uses XML escapes.
+fn text_content(mut s: &str) -> Option<(String, &str)> {
+    let mut out = String::new();
+    loop {
+        let (words, tag) = s.split_once('<')?;
+        out.push_str(&plain(words));
+        if let Some(tail) = tag.strip_prefix("/text") {
+            return Some((out, tail));
+        }
+        if let Some(comment) = tag.strip_prefix("!--") {
+            s = comment.split_once("-->")?.1;
+            continue;
+        }
+        let (literal, tail) = tag.strip_prefix("![CDATA[")?.split_once("]]>")?;
+        out.push_str(literal);
+        s = tail;
+    }
+}
+
 /// A `>` inside of quotes does not end a tag.
 fn end_of_tag(s: &str) -> Option<usize> {
     let mut quote = None;
@@ -156,6 +177,13 @@ mod tests {
         for x in ["", "<text", "<text>", "<text>ą", "<texts>a</texts>", "<text a=\"", "<toast><visual/></toast>", "&", "<text>&</text"] {
             assert!(lines(x).iter().all(|l| l == "&"), "{x}");
         }
+    }
+    #[test]
+    fn literal_tags_do_not_end_a_notification() {
+        let xml = "<visual><text>A &amp; <![CDATA[</text> &amp; </visual>]]> B</text><text>Next</text></visual><text>Action</text>";
+        assert_eq!(lines(xml), ["A & </text> &amp; </visual> B", "Next"]);
+        assert_eq!(lines("<text>One<!-- two --> three</text>"), ["One three"]);
+        assert!(lines("<text><![CDATA[unfinished</text>").is_empty());
     }
     #[test]
     fn finds_who_wrote() {
