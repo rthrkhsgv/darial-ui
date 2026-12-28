@@ -883,9 +883,7 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
         return;
     }
     ui.p.fill(shot, 9.0, ui.c.card);
-    if !w.minimized {
-        ui.out.thumbs.push((w.hwnd, shot));
-    } else if let Some(id) = ui.st.owner.get(&w.hwnd) {
+    if w.minimized {
         if let (Some(p), Some(t), Some(cover)) = (player, &ui.st.track, &ui.st.cover) {
             if shot.h > 24.0 && p.app.eq_ignore_ascii_case(&t.app) {
                 let side = (shot.h - 16.0).min(104.0);
@@ -895,8 +893,12 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
                 return;
             }
         }
-        ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0));
+        // The window manager keeps the last picture of it, which covers this. One that was never open has none.
+        if let Some(id) = ui.st.owner.get(&w.hwnd) {
+            ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0));
+        }
     }
+    ui.out.thumbs.push((w.hwnd, shot));
 }
 
 pub fn body(ui: &mut Ui, w: &What) {
@@ -1012,5 +1014,76 @@ mod tests {
         st.cfg.home.media = true;
         ctx.h = 300.0;
         assert_eq!(size(&st, ctx, &what).1, 210.0);
+    }
+
+    #[test]
+    fn minimized_windows_have_a_preview_thumbnail() {
+        use windows::Win32::System::WinRT::*;
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let mut st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        for (hwnd, minimized) in [(1, false), (2, true)] {
+            st.owner.insert(hwnd, "Notes".into());
+            st.wins.push(Win { hwnd, title: "Notes".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized, monitor: 1 });
+        }
+        let ctx = Ctx { w: 1920.0, h: 1080.0, monitor: 1, apps: 1 };
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        let thumbs_for = |what: &What| {
+            let (w, h) = size(&st, ctx, what);
+            let mut shown = vec![];
+            gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, |p| {
+                p.inner(rect(0.0, 0.0, w, h), |p| {
+                    let mut ui = Ui::new(p, &st, ctx);
+                    draw(&mut ui, what);
+                    shown = ui.out.thumbs.iter().map(|t| t.0).collect();
+                })
+            })
+            .unwrap();
+            shown
+        };
+        assert_eq!(thumbs_for(&What::Windows("Notes".into())), [1, 2]);
+        assert_eq!(thumbs_for(&What::Carried(2)), [2]);
+    }
+
+    #[test]
+    fn minimized_media_player_keeps_album_cover_preview() {
+        use std::sync::Arc;
+        use std::time::Instant;
+        use windows::Win32::System::WinRT::*;
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let mut st = example();
+        st.wins[0].minimized = true;
+        st.players[1].app = "Player.Id".into();
+        let pixels = Arc::new(smooth_platform::image::Pixels { w: 2, h: 2, bgra: vec![255; 16] });
+        st.cover = Some((pixels.clone(), smooth_compose::Bitmap::new(2, 2, pixels.bgra.clone()), None));
+        st.track = Some(smooth_platform::media::Track {
+            app: "Player.Id".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            cover: Some(pixels),
+            playing: true,
+            position: 0.0,
+            duration: 180.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: false,
+            sources: 1,
+        });
+        let ctx = Ctx { w: 1920.0, h: 1080.0, monitor: 1, apps: 1 };
+        let what = What::Windows("Player".into());
+        let (w, h) = size(&st, ctx, &what);
+        let mut shown = vec![];
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, |p| {
+            p.inner(rect(0.0, 0.0, w, h), |p| {
+                let mut ui = Ui::new(p, &st, ctx);
+                draw(&mut ui, &what);
+                shown = ui.out.thumbs.iter().map(|t| t.0).collect();
+            })
+        })
+        .unwrap();
+        assert!(shown.is_empty(), "cover art stays visible instead of a thumbnail overlay");
     }
 }
