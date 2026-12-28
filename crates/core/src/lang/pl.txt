@@ -281,6 +281,7 @@ Shadow = Cień
 Slide it all the way to the left for none = Całkiem w lewo – bez cienia
 Typeface = Krój pisma
 Name of an installed font; empty for the system one = Nazwa zainstalowanej czcionki; puste pole oznacza systemową
+Show brightness and volume percentages = Pokazuj jasność i głośność w procentach
 Motion = Ruch
 Character = Charakter
 Springy = Sprężysty

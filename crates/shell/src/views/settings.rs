@@ -242,6 +242,7 @@ fn rows(l: &mut List, p: Page) {
             let now = if cfg.look.font.is_empty() { tr("Auto") } else { &cfg.look.font };
             l.select(tr("Typeface"), tr("For the bar, the panels and the widgets on the desktop"), now, 150.0, Menu::Font);
             l.field(tr("Another typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.toggle(tr("Show brightness and volume percentages"), "", cfg.look.slider_values, |c| c.look.slider_values ^= true);
             l.section(tr("Cursors"));
             for (set, name, _) in crate::cursors::SETS {
                 let on = cfg.look.cursor == set;

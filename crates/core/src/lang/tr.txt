@@ -284,6 +284,7 @@ Shadow = Gölge
 Slide it all the way to the left for none = Tamamen sola kaydırınca kapanır
 Typeface = Yazı tipi
 Name of an installed font; empty for the system one = Yüklü bir yazı tipi girin. Sistem yazı tipi için boş bırakın
+Show brightness and volume percentages = Parlaklığı ve ses düzeyini yüzde olarak göster
 Motion = Hareket
 Character = Tarz
 Springy = Esnek

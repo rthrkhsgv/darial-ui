@@ -191,6 +191,7 @@ pub struct Look {
     pub font: String,
     /// One of our sets of cursors; empty leaves those of Windows.
     pub cursor: String,
+    pub slider_values: bool,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub marquee: bool,
@@ -469,6 +470,7 @@ impl Default for Look {
             accent: String::new(),
             font: String::new(),
             cursor: String::new(),
+            slider_values: false,
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             marquee: true,

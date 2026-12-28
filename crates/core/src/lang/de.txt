@@ -282,6 +282,7 @@ Shadow = Schatten
 Slide it all the way to the left for none = Ganz links ist er aus
 Typeface = Schriftart
 Name of an installed font; empty for the system one = Name einer installierten Schriftart; leer für Systemstandard
+Show brightness and volume percentages = Helligkeit und Lautstärke in Prozent anzeigen
 Motion = Bewegung
 Character = Charakter
 Springy = Federnd

@@ -284,6 +284,7 @@ Shadow = 影
 Slide it all the way to the left for none = 左端まで動かすと影がなくなります
 Typeface = フォント
 Name of an installed font; empty for the system one = インストール済みのフォント名。空欄ならシステムのフォント
+Show brightness and volume percentages = 明るさと音量をパーセントで表示
 Motion = 動き
 Character = 動き方
 Springy = 弾む

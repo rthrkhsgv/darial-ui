@@ -281,6 +281,7 @@ Shadow = Ombra
 Slide it all the way to the left for none = Tutta a sinistra per toglierla
 Typeface = Carattere
 Name of an installed font; empty for the system one = Nome di un carattere installato; vuoto per quello di sistema
+Show brightness and volume percentages = Mostra luminosità e volume in percentuale
 Motion = Animazioni
 Character = Stile
 Springy = Elastico

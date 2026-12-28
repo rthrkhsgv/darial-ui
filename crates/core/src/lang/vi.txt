@@ -285,6 +285,7 @@ Shadow = Bóng đổ
 Slide it all the way to the left for none = Kéo hết sang trái để tắt
 Typeface = Kiểu chữ
 Name of an installed font; empty for the system one = Nhập tên phông chữ đã cài. Để trống để dùng phông hệ thống.
+Show brightness and volume percentages = Hiện phần trăm độ sáng và âm lượng
 Motion = Hiệu ứng chuyển động
 Character = Kiểu chuyển động
 Springy = Nảy nhẹ

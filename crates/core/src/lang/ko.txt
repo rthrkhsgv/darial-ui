@@ -283,6 +283,7 @@ Shadow = 그림자
 Slide it all the way to the left for none = 왼쪽 끝으로 밀면 사라집니다
 Typeface = 글꼴
 Name of an installed font; empty for the system one = 설치된 글꼴 이름. 비우면 시스템 글꼴 사용
+Show brightness and volume percentages = 밝기와 음량 수치 표시
 Motion = 애니메이션
 Character = 스타일
 Springy = 통통 튀는 효과

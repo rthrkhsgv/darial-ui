@@ -282,6 +282,7 @@ Shadow = Ombre
 Slide it all the way to the left for none = Tout à gauche, il n'y en a plus
 Typeface = Police
 Name of an installed font; empty for the system one = Nom d'une police installée ; vide pour la police système
+Show brightness and volume percentages = Afficher la luminosité et le volume en pourcentage
 Motion = Animations
 Character = Style
 Springy = Dynamique

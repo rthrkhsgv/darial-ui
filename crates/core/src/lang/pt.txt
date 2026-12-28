@@ -285,6 +285,7 @@ Shadow = Sombra
 Slide it all the way to the left for none = Arraste até a esquerda para removê-la
 Typeface = Fonte
 Name of an installed font; empty for the system one = Nome de uma fonte instalada; vazio para a do sistema
+Show brightness and volume percentages = Mostrar brilho e volume em porcentagem
 Motion = Movimento
 Character = Estilo
 Springy = Elástico
