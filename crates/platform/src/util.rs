@@ -163,6 +163,11 @@ fn language_name(id: u16) -> String {
     unsafe { windows::Win32::Globalization::LCIDToLocaleName(id as u32, Some(&mut name), 0) };
     text(&name)
 }
+/// The input language of the calling thread, independent of the Windows display language.
+pub fn input_language() -> String {
+    let layout = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout(0) };
+    language_name(layout.0 as usize as u16)
+}
 /// The languages of the keyboards the user can switch between.
 pub fn typed_languages() -> Vec<String> {
     let mut all = [windows::Win32::UI::Input::KeyboardAndMouse::HKL::default(); 32];
@@ -400,6 +405,12 @@ pub fn give_back() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn keyboard_languages_keep_the_region() {
+        assert_eq!(super::language_name(0x0409), "en-US");
+        assert_eq!(super::language_name(0x0809), "en-GB");
+        assert_eq!(super::language_name(0x0422), "uk-UA");
+    }
     #[test]
     fn knows_the_language_of_windows() {
         let name = super::ui_language();

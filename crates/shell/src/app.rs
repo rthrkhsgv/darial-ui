@@ -890,6 +890,12 @@ impl App {
                     let _ = self.to.clips.send(());
                 }
             }
+            Ev::InputLanguage => {
+                if self.panel() == Some(&What::Start) {
+                    self.st.input_language = util::input_language();
+                    self.dirty |= topic::SEARCH;
+                }
+            }
             Ev::Settings(what) => {
                 // SPI_SETDESKWALLPAPER
                 if what == 0x14 {
@@ -2152,6 +2158,7 @@ impl App {
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
+                self.st.input_language = util::input_language();
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 (self.st.folder, self.st.lifted) = (None, None);

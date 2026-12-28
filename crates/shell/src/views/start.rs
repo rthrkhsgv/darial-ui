@@ -60,7 +60,12 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    let top = a.cut_top(48.0);
+    let mut top = a.cut_top(48.0);
+    if !st.input_language.is_empty() {
+        let width = ui.p.measure(&st.input_language, 13.0, 600) + 12.0;
+        ui.center(&st.input_language, top.cut_right(width), 13.0, 600, c.dim);
+        top.cut_right(6.0);
+    }
     ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {

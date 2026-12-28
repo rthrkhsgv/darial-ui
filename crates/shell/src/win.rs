@@ -49,6 +49,7 @@ pub enum Ev {
     /// The shell hook: code and window.
     Shell(u32, isize),
     Clipboard,
+    InputLanguage,
     Settings(u32),
     Display,
     /// Woke up from sleep.
@@ -277,6 +278,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
             }
             WM_IME_ENDCOMPOSITION => push(Ev::Ime(Ime::End)),
+            WM_INPUTLANGCHANGE => {
+                push(Ev::InputLanguage);
+                return DefWindowProcW(h, m, w, l);
+            }
             WM_CHAR => {
                 let u = w.0 as u16;
                 if (0xD800..0xDC00).contains(&u) {
