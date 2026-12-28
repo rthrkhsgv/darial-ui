@@ -62,8 +62,10 @@ pub fn draw(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(48.0);
     if !st.input_language.is_empty() {
-        let width = ui.p.measure(&st.input_language, 13.0, 600) + 12.0;
-        ui.center(&st.input_language, top.cut_right(width), 13.0, 600, c.dim);
+        // As short as on the bar.
+        let short = st.input_language.split('-').next().unwrap_or("").to_uppercase();
+        let width = ui.p.measure(&short, 13.0, 600) + 12.0;
+        ui.center(&short, top.cut_right(width), 13.0, 600, c.dim);
         top.cut_right(6.0);
     }
     ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);

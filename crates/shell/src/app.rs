@@ -760,7 +760,9 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
-                if self.st.cfg.search.files && q.chars().count() >= 2 {
+                // Whoever does a sum is not looking for a file.
+                let sum = smooth_core::calc::eval(&q, util::decimal_comma()).is_some();
+                if self.st.cfg.search.files && q.chars().count() >= 2 && !sum {
                     jobs::files(&self.link, q);
                 }
             }

@@ -268,9 +268,10 @@ fn weather(ui: &mut Ui) {
     let hours: Vec<_> = w.hours.iter().step_by(2).take(7).collect();
     let cells = card.inset(8.0, 9.0).columns(7, 0.0);
     let (lo, hi) = hours.iter().fold((f32::MAX, f32::MIN), |m, h| (m.0.min(h.1), m.1.max(h.1)));
-    for (r, (h, t, s, rain)) in cells.iter().zip(&hours) {
+    let lit = crate::weather::lit(st, w);
+    for ((r, (h, t, s, rain)), light) in cells.iter().zip(&hours).zip(lit.iter().step_by(2)) {
         ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), 11.0, 400, c.dim);
-        ui.sky(rect(r.x, r.y + 19.0, r.w, 24.0).center(24.0, 24.0), *s, (6..21).contains(h));
+        ui.sky(rect(r.x, r.y + 19.0, r.w, 24.0).center(24.0, 24.0), *s, *light);
         ui.center(&degrees(st, *t), rect(r.x, r.y + 46.0, r.w, 18.0), 13.5, 600, c.text);
         if *rain >= 10.0 {
             ui.center(&smooth_core::i18n::percent(rain.round()), rect(r.x, r.y + 98.0, r.w, 14.0), 11.0, 600, if c.dark { rgb(0x6cb6ff) } else { rgb(0x1f6fd0) });

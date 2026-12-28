@@ -18,6 +18,7 @@ mod win;
 mod world;
 
 pub use days::Day;
+pub use globe::light;
 pub use world::places::{shift, Ahead, Air, Date, Hour, Local};
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};

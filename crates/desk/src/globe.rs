@@ -107,6 +107,11 @@ pub fn sun(unix: i64) -> V {
     vec(wrap((ra - gmst).to_degrees() as f32), dec.to_degrees() as f32)
 }
 
+/// Светло ли там в этот час: солнце над горизонтом, с поправкой на его размер и преломление.
+pub fn light(lat: f64, lon: f64, unix: i64) -> bool {
+    dot3(sun(unix), vec(lon as f32, lat as f32)) > (-0.83f32).to_radians().sin()
+}
+
 pub struct Paints {
     pub line: Color,
     pub accent: Color,
@@ -265,6 +270,14 @@ pub fn mark(p: &mut Pixmap, b: &Ball, v: V, chosen: bool, c: &Paints, k: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn winter_evenings_are_dark() {
+        // Лозанна 28 декабря 2026: восход в 8:15, закат в 16:55, часы на час впереди Гринвича.
+        let at = |h: i64, m: i64| light(46.52, 6.63, 1_798_416_000 + (h - 1) * 3600 + m * 60);
+        assert!(!at(8, 0) && at(8, 30) && at(12, 0) && at(16, 40) && !at(17, 10) && !at(19, 0) && !at(3, 0));
+        // Полярная ночь и полярный день.
+        assert!(!light(78.2, 15.6, 1_798_416_000 + 11 * 3600) && light(78.2, 15.6, 1_782_000_000));
+    }
     fn deg(v: V) -> (f32, f32) {
         (v[1].atan2(v[0]).to_degrees(), v[2].asin().to_degrees())
     }

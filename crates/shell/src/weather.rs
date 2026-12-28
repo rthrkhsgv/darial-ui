@@ -265,10 +265,16 @@ fn local(w: &Weather, t: &Town, at: i64) -> Local {
     let mut hours = vec![];
     for h in &w.hours {
         hour += (h.0 as i64 - hour).rem_euclid(24);
-        hours.push(Hour { at: hour * 3600, temp: h.1, code: code(h.2), day: (6..21).contains(&h.0) });
+        hours.push(Hour { at: hour * 3600, temp: h.1, code: code(h.2), day: smooth_desk::light(t.lat, t.lon, hour * 3600 - offset) });
     }
     let days = w.days.iter().map(|d| smooth_desk::Date { day: Day::of(d.0.days()), code: code(d.3), high: d.2, low: d.1 }).collect();
     Local { at, air: Air { temp: w.temp, code: code(w.sky), day: w.day, offset }, ahead: Ahead { hours, days } }
+}
+/// Which of its hours are light in the town of the settings.
+pub fn lit(st: &crate::state::State, w: &Weather) -> Vec<bool> {
+    let at = st.weathers.iter().find(|x| x.1.from == w.from).map_or_else(smooth_platform::util::now, |x| x.0);
+    let day = st.cfg.weather.town.as_ref().map(|t| local(w, t, at).ahead.hours);
+    day.map_or_else(|| w.hours.iter().map(|h| (6..21).contains(&h.0)).collect(), |v| v.iter().map(|h| h.day).collect())
 }
 /// What the planet is told about the town of the settings.
 pub fn for_planet(st: &crate::state::State) -> String {
@@ -329,6 +335,9 @@ mod tests {
         assert_eq!((l.air.temp, l.air.code, l.air.day, l.air.offset), (-1.0, 45, false, 10800));
         let midnight = first.days() * 86400;
         assert_eq!(l.ahead.hours.iter().take(3).map(|h| (h.at - midnight) / 3600).collect::<Vec<_>>(), [23, 24, 25]);
+        // Light from eight to sixteen, as it is there in winter.
+        assert_eq!(l.ahead.hours.iter().map(|h| h.day as usize).sum::<usize>(), 9);
+        assert!(!l.ahead.hours[8].day && l.ahead.hours[9].day);
         assert_eq!((l.ahead.hours.len(), l.ahead.days[1].day.number(), l.ahead.days[1].high), (24, first.days() + 1, 4.0));
         // Also when the next hour is the first one, or the last one still is.
         let early = |h: u8| local(&Weather { hours: vec![(h, 0.0, Sky::Clear, 0.0)], ..w.clone() }, &t, at).ahead.hours[0].at - midnight;
