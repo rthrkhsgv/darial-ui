@@ -484,6 +484,8 @@ pub struct State {
     pub volume_until: Option<Instant>,
     pub media_until: Option<Instant>,
     pub media_icon: Option<Instant>,
+    /// The screen on which the pointer is over the pill. The music shows its buttons then.
+    pub over_pill: Option<isize>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -620,6 +622,7 @@ impl State {
             volume_until: None,
             media_until: None,
             media_icon: None,
+            over_pill: None,
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -789,12 +792,18 @@ impl State {
         }
     }
     pub fn pill(&self) -> Pill {
+        if self.volume_until.is_some_and(|t| t > Instant::now()) {
+            Pill::Volume
+        } else {
+            self.pill_below()
+        }
+    }
+    /// The same without the volume, which only passes by.
+    pub fn pill_below(&self) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if self.volume_until.is_some_and(|t| t > now) {
-            Pill::Volume
-        } else if shot.is_some() && shot > toast {
+        if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
         } else if toast.is_some() {

@@ -218,6 +218,8 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// The wheel changes the volume until the right button is let go, wherever the pointer gets to meanwhile.
+    pub loud: bool,
     /// When the wheel last changed the player: a quick turn is one step.
     pub swiped: Option<Instant>,
     pub grab: crate::input::Grab,
@@ -368,6 +370,7 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            loud: false,
             swiped: None,
             grab: crate::input::Grab::None,
             focus_tray: false,

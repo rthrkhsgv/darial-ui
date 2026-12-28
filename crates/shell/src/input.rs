@@ -257,6 +257,11 @@ impl App {
             return;
         }
         let was = std::mem::replace(&mut self.hover, hit);
+        let over = hit.filter(|h| h.1 == Slot::Bar(Island::Pill)).map(|_| self.screens[n].m.id);
+        if self.st.over_pill != over {
+            self.st.over_pill = over;
+            self.dirty |= topic::MEDIA;
+        }
         // Another surface than before: that one loses its highlight.
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
@@ -719,26 +724,31 @@ impl App {
     fn wheel(&mut self, h: isize, turn: win::Wheel, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        self.loud &= win::held(VK_RBUTTON);
+        if self.loud {
+            // The pill has another width while it shows the volume, so the pointer may be beside it now.
+            return self.louder(turn);
+        }
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
-        if bar {
-            // Fine wheels send many small steps.
-            self.turned = self.turned.saturating_add(turn.delta);
-            if slot == Slot::Bar(Island::Pill) && self.st.pill() == Pill::Media && self.players() {
-                // On to another player. The volume is still on the island with the clock.
-                return self.swipe();
+        let card = self.screens[n].surface(slot).and_then(|s| Some(s.page.out.music?.offset(s.rect.x, s.rect.y))).is_some_and(|r| r.contains(x, y));
+        // With the right button held it is the volume anywhere on the bar, and over the music in the home panel.
+        if win::held(VK_RBUTTON) && (card || self.is_island(n, slot)) {
+            self.loud = true;
+            // The button has been used: no menu when it is let go.
+            if let Grab::Press { slot, place, .. } = std::mem::replace(&mut self.grab, Grab::None) {
+                self.squeeze(n, slot, false);
+                self.feel(n, slot, place, None);
             }
-            let steps = self.turned / 60;
-            if steps != 0 {
-                self.turned -= steps * 60;
-                self.volume(steps);
-            }
-            return;
+            return self.louder(turn);
         }
-        let card = self.screens[n].surface(slot).and_then(|s| Some(s.page.out.music?.offset(s.rect.x, s.rect.y)));
-        if card.is_some_and(|r| r.contains(x, y)) && self.players() {
-            self.turned = self.turned.saturating_add(turn.delta);
-            return self.swipe();
+        let on_pill = slot == Slot::Bar(Island::Pill) && bar && self.st.pill_below() == Pill::Media;
+        if self.players() && (card || on_pill) {
+            // On to another player. The volume is still on the island with the clock.
+            return self.swipe(turn);
+        }
+        if bar {
+            return self.louder(turn);
         }
         let moved = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.scroll(cx, &s.what, turn));
         if matches!(moved, Some(Ok(true))) {
@@ -751,7 +761,8 @@ impl App {
         self.st.track.as_ref().is_some_and(|t| t.sources > 1)
     }
     /// The wheel over the music: one notch, one player.
-    fn swipe(&mut self) {
+    fn swipe(&mut self, turn: win::Wheel) {
+        self.turned = self.turned.saturating_add(turn.delta);
         if self.turned.abs() < 120 {
             return;
         }
@@ -760,6 +771,15 @@ impl App {
         if self.swiped.is_none_or(|t| t.elapsed() > Duration::from_millis(280)) {
             self.swiped = Some(Instant::now());
             let _ = self.to.media.send(smooth_platform::media::Cmd::Other(by));
+        }
+    }
+    fn louder(&mut self, turn: win::Wheel) {
+        // Fine wheels send many small steps.
+        self.turned = self.turned.saturating_add(turn.delta);
+        let steps = self.turned / 60;
+        if steps != 0 {
+            self.turned -= steps * 60;
+            self.volume(steps);
         }
     }
     /// Louder or quieter, and show how much.

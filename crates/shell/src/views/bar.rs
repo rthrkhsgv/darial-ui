@@ -269,7 +269,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill => return pill(f, st),
+        Island::Pill => return pill(f, st, ctx),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
@@ -626,7 +626,7 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
-fn pill(f: &mut Flow, st: &State) {
+fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     match st.pill() {
         Pill::Idle if !st.cfg.bar.greeting => {
@@ -684,12 +684,16 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
+            // Under the pointer the buttons take the place of the wave and the end of the title. Nothing moves for them.
+            let n = 1 + t.can_prev as usize + t.can_next as usize;
+            let over = st.over_pill == Some(ctx.monitor);
+            let shown = w.clamp(32.0 + 28.0 * n as f32, 210.0);
             f.add(shown, |ui, r| {
+                let r = if over { rect(r.x, r.y, r.w + 40.0 - 28.0 * n as f32, r.h) } else { r };
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
-                if full > r.w && st.cfg.look.marquee && st.look.animations {
+                if full > r.w && st.cfg.look.marquee && st.look.animations && !over {
                     ui.out.marquee = Some((title, t.title.clone(), style));
                 } else {
                     ui.p.text(&t.title, title, style);
@@ -699,7 +703,20 @@ fn pill(f: &mut Flow, st: &State) {
                 }
             });
             f.gap(14.0);
-            if st.media_icon.is_some_and(|until| until > std::time::Instant::now()) {
+            if over {
+                f.add(26.0, |ui, r| {
+                    use smooth_platform::media::Cmd;
+                    let (gl, l) = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
+                    let keys = [(t.can_prev, g::PREV, tr("Previous"), Cmd::Prev), (true, gl, l, Cmd::Toggle), (t.can_next, g::NEXT, tr("Next"), Cmd::Next)];
+                    let mut x = r.right() + 6.0 - 28.0 * n as f32;
+                    for (_, gl, l, cmd) in keys.into_iter().filter(|k| k.0) {
+                        let b = rect(x, r.cy() - 14.0, 28.0, 28.0);
+                        ui.p.icon(gl, b, 13.0, if cmd == Cmd::Toggle { c.text } else { c.dim });
+                        ui.spot(b, l, 14.0, Act::Media(cmd));
+                        x += 28.0;
+                    }
+                });
+            } else if st.media_icon.is_some_and(|until| until > std::time::Instant::now()) {
                 let col = music_color(st);
                 let gl = if t.playing { g::PLAY } else { g::PAUSE };
                 f.add(26.0, |ui, r| ui.p.icon(gl, r.center(26.0, 20.0), 14.0, col));

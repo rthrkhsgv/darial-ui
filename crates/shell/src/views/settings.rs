@@ -451,7 +451,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Home => {
             l.section(tr("What the pill opens"));
-            l.toggle(tr("Music"), tr("On the bar the wheel changes the player, a middle click pauses"), cfg.home.media, |c| c.home.media ^= true);
+            l.toggle(tr("Music"), tr("Wheel: another player; with the right button held: volume; pressed: pause"), cfg.home.media, |c| c.home.media ^= true);
             if cfg.home.media {
                 l.toggle(tr("Come out for a new song"), tr("When the bar is hidden, the pill shows it for a moment"), cfg.home.media_pops, |c| c.home.media_pops ^= true);
             }
