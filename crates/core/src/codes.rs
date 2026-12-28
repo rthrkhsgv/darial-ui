@@ -129,8 +129,12 @@ pub fn find(text: &str) -> Option<String> {
         (b.0 == end + 1 && [a, b].iter().all(|t| t.1.bytes().all(|c| c.is_ascii_digit()))).then(|| bytes[end])
     };
     for i in 2..toks.len() {
-        let first = sign(&toks[i - 2], &toks[i - 1]);
-        if first.is_some() && first == sign(&toks[i - 1], &toks[i]) {
+        let (a, b, c) = (&toks[i - 2], &toks[i - 1], &toks[i]);
+        let (first, second) = (sign(a, b), sign(b, c));
+        // "(800) 555-0199" and "800 555-0199" are also ten-digit phone numbers.
+        let area = a.0 > 0 && bytes[a.0 - 1] == '(' && matches!(&bytes[a.0 + a.1.len()..b.0], [')'] | [')', ' ']);
+        let phone = [a.1.len(), b.1.len(), c.1.len()] == [3, 3, 4] && a.1.bytes().all(|c| c.is_ascii_digit()) && (area || matches!(first, Some(' ' | '-'))) && matches!(second, Some(' ' | '-'));
+        if first.is_some() && first == second || phone {
             toks[i - 2..=i].iter_mut().for_each(|t| t.2 = true);
         }
     }
@@ -220,6 +224,18 @@ mod tests {
         // A date after the code does not make it one.
         assert_eq!(find("Login code 482913 24-12-2026 14:30").as_deref(), Some("482913"));
         assert_eq!(find("Login code 482 913, valid until 24.12.2026").as_deref(), Some("482913"));
+    }
+    #[test]
+    fn mixed_phone_separators_are_not_codes() {
+        for phone in ["(202) 555-0199", "(202)555-0199", "+1 (202) 555-0199", "202 555-0199", "202-555 0199"] {
+            assert_eq!(find(&format!("Login help: call {phone}.")), None, "{phone}");
+            assert_eq!(find(&format!("Your verification code is 7391. Questions? Call {phone}.")).as_deref(), Some("7391"), "{phone}");
+            assert_eq!(find(&format!("Questions? Call {phone}. Your verification code is 7391.")).as_deref(), Some("7391"), "{phone}");
+            assert_eq!(find(&format!("Your verification code is 482 913. Questions? Call {phone}.")).as_deref(), Some("482913"), "{phone}");
+        }
+        for code in ["482 913", "482-913"] {
+            assert_eq!(find(&format!("Your login code is {code}")).as_deref(), Some("482913"), "{code}");
+        }
     }
     #[test]
     fn ignores() {
