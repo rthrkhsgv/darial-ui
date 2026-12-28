@@ -278,7 +278,10 @@ fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: D
     if has_key && password.is_empty() {
         return None;
     }
-    let key = if has_key { format!("<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>{}</keyMaterial></sharedKey>", esc(password)) } else { String::new() };
+    // 64 hexadecimal digits are the key itself, which is what a passphrase is turned into. WPA3 knows only passwords.
+    let raw = auth != DOT11_AUTH_ALGO_WPA3_SAE && password.len() == 64 && password.bytes().all(|b| b.is_ascii_hexdigit());
+    let kind = if raw { "networkKey" } else { "passPhrase" };
+    let key = if has_key { format!("<sharedKey><keyType>{kind}</keyType><protected>false</protected><keyMaterial>{}</keyMaterial></sharedKey>", esc(password)) } else { String::new() };
     // Anybody can put up an open network with the same name, so those are never joined unasked.
     let s = esc(ssid);
     // By the name alone Windows only finds networks with plain English letters in it.
@@ -499,6 +502,22 @@ mod tests {
         assert!(
             p.contains("<authentication>WPA3SAE</authentication>") && p.contains("<encryption>AES</encryption>") && p.contains("<connectionMode>auto</connectionMode>") && p.contains("<sharedKey>")
         );
+    }
+    #[test]
+    fn a_key_in_hexadecimal_is_no_passphrase() {
+        let kind = |key: &str, auth| {
+            let p = profile_for("home", key, auth, DOT11_CIPHER_ALGO_CCMP).unwrap();
+            p.split("<keyType>").nth(1).and_then(|t| t.split('<').next()).unwrap().to_string()
+        };
+        let key = "0123456789abcdefABCDEF0123456789".repeat(2);
+        for auth in [DOT11_AUTH_ALGO_RSNA_PSK, DOT11_AUTH_ALGO_WPA_PSK] {
+            assert_eq!(kind(&key, auth), "networkKey");
+            // The longest passphrase has 63 characters, and those may be digits too.
+            assert_eq!(kind(&key[1..], auth), "passPhrase");
+            assert_eq!(kind("secret", auth), "passPhrase");
+        }
+        // There a password can have any length, and Windows refuses anything else.
+        assert_eq!(kind(&key, DOT11_AUTH_ALGO_WPA3_SAE), "passPhrase");
     }
     #[test]
     fn names_cannot_break_the_profile() {
