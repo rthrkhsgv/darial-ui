@@ -33,6 +33,13 @@ const HINTS: &[&str] = &[
     "kód",
     "doğrulama",
     "şifre",
+    "sifre",
+    "dogrulama",
+    "parolanız",
+    "parolaniz",
+    "tek kullanımlık",
+    "tek kullanimlik",
+    "tek seferlik",
     "mã xác",
     "验证码",
     "校验码",
@@ -58,6 +65,10 @@ const HINTS: &[&str] = &[
     "확인 코드",
 ];
 
+/// The small letter, but a plain `i` for the Turkish `İ`, which would get a second dot that no hint has.
+fn small(c: char) -> impl Iterator<Item = char> {
+    (if c == 'İ' { 'i' } else { c }).to_lowercase()
+}
 fn like_a_year(tok: &str) -> bool {
     tok.len() == 4 && tok.bytes().all(|c| c.is_ascii_digit()) && (tok.starts_with("19") || tok.starts_with("20"))
 }
@@ -72,7 +83,8 @@ fn plausible(tok: &str) -> bool {
 }
 
 /// What a code is called right before or after it.
-const NAMES: [&str; 17] = ["code", "otp", "kod", "código", "codigo", "codice", "код", "kód", "kodu", "kodunuz", "mã xác minh", "mã xác thực", "码", "碼", "コード", "番号", "번호"];
+const NAMES: [&str; 21] =
+    ["code", "otp", "kod", "código", "codigo", "codice", "код", "kód", "kodu", "kodunuz", "şifreniz", "sifreniz", "parolanız", "parolaniz", "mã xác minh", "mã xác thực", "码", "碼", "コード", "番号", "번호"];
 
 /// Something like `2024` is most likely a year. It is a code right after words that say so: "code is 2024", "Kod: 2024".
 fn said_to_be(before: &str, after: &str) -> bool {
@@ -80,7 +92,7 @@ fn said_to_be(before: &str, after: &str) -> bool {
     if after.starts_with(['-', '/', ':']) || after.strip_prefix('.').is_some_and(|a| a.starts_with(|c: char| c.is_ascii_digit())) {
         return false;
     }
-    let before = before.trim_end().to_lowercase();
+    let before: String = before.trim_end().chars().flat_map(small).collect();
     [":", "：", " is", " to", "是", "为", "為", "は"].iter().any(|s| before.strip_suffix(s).is_some_and(|b| NAMES.iter().any(|n| b.trim_end().ends_with(n))))
 }
 /// The other way around: "2024 is your login code". Close to it, as "2026 is your year to learn to code" is about the year.
@@ -93,7 +105,7 @@ fn said_after(after: &str) -> bool {
 }
 
 pub fn find(text: &str) -> Option<String> {
-    let low = text.to_lowercase();
+    let low: String = text.chars().flat_map(small).collect();
     if !HINTS.iter().any(|h| low.contains(h)) {
         return None;
     }
@@ -101,7 +113,7 @@ pub fn find(text: &str) -> Option<String> {
     let first = HINTS.iter().filter_map(|h| low.find(h)).min().unwrap_or(0);
     let mut end = 0;
     let before = |c: &char| {
-        end += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+        end += small(*c).map(char::len_utf8).sum::<usize>();
         end <= first
     };
     let hint_at = text.chars().take_while(before).count();
@@ -178,6 +190,24 @@ mod tests {
             "Mã xác minh của bạn là 482913",
         ] {
             assert_eq!(find(t).as_deref(), Some("482913"), "{t}");
+        }
+    }
+    #[test]
+    fn turkish_in_capitals_or_without_its_letters() {
+        for t in [
+            "TEK KULLANIMLIK ŞİFRENİZ: 482913",
+            "ŞİFRENİZ 482913",
+            "GİRİŞ KODUNUZ: 482913",
+            "Dogrulama sifreniz: 482913",
+            "Parolanız 482913",
+            "Tek seferlik parola: 482913",
+            "İŞLEM NO 771204, ŞİFRENİZ 482913",
+        ] {
+            assert_eq!(find(t).as_deref(), Some("482913"), "{t}");
+        }
+        assert_eq!(find("Tek kullanımlık şifreniz: 2024").as_deref(), Some("2024"));
+        for t in ["Siparişiniz 482913 yola çıktı", "ŞİFRENİZ 2024 YILINDA DEĞİŞTİ"] {
+            assert_eq!(find(t), None, "{t}");
         }
     }
     /// Letters that take more than one byte must not move the place of the hint.
