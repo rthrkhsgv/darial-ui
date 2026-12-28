@@ -324,8 +324,15 @@ pub fn host() -> Result<isize> {
         let _ = RegisterPowerSettingNotification(h.into(), &windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = RegisterPowerSettingNotification(h.into(), &BRIGHTNESS, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
-        // Another instance may run without our rights, or with more.
-        let _ = ChangeWindowMessageFilterEx(h, call_message(), MSGFLT_ALLOW, None);
+        // Another instance may run without our rights, or with more; Explorer runs at medium
+        // integrity and broadcasts TaskbarCreated when it restarts.
+        let [shell, explorer, call] = IDS.get();
+        let call = if call != 0 { call } else { call_message() };
+        for msg in [shell, explorer, call] {
+            if msg != 0 {
+                let _ = ChangeWindowMessageFilterEx(h, msg, MSGFLT_ALLOW, None);
+            }
+        }
         smooth_platform::clipboard::watch(id(h));
         Ok(id(h))
     }
@@ -340,6 +347,9 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
         let common = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
         let show = CreateWindowExW(common | WS_EX_TRANSPARENT | WS_EX_LAYERED, CLASS, w!(""), WS_POPUP, x, y, w, h, None, None, Some(hi.into()), None)?;
         let _ = SetLayeredWindowAttributes(show, COLORREF(0), 255, LWA_ALPHA);
+        // Allow medium-integrity Explorer to deliver AppBar notifications (ABN_POSCHANGED,
+        // ABN_FULLSCREENAPP, etc.) to our reserved strip callback window when Smooth runs elevated.
+        let _ = ChangeWindowMessageFilterEx(show, STRIP, MSGFLT_ALLOW, None);
         let input = CreateWindowExW(common, CLASS, &HSTRING::from(smooth_core::APP), WS_POPUP, x, y, 1, 1, None, None, Some(hi.into()), None).inspect_err(|_| destroy(id(show)))?;
         SetWindowRgn(input, Some(CreateRectRgn(0, 0, 0, 0)), false);
         for h in [show, input] {
