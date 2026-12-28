@@ -139,6 +139,11 @@ mod tests {
         assert_eq!(islands(&st, &sh, &mut ctx, None), original);
         st.tray[0].hidden = false;
         assert_eq!(islands(&st, &sh, &mut ctx, None), shown);
+        // A program can give the same number to all of its icons, one window each: one pin shows them all.
+        let one = bar::size(&st, &sh, ctx, Island::Tray).0;
+        st.tray.push(st.tray[0].clone());
+        assert!(bar::size(&st, &sh, ctx, Island::Tray).0 > one);
+        st.tray.pop();
         for i in 2..=30 {
             let mut other = st.tray[0].clone();
             other.pin_key = format!("app:chat:{i}");
