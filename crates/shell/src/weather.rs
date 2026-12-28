@@ -2,11 +2,14 @@
 //! user's own. Which of them is believed follows from what an airport nearby measures, see `smooth_core::judge`.
 use crate::jobs::{Link, Msg};
 use crate::telegram::crypt;
+use serde_json::{json, Value};
+use smooth_core::config::Config;
 use smooth_core::date::Date;
-use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::feeds::{self, Sky, Town, Weather};
 use smooth_core::forecast::{self, Budget, Origin};
 use smooth_core::i18n::tr;
-use smooth_core::judge::{around, reports, station, Record};
+use smooth_core::judge::{around, compose, reports, station, Record};
+use smooth_desk::{Ahead, Air, Day, Hour, Local};
 use smooth_platform::util::{data_dir, now, thread};
 use smooth_platform::web::{self, Ask};
 use std::path::PathBuf;
@@ -72,15 +75,18 @@ fn ask_yandex(key: &str, t: &Town) -> Result<Weather, &'static str> {
         }),
     }
 }
+/// It answers for many places at once.
+fn open_meteo(at: &[(f64, f64)]) -> String {
+    let list = |f: fn(&(f64, f64)) -> f64| at.iter().map(|p| format!("{:.3}", f(p))).collect::<Vec<_>>().join(",");
+    format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7",
+        list(|p| p.0),
+        list(|p| p.1)
+    )
+}
 fn ask(o: Origin, t: &Town, yandex: &mut Yandex) -> Option<Weather> {
     match o {
-        Origin::OpenMeteo => {
-            let url = format!(
-                "https://api.open-meteo.com/v1/forecast?latitude={:.3}&longitude={:.3}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7",
-                t.lat, t.lon
-            );
-            feeds::weather(&web::get(&url).ok()?)
-        }
+        Origin::OpenMeteo => feeds::weather(&web::get(&open_meteo(&[(t.lat, t.lon)])).ok()?),
         Origin::Yr => {
             let url = format!("https://api.met.no/weatherapi/locationforecast/2.0/complete?lat={:.3}&lon={:.3}", t.lat, t.lon);
             forecast::yr(&web::ask(&url, &Ask { agent: AGENT, post: None }).ok()?, now(), |at| smooth_desk::shift(&t.zone, t.lat, t.lon, at))
@@ -117,32 +123,32 @@ pub fn fetch(link: &Link, t: &Town, due: Vec<Origin>) {
         });
         yandex.used = budget().used(today());
         // First what is wanted, then who was right.
-        let record = record(&t);
+        let record = record(TOWNS, &t);
         link.send(Msg::Weather(Answer { fresh: fresh.clone(), yandex, record: record.clone() }));
         // Everybody has to be there: they are compared by the same report.
         if fresh.len() >= 2 && fresh.iter().any(|w| w.from == Origin::Yr) {
             let new = judge(record, &fresh);
-            save(&new);
+            save(TOWNS, &new);
             link.send(Msg::Judged(new));
         }
     });
 }
 /// How the sources have done, for the last few towns.
-fn record_file() -> PathBuf {
-    data_dir().join("weather.json")
+const TOWNS: (&str, usize) = ("weather.json", 8);
+/// Those on the planet, which is a process of its own.
+const CITIES: (&str, usize) = ("cities.json", 24);
+fn records(of: (&str, usize)) -> Vec<Record> {
+    std::fs::read(data_dir().join(of.0)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn records() -> Vec<Record> {
-    std::fs::read(record_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+fn record(of: (&str, usize), t: &Town) -> Record {
+    records(of).into_iter().find(|r| r.is_of(t.lat, t.lon)).unwrap_or_else(|| Record::new(t.lat, t.lon))
 }
-fn record(t: &Town) -> Record {
-    records().into_iter().find(|r| r.is_of(t.lat, t.lon)).unwrap_or_else(|| Record::new(t.lat, t.lon))
-}
-fn save(r: &Record) {
-    let mut all = records();
+fn save(of: (&str, usize), r: &Record) {
+    let mut all = records(of);
     all.retain(|x| !x.is_of(r.lat, r.lon));
     all.insert(0, r.clone());
-    all.truncate(8);
-    let _ = serde_json::to_vec(&all).map(|b| smooth_core::store::write_atomic(&record_file(), &b));
+    all.truncate(of.1);
+    let _ = serde_json::to_vec(&all).map(|b| smooth_core::store::write_atomic(&data_dir().join(of.0), &b));
 }
 fn airports(query: &str) -> Option<String> {
     web::ask(&format!("https://aviationweather.gov/api/data/metar?format=json&{query}"), &Ask { agent: AGENT, post: None }).ok()
@@ -163,6 +169,115 @@ fn judge(mut r: Record, fresh: &[Weather]) -> Record {
         r.note(fresh, at);
     }
     r
+}
+/// The weather of the cities on the planet, found like that of the town, but without Yandex: its requests are too few for
+/// that. Runs in the process of the planet.
+pub fn cities(all: &[(f64, f64, String)]) -> Vec<Option<Local>> {
+    static KEPT: Mutex<Vec<(usize, i64, Weather)>> = Mutex::new(vec![]);
+    static PLACES: Mutex<Vec<(f64, f64)>> = Mutex::new(vec![]);
+    let source = Config::load(&crate::app::file("config.toml")).weather.source;
+    let towns: Vec<Town> = all.iter().map(|(lat, lon, zone)| Town { name: String::new(), region: String::new(), lat: *lat, lon: *lon, zone: zone.clone() }).collect();
+    let ids: Vec<usize> = {
+        let mut p = PLACES.lock().unwrap_or_else(|e| e.into_inner());
+        towns
+            .iter()
+            .map(|t| {
+                p.iter().position(|x| *x == (t.lat, t.lon)).unwrap_or_else(|| {
+                    p.push((t.lat, t.lon));
+                    p.len() - 1
+                })
+            })
+            .collect()
+    };
+    let kept = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let due = |o: Origin| -> Vec<usize> {
+        let (k, at) = (kept(), now());
+        (0..ids.len()).filter(|n| !k.iter().any(|x| x.0 == ids[*n] && x.2.from == o && at - x.1 < lasts(o) - 120)).collect()
+    };
+    let (many, single) = (due(Origin::OpenMeteo), due(Origin::Yr));
+    let mut fresh: Vec<(usize, Weather)> = std::thread::scope(|s| {
+        let towns = &towns;
+        // A few at a time: it is a free service.
+        let yr: Vec<_> = (0..3)
+            .map(|k| {
+                let mine: Vec<usize> = single.iter().copied().skip(k).step_by(3).collect();
+                s.spawn(move || mine.into_iter().filter_map(|n| Some((n, ask(Origin::Yr, &towns[n], &mut Yandex::default())?))).collect::<Vec<_>>())
+            })
+            .collect();
+        let mut got = if many.is_empty() { vec![] } else { several(&many.iter().map(|n| (towns[*n].lat, towns[*n].lon)).collect::<Vec<_>>()) };
+        got.truncate(many.len());
+        let mut out: Vec<_> = many.iter().copied().zip(got).filter_map(|(n, w)| Some((n, w?))).collect();
+        out.extend(yr.into_iter().filter_map(|j| j.join().ok()).flatten());
+        out
+    });
+    let at = now();
+    {
+        let mut k = kept();
+        k.retain(|x| at - x.1 < 3 * 3600 && !fresh.iter().any(|f| ids[f.0] == x.0 && f.1.from == x.2.from));
+        k.extend(fresh.iter().map(|(n, w)| (ids[*n], at, w.clone())));
+    }
+    let out = towns
+        .iter()
+        .zip(&ids)
+        .map(|(t, id)| {
+            let mine: Vec<_> = kept().iter().filter(|x| x.0 == *id).map(|x| (x.1, x.2.clone())).collect();
+            let w = compose(&mine.iter().map(|x| x.1.clone()).collect::<Vec<_>>(), source, &record(CITIES, t))?;
+            let at = mine.iter().find(|x| x.1.from == w.from).map_or(at, |x| x.0);
+            Some(local(&w, t, at))
+        })
+        .collect();
+    // Who was right matters from the next time on, and nobody has to wait for it.
+    fresh.retain(|f| single.contains(&f.0));
+    if !fresh.is_empty() {
+        thread("judge", move || {
+            static ONE: Mutex<()> = Mutex::new(());
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            for (n, t) in towns.iter().enumerate() {
+                let mine: Vec<Weather> = fresh.iter().filter(|f| f.0 == n).map(|f| f.1.clone()).collect();
+                if mine.len() >= 2 {
+                    save(CITIES, &judge(record(CITIES, t), &mine));
+                }
+            }
+        });
+    }
+    out
+}
+fn several(at: &[(f64, f64)]) -> Vec<Option<Weather>> {
+    let v: Value = web::get(&open_meteo(at)).ok().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    // For one place there is no list.
+    v.as_array().map_or_else(|| vec![feeds::weather(&v.to_string())], |a| a.iter().map(|v| feeds::weather(&v.to_string())).collect())
+}
+/// In the form that the planet knows.
+fn local(w: &Weather, t: &Town, at: i64) -> Local {
+    let code = |s: Sky| match s {
+        Sky::Clear => 0,
+        Sky::Partly => 2,
+        Sky::Cloudy => 3,
+        Sky::Fog => 45,
+        Sky::Rain => 61,
+        Sky::Snow => 71,
+        Sky::Storm => 95,
+    };
+    let offset = smooth_desk::shift(&t.zone, t.lat, t.lon, at);
+    // The hours have no date. The first of them is this one or one beside it.
+    let this = (at + offset).div_euclid(3600);
+    let mut hour = w.hours.first().map_or(0, |h| this - 1 + (h.0 as i64 - (this - 1)).rem_euclid(24));
+    let mut hours = vec![];
+    for h in &w.hours {
+        hour += (h.0 as i64 - hour).rem_euclid(24);
+        hours.push(Hour { at: hour * 3600, temp: h.1, code: code(h.2), day: (6..21).contains(&h.0) });
+    }
+    let days = w.days.iter().map(|d| smooth_desk::Date { day: Day::of(d.0.days()), code: code(d.3), high: d.2, low: d.1 }).collect();
+    Local { at, air: Air { temp: w.temp, code: code(w.sky), day: w.day, offset }, ahead: Ahead { hours, days } }
+}
+/// What the planet is told about the town of the settings.
+pub fn for_planet(st: &crate::state::State) -> String {
+    let c = &st.cfg.weather;
+    let town = st.weather.as_ref().zip(c.town.as_ref()).map(|(w, t)| {
+        let at = st.weathers.iter().find(|x| x.1.from == w.from).map_or(0, |x| x.0);
+        local(w, t, at).save()
+    });
+    json!({ "source": format!("{:?}", c.source), "town": town }).to_string()
 }
 /// How long an answer is good for, in seconds. Yr changes once an hour, and the requests to Yandex are few.
 pub fn lasts(o: Origin) -> i64 {
@@ -185,4 +300,38 @@ pub fn connect(link: &Link, key: &str, t: Option<&Town>) {
         });
         link.send(Msg::Yandex(r));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_planet_gets_the_same_weather() {
+        let t = Town { name: "x".into(), region: String::new(), lat: 43.02, lon: 44.68, zone: "Europe/Moscow".into() };
+        // 23:49 on 28 December in Vladikavkaz.
+        let at = 1_798_490_940;
+        let first = Date::new(2026, 12, 28);
+        let w = Weather {
+            temp: -1.0,
+            feels: -4.0,
+            wind: 5.0,
+            humidity: None,
+            sky: Sky::Fog,
+            day: false,
+            hours: (0..24).map(|n| (((23 + n) % 24) as u8, n as f32, Sky::Snow, 0.0)).collect(),
+            days: (0..7).map(|n| (first.add(n), n as f32, n as f32 + 3.0, Sky::Rain)).collect(),
+            from: Origin::Yr,
+            whose: vec![],
+            ahead: vec![],
+            height: None,
+        };
+        let l = local(&w, &t, at);
+        assert_eq!((l.air.temp, l.air.code, l.air.day, l.air.offset), (-1.0, 45, false, 10800));
+        let midnight = first.days() * 86400;
+        assert_eq!(l.ahead.hours.iter().take(3).map(|h| (h.at - midnight) / 3600).collect::<Vec<_>>(), [23, 24, 25]);
+        assert_eq!((l.ahead.hours.len(), l.ahead.days[1].day.number(), l.ahead.days[1].high), (24, first.days() + 1, 4.0));
+        // Also when the next hour is the first one, or the last one still is.
+        let early = |h: u8| local(&Weather { hours: vec![(h, 0.0, Sky::Clear, 0.0)], ..w.clone() }, &t, at).ahead.hours[0].at - midnight;
+        assert_eq!((early(0), early(22)), (24 * 3600, 22 * 3600));
+    }
 }

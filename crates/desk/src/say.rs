@@ -18,6 +18,10 @@ pub struct Help {
     pub span: fn(i64) -> String,
     /// Документ из сети.
     pub get: fn(&str) -> Option<String>,
+    /// Погода в местах: широта, долгота, часовой пояс. Долго.
+    pub weather: fn(&[(f64, f64, String)]) -> Vec<Option<crate::Local>>,
+    /// Попросить погоду города из настроек: её знает панель, и она пришлёт её сама.
+    pub town: fn(),
     /// Послать напоминание в Telegram, если он подключён. Долго.
     pub tell: fn(&str) -> bool,
     /// Вечером присылать, что будет завтра.

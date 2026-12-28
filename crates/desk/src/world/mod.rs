@@ -7,7 +7,7 @@ use crate::host::{self, Cx, Field, Item, Spec, Widget};
 use crate::ink::{self, bar, sign, sky, Ink, Sign, Weight};
 use crate::say::{self, clock, tr};
 use crate::sheet::Frost;
-use places::{Ahead, Air, City};
+use places::{City, Local};
 use serde_json::{json, Value};
 use smooth_shapes::color::Color;
 use std::any::Any;
@@ -70,9 +70,8 @@ struct Search {
     waits: bool,
 }
 enum News {
-    Air(Vec<(String, Air)>),
+    Air(Vec<(String, Local)>),
     Cities(String, Vec<City>),
-    Ahead(String, Option<(String, Ahead)>),
 }
 /// Какие карточки на столе: раскрыт ли прогноз, сколько городов и сколько найдено.
 type Cards = (bool, usize, Option<usize>);
@@ -90,7 +89,11 @@ pub struct World {
     home: City,
     chosen: City,
     favs: Vec<City>,
-    air: HashMap<String, Air>,
+    air: HashMap<String, Local>,
+    /// Погода города из настроек: та же, что на панели. Не хранится.
+    town: Option<Local>,
+    /// Кому верит панель: если выбор сменился, остальные города надо спросить заново.
+    source: String,
     search: Option<Search>,
     over: Spot,
     held: Spot,
@@ -99,7 +102,6 @@ pub struct World {
     moved: bool,
     /// Раскрыт ли прогноз выбранного города.
     wide: bool,
-    ahead: HashMap<String, (Ahead, i64)>,
     rests: bool,
     /// Насколько подвинуто время колёсиком, в секундах.
     shift: i64,
@@ -136,19 +138,10 @@ fn home() -> City {
 }
 
 /// Погода прошлого раза, если ей меньше двух часов: после перезапуска не придётся ждать сеть.
-fn remembered() -> HashMap<String, Air> {
+fn remembered() -> HashMap<String, Local> {
     let v: Value = host::read("air.json").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    if (crate::win::clock_now().0 - v["at"].as_i64().unwrap_or(0)).abs() > 7200 {
-        return HashMap::new();
-    }
-    v["air"].as_object().into_iter().flatten().filter_map(|(k, a)| Some((k.clone(), Air { temp: a[0].as_f64()? as f32, code: a[1].as_i64()?, day: a[2].as_bool()?, offset: a[3].as_i64()? }))).collect()
-}
-
-/// И прогноз последнего города.
-fn remembered_ahead() -> HashMap<String, (Ahead, i64)> {
-    let v: Value = host::read("ahead.json").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let one = || Some((v["key"].as_str()?.to_string(), (places::parse_ahead(v["text"].as_str()?)?, v["at"].as_i64()?)));
-    one().filter(|x| (crate::win::clock_now().0 - x.1 .1).abs() < 3 * 3600).into_iter().collect()
+    let now = crate::win::clock_now().0;
+    v["air"].as_object().into_iter().flatten().filter_map(|(k, a)| Some((k.clone(), Local::load(a)?))).filter(|x| (now - x.1.at).abs() < 7200).collect()
 }
 
 impl World {
@@ -179,6 +172,8 @@ impl World {
             chosen,
             favs,
             air: remembered(),
+            town: None,
+            source: String::new(),
             search: None,
             over: Spot::None,
             held: Spot::None,
@@ -187,7 +182,6 @@ impl World {
             moved: false,
             shift: 0,
             wide: v["wide"].as_bool().unwrap_or(false),
-            ahead: remembered_ahead(),
             rests: false,
         };
         Some(Spec { class: CLASS, title: "Planet", file: Some("world.txt"), remove: "Remove the planet", first: (300.0, 4.0), widget: Box::new(w) })
@@ -200,20 +194,14 @@ impl World {
         let from = HEAD + HEAD_H + GAP + if self.wide { AHEAD_H + GAP } else { 0.0 };
         [LEFT, from + n as f32 * (ROW + GAP), W - LEFT * 2.0, ROW]
     }
-    /// Прогноз выбранного города, если он нужен, а своего ещё нет или он старый.
-    fn look_ahead(&self, cx: &mut Cx) {
-        let key = self.chosen.key();
-        let at = crate::win::clock_now().0;
-        if self.wide && !self.rests && self.ahead.get(&key).is_none_or(|a| at - a.1 > 3600) {
-            let c = self.chosen.clone();
-            cx.job(move || News::Ahead(key, places::ahead(&c)));
-        }
+    /// Погода города. О том, который в настройках, лучше знает панель.
+    fn known(&self, c: &City) -> Option<&Local> {
+        self.town.as_ref().filter(|t| self.now() - self.shift - t.at < 3 * 3600 && c.same(&self.home)).or_else(|| self.air.get(&c.key()))
     }
     fn unfold(&mut self, cx: &mut Cx) {
         self.wide ^= true;
         self.still = None;
         self.save();
-        self.look_ahead(cx);
         cx.resize();
     }
     fn degrees(t: f32) -> String {
@@ -229,7 +217,7 @@ impl World {
     fn paint_ahead(&self, p: &mut Pixmap, f: &Frost) {
         let (k, c, i) = (f.k, f.palette, &self.ink);
         let (y, w) = (HEAD + HEAD_H + GAP, W - LEFT * 2.0);
-        let Some((a, _)) = self.ahead.get(&self.chosen.key()) else {
+        let Some(Local { ahead: a, air, .. }) = self.known(&self.chosen) else {
             i.mid(p, tr("Asking for the forecast…"), Weight::Text, W / 2.0 * k, (y + AHEAD_H / 2.0) * k, 12.5 * k, c.dim);
             return;
         };
@@ -237,7 +225,7 @@ impl World {
         let at = |n: usize| LEFT + 10.0 + (n as f32 + 0.5) * cell;
         let put = |p: &mut Pixmap, s: &str, x: f32, y: f32, size: f32, col| i.mid(p, s, Weight::Text, x * k, y * k, i.fit(s, Weight::Text, size * k, (cell - 2.0) * k), col);
         // Каждые три часа, начиная с ближайшего.
-        let now = self.now() + self.chosen.shift(self.now(), self.air.get(&self.chosen.key()));
+        let now = self.now() + self.chosen.shift(self.now(), Some(air));
         for (n, h) in a.hours.iter().filter(|h| h.at > now).step_by(3).take(7).enumerate() {
             let hour = h.at.rem_euclid(86400) / 3600;
             let label = if say::from().is_some_and(|h| h.half) { format!("{}{}", (hour + 11) % 12 + 1, if hour < 12 { "a" } else { "p" }) } else { format!("{hour:02}") };
@@ -302,18 +290,24 @@ impl World {
         self.still = None;
         self.save();
         self.fly(cx);
-        self.look_ahead(cx);
-        if !self.air.contains_key(&self.chosen.key()) {
-            self.weather(cx);
+        if self.known(&self.chosen).is_none() {
+            let one = [self.chosen.clone()];
+            cx.job(move || News::Air(places::local(&one)));
         }
         cx.redraw();
     }
     fn weather(&self, cx: &mut Cx) {
-        let mut all = vec![self.home.clone(), self.chosen.clone()];
-        all.extend(self.favs.iter().cloned());
-        all.dedup_by(|a, b| a.same(b));
-        cx.job(move || News::Air(places::air(&all)));
-        cx.timer(AIR, Some(20 * 60_000));
+        let mut all: Vec<City> = vec![];
+        for c in [&self.home, &self.chosen].into_iter().chain(&self.favs) {
+            let told = self.town.is_some() && c.same(&self.home);
+            if !told && !all.iter().any(|a| a.key() == c.key()) {
+                all.push(c.clone());
+            }
+        }
+        if !all.is_empty() {
+            cx.job(move || News::Air(places::local(&all)));
+        }
+        cx.timer(AIR, Some(30 * 60_000));
     }
     fn starred(&self) -> Option<usize> {
         self.favs.iter().position(|c| c.same(&self.chosen))
@@ -353,7 +347,7 @@ impl World {
     /// Время в городе и подпись под названием.
     fn times(&self, c: &City) -> (String, String, i64) {
         let now = self.now();
-        let (there, here) = (c.shift(now, self.air.get(&c.key())), crate::win::clock_now().1);
+        let (there, here) = (c.shift(now, self.known(c).map(|l| &l.air)), crate::win::clock_now().1);
         let local = now + there;
         let (day, today) = (Day::of(local.div_euclid(86400)), Day::of((now + here).div_euclid(86400)));
         let s = local.rem_euclid(86400);
@@ -370,12 +364,12 @@ impl World {
         (clock((s / 3600) as u32, (s / 60 % 60) as u32), note.join(" · "), s)
     }
     fn temp(&self, c: &City) -> Option<String> {
-        self.air.get(&c.key()).map(|a| Self::degrees(a.temp))
+        self.known(c).map(|l| Self::degrees(l.air.temp))
     }
     fn weather_sign(&self, p: &mut Pixmap, c: &City, x: f32, y: f32, side: f32) {
         // Подвинутое время погоды не знает, но день там или ночь — знает.
         let up = dot3(vec(c.lon, c.lat), globe::sun(self.now())) > -0.01;
-        let a = self.air.get(&c.key());
+        let a = self.known(c).map(|l| &l.air);
         ink::weather(p, a.map_or(ink::Sky::Clear, |a| sky(a.code)), a.filter(|_| self.shift == 0).map_or(up, |a| a.day), x, y, side);
     }
     fn cards(&self) -> Cards {
@@ -540,8 +534,11 @@ impl Widget for World {
     }
     fn start(&mut self, cx: &mut Cx) {
         self.fly(cx);
-        self.weather(cx);
-        self.look_ahead(cx);
+        if let Some(h) = say::from() {
+            (h.town)();
+        }
+        // Сначала пусть ответит панель.
+        cx.timer(AIR, Some(1500));
         Self::tick(cx);
     }
     /// Щелчок по карточке города раскрывает прогноз.
@@ -690,7 +687,6 @@ impl Widget for World {
             }
             AIR => {
                 self.weather(cx);
-                self.look_ahead(cx);
             }
             BACK => {
                 cx.timer(BACK, None);
@@ -747,8 +743,10 @@ impl Widget for World {
                     cx.timer(AIR, Some(2 * 60_000));
                 }
                 self.air.extend(v);
-                let all: serde_json::Map<String, Value> = self.air.iter().map(|(k, a)| (k.clone(), json!([a.temp, a.code, a.day, a.offset]))).collect();
-                host::write("air.json", &json!({ "at": crate::win::clock_now().0, "air": all }).to_string());
+                let now = crate::win::clock_now().0;
+                self.air.retain(|_, l| now - l.at < 6 * 3600);
+                let all: serde_json::Map<String, Value> = self.air.iter().map(|(k, l)| (k.clone(), l.save())).collect();
+                host::write("air.json", &json!({ "air": all }).to_string());
             }
             Ok(News::Cities(q, all)) => {
                 let Some(s) = self.search.as_mut().filter(|s| s.q == q) else { return };
@@ -761,12 +759,18 @@ impl Widget for World {
                 self.still = None;
                 return cx.resize();
             }
-            Ok(News::Ahead(key, Some(a))) => {
-                let at = crate::win::clock_now().0;
-                host::write("ahead.json", &json!({ "key": key, "at": at, "text": a.0 }).to_string());
-                self.ahead.insert(key, (a.1, at));
-            }
-            Ok(News::Ahead(_, None)) | Err(_) => return,
+            Err(_) => return,
+        }
+        self.still = None;
+        cx.redraw();
+    }
+    fn told(&mut self, text: &str, cx: &mut Cx) {
+        let v: Value = serde_json::from_str(text).unwrap_or_default();
+        self.town = Local::load(&v["town"]);
+        let source = v["source"].as_str().unwrap_or("").to_string();
+        if std::mem::replace(&mut self.source, source.clone()) != source && !self.rests {
+            // Не сразу: при запуске этот же вопрос уже ждёт своей очереди.
+            cx.timer(AIR, Some(300));
         }
         self.still = None;
         cx.redraw();
@@ -855,6 +859,8 @@ mod tests {
             home,
             favs: fav,
             air: HashMap::new(),
+            town: None,
+            source: String::new(),
             search: None,
             over: Spot::None,
             held: Spot::None,
@@ -862,7 +868,6 @@ mod tests {
             last: vec![],
             moved: false,
             wide: true,
-            ahead: HashMap::new(),
             rests: false,
             shift: 0,
         };

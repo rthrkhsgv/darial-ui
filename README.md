@@ -75,7 +75,7 @@ you switch it on:
 | | |
 |---|---|
 | Weather | what you type to find a town, to [Open-Meteo](https://open-meteo.com); then coordinates to the sources: Open-Meteo, [Yr](https://www.yr.no) of MET Norway, and [Yandex](https://yandex.ru/pogoda) with a key of your own; once an hour the area, then the nearest airport, to [aviationweather.gov](https://aviationweather.gov) |
-| Planet | what you type to find a city, then coordinates, to Open-Meteo |
+| Planet | what you type to find a city, to Open-Meteo; then coordinates of your cities to Open-Meteo, Yr and aviationweather.gov |
 | Holidays | the code of your country, to [Nager.Date](https://date.nager.at) and [isdayoff.ru](https://isdayoff.ru) |
 | News | the names of the channels you add, to `t.me` |
 | Rates | [jsDelivr](https://www.jsdelivr.com) and [Kraken](https://www.kraken.com) |

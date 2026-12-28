@@ -179,15 +179,11 @@ fn parse_search(s: &str) -> Vec<City> {
         })
         .collect()
 }
-/// Погода сразу во всех местах, по ключу города.
-pub fn air(all: &[City]) -> Vec<(String, Air)> {
-    if all.is_empty() {
-        return vec![];
-    }
-    let list = |f: fn(&City) -> f32| all.iter().map(|c| format!("{:.2}", f(c))).collect::<Vec<_>>().join(",");
-    let url = format!("https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current=temperature_2m,weather_code,is_day&timezone=auto", list(|c| c.lat), list(|c| c.lon));
-    let got = get(&url).map(|s| parse_air(&s)).unwrap_or_default();
-    all.iter().zip(got).filter_map(|(c, a)| Some((c.key(), a?))).collect()
+/// Погода во всех местах, по ключу города. Кому верить, решает программа: так же, как для города из настроек.
+pub fn local(all: &[City]) -> Vec<(String, Local)> {
+    let Some(h) = crate::say::from().filter(|_| !all.is_empty()) else { return vec![] };
+    let list: Vec<_> = all.iter().map(|c| (c.lat as f64, c.lon as f64, c.zone.clone())).collect();
+    all.iter().zip((h.weather)(&list)).filter_map(|(c, w)| Some((c.key(), w?))).collect()
 }
 /// Час вперёд, по часам самого города.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -210,35 +206,37 @@ pub struct Ahead {
     pub hours: Vec<Hour>,
     pub days: Vec<Date>,
 }
-/// Ответ сервера как есть и разобранный.
-pub fn ahead(c: &City) -> Option<(String, Ahead)> {
-    let what = "hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=8&timezone=auto";
-    let text = get(&format!("https://api.open-meteo.com/v1/forecast?latitude={:.2}&longitude={:.2}&{what}", c.lat, c.lon))?;
-    parse_ahead(&text).map(|a| (text, a))
+/// Всё о погоде в одном городе и когда это стало известно.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Local {
+    pub at: i64,
+    pub air: Air,
+    pub ahead: Ahead,
 }
-pub fn parse_ahead(s: &str) -> Option<Ahead> {
-    let v: Value = serde_json::from_str(s).ok()?;
-    let hour = |n: usize, t: &Value| {
-        let (h, t) = (&v["hourly"], t.as_str()?);
-        let o: i64 = t.get(11..13)?.parse().ok()?;
-        Some(Hour { at: Day::parse(t)?.number() * 86400 + o * 3600, temp: h["temperature_2m"][n].as_f64()? as f32, code: h["weather_code"][n].as_i64()?, day: h["is_day"][n].as_i64()? == 1 })
-    };
-    let date = |n: usize, t: &Value| {
-        let d = &v["daily"];
-        Some(Date { day: Day::parse(t.as_str()?)?, code: d["weather_code"][n].as_i64()?, high: d["temperature_2m_max"][n].as_f64()? as f32, low: d["temperature_2m_min"][n].as_f64()? as f32 })
-    };
-    let list = |k: &str| v[k]["time"].as_array().into_iter().flatten().enumerate();
-    let a = Ahead { hours: list("hourly").filter_map(|(n, t)| hour(n, t)).collect(), days: list("daily").filter_map(|(n, t)| date(n, t)).collect() };
-    (!a.days.is_empty()).then_some(a)
-}
-fn parse_air(s: &str) -> Vec<Option<Air>> {
-    let v: Value = serde_json::from_str(s).unwrap_or_default();
-    let one = |v: &Value| {
-        let c = &v["current"];
-        Some(Air { temp: c["temperature_2m"].as_f64()? as f32, code: c["weather_code"].as_i64()?, day: c["is_day"].as_i64() == Some(1), offset: v["utc_offset_seconds"].as_i64().unwrap_or(0) })
-    };
-    // Для одного места сервер отвечает без списка.
-    v.as_array().map_or_else(|| vec![one(&v)], |a| a.iter().map(one).collect())
+impl Local {
+    pub fn save(&self) -> Value {
+        let a = &self.air;
+        json!({
+            "at": self.at,
+            "air": [a.temp, a.code, a.day, a.offset],
+            "hours": self.ahead.hours.iter().map(|h| json!([h.at, h.temp, h.code, h.day])).collect::<Vec<_>>(),
+            "days": self.ahead.days.iter().map(|d| json!([d.day.number(), d.code, d.high, d.low])).collect::<Vec<_>>(),
+        })
+    }
+    pub fn load(v: &Value) -> Option<Local> {
+        let a = &v["air"];
+        let list = |k: &str| v[k].as_array().into_iter().flatten();
+        Some(Local {
+            at: v["at"].as_i64()?,
+            air: Air { temp: a[0].as_f64()? as f32, code: a[1].as_i64()?, day: a[2].as_bool()?, offset: a[3].as_i64()? },
+            ahead: Ahead {
+                hours: list("hours").filter_map(|h| Some(Hour { at: h[0].as_i64()?, temp: h[1].as_f64()? as f32, code: h[2].as_i64()?, day: h[3].as_bool()? })).collect(),
+                days: list("days")
+                    .filter_map(|d| Some(Date { day: Day::of(d[0].as_i64().filter(|n| n.abs() < 100_000)?), code: d[1].as_i64()?, high: d[2].as_f64()? as f32, low: d[3].as_f64()? as f32 }))
+                    .collect(),
+            },
+        })
+    }
 }
 
 #[cfg(test)]
@@ -267,17 +265,15 @@ mod tests {
         assert_eq!((shift("", 43.02, 44.68, 1_798_445_400), shift("Europe/Zurich", 0.0, 0.0, 1_782_900_000)), (10800, 7200));
     }
     #[test]
-    fn answers_are_read() {
-        let one = r#"{"utc_offset_seconds":10800,"current":{"temperature_2m":-3.4,"weather_code":71,"is_day":0}}"#;
-        let want = Air { temp: -3.4, code: 71, day: false, offset: 10800 };
-        assert_eq!(parse_air(one), [Some(want)]);
-        assert_eq!(parse_air(&format!("[{one},{{}}]")), [Some(want), None]);
-        assert!(parse_air("нет").iter().all(Option::is_none));
-        let c = parse_search(r#"{"results":[{"name":"Владикавказ","latitude":43.0367,"longitude":44.66778,"timezone":"Europe/Moscow","country":"Россия"}]}"#);
-        assert_eq!((c[0].name.as_str(), City::load(&c[0].save()).unwrap().zone.as_str()), ("Владикавказ", "Europe/Moscow"));
-        assert!(parse_search("{}").is_empty());
-        let a = parse_ahead(r#"{"hourly":{"time":["2026-12-27T00:00","2026-12-27T01:00"],"temperature_2m":[1.5,null],"weather_code":[3,3],"is_day":[0,0]},"daily":{"time":["2026-12-27"],"weather_code":[71],"temperature_2m_max":[2.0],"temperature_2m_min":[-4.1]}}"#).unwrap();
-        assert_eq!((a.hours.len(), a.hours[0].at, a.days[0].low), (1, 20814 * 86400, -4.1));
-        assert!(parse_ahead("{}").is_none() && parse_ahead("").is_none());
+    fn weather_travels_as_text() {
+        let day = Day::new(2026, 12, 28);
+        let w = Local {
+            at: 1_798_451_340,
+            air: Air { temp: -3.5, code: 71, day: false, offset: 10800 },
+            ahead: Ahead { hours: vec![Hour { at: day.number() * 86400, temp: 1.5, code: 3, day: true }], days: vec![Date { day, code: 45, high: 2.0, low: -4.5 }] },
+        };
+        assert_eq!(Local::load(&serde_json::from_str(&w.save().to_string()).unwrap()), Some(w));
+        // Так она хранилась раньше.
+        assert!(Local::load(&json!([1.0, 3, true, 0])).is_none() && Local::load(&json!({ "at": 1, "air": [1.0] })).is_none());
     }
 }

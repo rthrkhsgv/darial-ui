@@ -643,7 +643,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("Only what you switch on: weather (Open-Meteo, Yr, Yandex, aviationweather.gov), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
-            l.note(tr("Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them."));
+            l.note(tr("Also holidays (Nager.Date, isdayoff.ru), cities and their weather (Open-Meteo, Yr, aviationweather.gov) and reminders through your Telegram bot, if you use them."));
             if smooth_core::release::OURS {
                 l.note(tr("GitHub is asked for new versions a few times a day. You can switch that off under About."));
             }

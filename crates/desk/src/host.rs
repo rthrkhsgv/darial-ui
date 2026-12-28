@@ -26,6 +26,8 @@ pub const BYE: u32 = WM_APP + 1;
 /// Панель что-то поменяла: перечитать своё.
 pub const FRESH: u32 = WM_APP + 2;
 const DONE: u32 = WM_APP + 3;
+/// Метка текста, который присылает панель.
+pub const TOLD: usize = 0x5744_4c54;
 const FIELD: PCWSTR = w!("SmoothField");
 /// Таймеры самого окна; у виджетов номера меньше.
 const RELOAD: usize = 1000;
@@ -139,6 +141,8 @@ pub trait Widget {
     fn chose(&mut self, _id: usize, _: &mut Cx) {}
     /// Началась игра или кончилась. Окно на это время спрятано.
     fn rest(&mut self, _on: bool, _: &mut Cx) {}
+    /// Панель прислала текст.
+    fn told(&mut self, _: &str, _: &mut Cx) {}
     /// Панель просит перечитать или сменилось время.
     fn fresh(&mut self, _: &mut Cx) {}
 }
@@ -589,6 +593,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_TIMECHANGE | WM_POWERBROADCAST | FRESH => {
                 ask(h, |a, cx| a.fresh(cx));
+                return LRESULT(1);
+            }
+            WM_COPYDATA => {
+                let c = &*(l.0 as *const windows::Win32::System::DataExchange::COPYDATASTRUCT);
+                if c.dwData != TOLD || c.lpData.is_null() || c.cbData > 1 << 18 {
+                    return LRESULT(0);
+                }
+                let s = String::from_utf8_lossy(std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize)).into_owned();
+                ask(h, |a, cx| a.told(&s, cx));
                 return LRESULT(1);
             }
             crate::REST => {

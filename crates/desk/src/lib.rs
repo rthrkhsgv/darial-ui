@@ -17,7 +17,8 @@ pub mod tiles;
 mod win;
 mod world;
 
-pub use world::places::shift;
+pub use days::Day;
+pub use world::places::{shift, Ahead, Air, Date, Hour, Local};
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::*;
@@ -184,6 +185,16 @@ pub const WORDS: [&str; 42] = [
     "week {}",
     "Delete",
 ];
+
+/// Рассказать планете погоду города из настроек. Из памяти в память: хранить на диске можно не всякую погоду.
+pub fn tell_town(text: &str) {
+    use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+    let Some(h) = Part::World.window() else { return };
+    let c = COPYDATASTRUCT { dwData: host::TOLD, cbData: text.len() as u32, lpData: text.as_ptr() as *mut _ };
+    unsafe {
+        let _ = SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&c as *const _ as isize), SMTO_ABORTIFHUNG, 400, None);
+    }
+}
 
 /// Попросить новую заметку. `false`, если заметки ещё не запущены.
 pub fn new_note() -> bool {

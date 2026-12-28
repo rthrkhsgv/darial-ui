@@ -430,6 +430,13 @@ impl App {
         let all: Vec<_> = self.st.weathers.iter().map(|w| w.1.clone()).collect();
         self.st.weather = smooth_core::judge::compose(&all, self.st.cfg.weather.source, &self.st.record);
         self.dirty |= topic::WEATHER | topic::VIEW;
+        self.tell_planet();
+    }
+    /// The planet shows the same weather as the bar.
+    fn tell_planet(&self) {
+        if self.st.cfg.desktop.world {
+            smooth_desk::tell_town(&crate::weather::for_planet(&self.st));
+        }
     }
     /// Do this `ms` from now, however often it was asked for before.
     pub fn later(&mut self, t: Tick, ms: u64) {
@@ -929,6 +936,7 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::Weather) => self.tell_planet(),
             Ev::Call(Call::World) => self.set(|c| c.desktop.world ^= true),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
@@ -2592,7 +2600,7 @@ impl App {
             self.later(Tick::Parts, 0);
         }
         // The parts read these when they start.
-        let read = |c: &Config| (c.general.language.clone(), c.look.font.clone(), c.weather.clone(), c.feeds.digest);
+        let read = |c: &Config| (c.general.language.clone(), c.look.font.clone(), c.weather.town.clone(), c.weather.units, c.feeds.digest);
         if read(&was) != read(&now) {
             for p in Part::ALL {
                 self.running[p as usize].1 = 0;

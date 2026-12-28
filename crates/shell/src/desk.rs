@@ -42,6 +42,10 @@ pub fn help() {
         plural: i18n::plural,
         span: i18n::span,
         get: |url| web::get(url).ok(),
+        weather: crate::weather::cities,
+        town: || {
+            crate::win::call(crate::win::Call::Weather);
+        },
         tell: crate::telegram::send,
         digest: cfg.feeds.digest,
         world: || {
