@@ -22,6 +22,8 @@ pub struct Icon {
     guid: u128,
     /// Window handles, list positions and tooltips can all change during a session.
     pub pin_key: String,
+    /// Owning program's readable name, used when the icon has no tooltip of its own.
+    pub app: String,
     pub tip: String,
     pub image: Option<std::sync::Arc<Pixels>>,
     pub hidden: bool,
@@ -147,8 +149,10 @@ const MODIFY: u32 = 1;
 const DELETE: u32 = 2;
 const SETVERSION: u32 = 4;
 
-/// Apply a request. Returns whether the list changed, or `None` if there was no such icon.
-fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixels>, removed: impl FnOnce(Icon)) -> Option<bool> {
+/// Apply a request. `accepted` is whether Explorer accepted the forwarded message, which tells
+/// us a `MODIFY` for an icon we missed at startup still belongs to a live tray icon. Returns
+/// whether the list changed, or `None` if there was no such icon.
+fn apply(list: &mut Vec<Icon>, r: &Request, accepted: bool, image: impl Fn(isize) -> Option<Pixels>, name: impl Fn(isize) -> String, removed: impl FnOnce(Icon)) -> Option<bool> {
     let by_guid = r.flags & NIF_GUID.0 != 0 && r.guid != 0;
     let guid = if by_guid { r.guid } else { 0 };
     let at = list.iter().position(|i| i.matches(guid, r.hwnd, r.uid));
@@ -162,11 +166,11 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             std::mem::replace(&mut list[i].version, r.version) != r.version
         }),
         ADD | MODIFY => {
-            if r.what == MODIFY && at.is_none() {
+            if r.what == MODIFY && at.is_none() && !accepted {
                 return None;
             }
             let i = at.unwrap_or_else(|| {
-                list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, pin_key: pin_key(r, by_guid), ..Default::default() });
+                list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, pin_key: pin_key(r, by_guid), app: name(r.hwnd), ..Default::default() });
                 list.len() - 1
             });
             let before = list[i].clone();
@@ -175,6 +179,9 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             // Keep the one we know, or the icon is taken for dead and removed.
             if r.hwnd != 0 {
                 (o.hwnd, o.uid) = (r.hwnd, r.uid);
+                if o.app.is_empty() {
+                    o.app = name(r.hwnd);
+                }
             }
             if r.flags & NIF_MESSAGE.0 != 0 {
                 o.callback = r.callback;
@@ -196,6 +203,18 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
         }
         _ => Some(false),
     }
+}
+
+/// Whether an icon recovered from a `MODIFY` still needs its owner to re-send a full `ADD`.
+fn needs_reask(i: &Icon) -> bool {
+    i.hwnd != 0 && (i.image.is_none() || i.callback == 0)
+}
+
+fn app_name(w: isize) -> String {
+    if w == 0 {
+        return String::new();
+    }
+    crate::util::process_path(crate::wins::pid(hwnd(w))).map(|p| crate::wins::describe(&p)).unwrap_or_default()
 }
 
 /// On TaskbarCreated some programs (e.g. Proton VPN) delete their icon before adding it
@@ -421,21 +440,32 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let Some(r) = parse(bytes) else { return through };
                 let mut ok = through;
                 let mut events = vec![];
+                let mut reask = 0isize;
                 HOST.with_borrow_mut(|host| {
                     let Some(host) = host else { return };
-                    match apply(&mut host.icons, &r, |i| image::from_hicon(HICON(i as _)), |i| host.restart.remember(&i, window_pid)) {
+                    let had = host.icons.len();
+                    match apply(&mut host.icons, &r, through.0 != 0, |i| image::from_hicon(HICON(i as _)), app_name, |i| host.restart.remember(&i, window_pid)) {
                         Some(changed) => {
                             ok = LRESULT(1);
+                            if r.what == MODIFY && host.icons.len() > had {
+                                if let Some(added) = host.icons.last().filter(|i| needs_reask(i) && window_pid(i.hwnd) != std::process::id()) {
+                                    reask = added.hwnd;
+                                }
+                            }
                             if changed {
                                 events.push((host.post.clone(), Event::Icons(host.icons.clone())));
                             }
                         }
-                        None => ok = LRESULT(0),
+                        // Preserve Explorer's own answer (`through`) instead of overriding it with FALSE.
+                        None => ok = through,
                     }
                     if r.what <= MODIFY && r.flags & NIF_INFO.0 != 0 && !r.info.is_empty() {
                         events.push((host.post.clone(), Event::Balloon { hwnd: r.hwnd, title: r.title.clone(), body: r.info.clone() }));
                     }
                 });
+                if reask != 0 {
+                    let _ = PostMessageW(Some(hwnd(reask)), RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+                }
                 for (p, e) in events {
                     p(e);
                 }
@@ -617,7 +647,7 @@ mod tests {
     #[test]
     fn life_of_an_icon() {
         let mut l = vec![];
-        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), |_| None, drop);
+        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), false, |_| None, |_| String::new(), drop);
         assert_eq!(go(&mut l, wire(MODIFY, 7, 5, "x")), None, "changing an unknown icon fails");
         assert_eq!(go(&mut l, wire(ADD, 7, 5, "Zażółć")), Some(true));
         assert_eq!((l[0].tip.as_str(), l[0].hwnd, l[0].callback), ("Zażółć", -256, 1234));
@@ -628,6 +658,24 @@ mod tests {
         assert_eq!((l[0].version, go(&mut l, version)), (4, Some(false)));
         assert_eq!(go(&mut l, wire(DELETE, 7, 0, "")), Some(true));
         assert!(l.is_empty());
+    }
+    #[test]
+    fn modify_accepted_by_explorer_recovers_missed_icon_and_resolves_app_name() {
+        let mut l = vec![];
+        let px = || Some(Pixels { w: 1, h: 1, bgra: vec![0; 4] });
+        let name = |h: isize| if h != 0 { "OBS Studio".into() } else { String::new() };
+        // Rejected by Explorer: still refused.
+        assert_eq!(apply(&mut l, &parse(&wire(MODIFY, 7, NIF_TIP.0, "OBS")).unwrap(), false, |_| None, name, drop), None);
+        assert!(l.is_empty());
+        // Accepted by Explorer (we missed its initial ADD): upserted and flagged to re-ask for missing icon/callback.
+        assert_eq!(apply(&mut l, &parse(&wire(MODIFY, 7, NIF_TIP.0, "")).unwrap(), true, |_| None, name, drop), Some(true));
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].app, "OBS Studio");
+        assert!(needs_reask(&l[0]), "missing both image and callback");
+        // Follow-up ADD/MODIFY fills image and callback without duplicating the icon.
+        assert_eq!(apply(&mut l, &parse(&wire(MODIFY, 7, NIF_ICON.0 | NIF_MESSAGE.0, "")).unwrap(), true, |_| px(), name, drop), Some(true));
+        assert_eq!(l.len(), 1);
+        assert!(!needs_reask(&l[0]), "icon and callback are now present");
     }
     /// As Proton VPN does it: the window comes with the icon and is left out afterwards.
     #[test]
@@ -642,7 +690,7 @@ mod tests {
             b
         };
         let mut l = vec![];
-        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), |_| None, drop);
+        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), false, |_| None, |_| String::new(), drop);
         assert_eq!(go(&mut l, named(ADD, 67296, NIS_HIDDEN.0)), Some(true));
         let key = l[0].pin_key.clone();
         assert_eq!(go(&mut l, named(MODIFY, 0, 0)), Some(true), "it comes out of hiding");
@@ -661,7 +709,7 @@ mod tests {
         delete.hwnd = 0;
         delete.guid = 123;
         // The old bar is gone, but we haven't had a timer tick yet.
-        assert_eq!(apply(&mut list, &delete, |_| None, |i| restart.remember(&i, owner)), Some(true));
+        assert_eq!(apply(&mut list, &delete, false, |_| None, |_| String::new(), |i| restart.remember(&i, owner)), Some(true));
         assert!(list.is_empty());
         assert_eq!(restart.removed.len(), 1);
         assert!(restart.tick(0, true, &list, owner).is_empty());

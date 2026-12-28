@@ -16,11 +16,14 @@ fn tray(st: &State) -> Vec<usize> {
 }
 
 fn tray_label(st: &State, i: usize) -> String {
-    let tip = &st.tray[i].tip;
-    if tip.is_empty() {
-        tr("App in the background").to_string()
-    } else {
+    let icon = &st.tray[i];
+    let tip = icon.tip.trim();
+    if !tip.is_empty() {
         tip.replace(['\r', '\n'], " ")
+    } else if !icon.app.is_empty() {
+        icon.app.clone()
+    } else {
+        tr("App in the background").to_string()
     }
 }
 
@@ -37,6 +40,24 @@ pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)
+}
+
+#[test]
+fn tray_label_falls_back_to_app_name_when_tip_is_empty() {
+    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+    let mut st = State::new(Default::default(), look);
+    let icon = |tip: &str, app: &str| {
+        let mut i = smooth_platform::tray::Icon::default();
+        i.tip = tip.into();
+        i.app = app.into();
+        i
+    };
+    st.tray.push(icon("Discord\nOnline", "Discord"));
+    st.tray.push(icon("   ", "OBS Studio"));
+    st.tray.push(smooth_platform::tray::Icon::default());
+    assert_eq!(tray_label(&st, 0), "Discord Online");
+    assert_eq!(tray_label(&st, 1), "OBS Studio");
+    assert_eq!(tray_label(&st, 2), tr("App in the background"));
 }
 
 #[test]
