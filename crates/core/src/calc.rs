@@ -3,7 +3,9 @@
 /// `comma`: the user writes decimals with one, so `1,500` is one and a half. Everybody else means fifteen hundred.
 pub fn eval(src: &str, comma: bool) -> Option<f64> {
     let s = src.trim().trim_end_matches('=');
-    let s = if comma { s.to_string() } else { ungroup(s) };
+    // Names of functions and of mean the same with capitals.
+    let s = s.to_lowercase();
+    let s = if comma { s } else { ungroup(&s) };
     let s = s.replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*");
     if !s.chars().any(|c| c.is_ascii_digit() || c == 'e') && !s.contains("pi") {
         return None;
@@ -199,6 +201,9 @@ mod tests {
         ok("10 000 * 2", "20000");
         ok("1 000 000.5+1", "1000001.5");
         ok(" 2 * ( 3 + 4 ) ", "14");
+        ok("Sqrt(16)", "4");
+        ok("PI-pi", "0");
+        ok("15% OF 80", "12");
         for bad in ["7 11", "2026 12", "10 000", "2 3*4", "4*2 3", "1.5 000+1", "1000 000+1"] {
             assert_eq!(eval(bad, false), None, "{bad}");
         }
