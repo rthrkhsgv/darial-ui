@@ -323,6 +323,7 @@ Hidden from the bar = Skryté na liště
 Show again = Zobrazit znovu
 What the pill opens = Co otevírá pilulka
 Music = Hudba
+On the bar the wheel changes the player, a middle click pauses = Na liště kolečko přepíná přehrávač, kliknutí na něj pozastaví
 Timer and focus = Časovač a soustředění
 Remembers what you copied = Pamatuje si, co zkopírujete
 Calendar = Kalendář

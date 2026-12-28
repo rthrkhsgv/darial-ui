@@ -314,6 +314,7 @@ Hidden from the bar = Թաքցված է գոտուց
 Show again = Կրկին ցույց տալ
 What the pill opens = Ինչ է բացում պատիճը
 Music = Երաժշտություն
+On the bar the wheel changes the player, a middle click pauses = Վահանակում անիվը փոխում է նվագարկիչը, իսկ դրա սեղմումը դադարեցնում է
 Timer and focus = Ժամաչափ և կենտրոնացում
 Remembers what you copied = Հիշում է, ինչ պատճենել եք
 Calendar = Օրացույց

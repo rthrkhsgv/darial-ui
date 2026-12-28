@@ -218,6 +218,8 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// When the wheel last changed the player: a quick turn is one step.
+    pub swiped: Option<Instant>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -366,6 +368,7 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            swiped: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -1141,6 +1144,8 @@ impl App {
                 st.track = t;
                 self.dirty |= topic::MEDIA;
                 if let Some((d, show_icon)) = change {
+                    // Whoever has just gone through the players needs time to press the button.
+                    let d = if self.swiped.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) { Duration::from_secs(6) } else { d };
                     let until = Instant::now() + d;
                     st.media_until = Some(until);
                     st.media_icon = show_icon.then_some(until);

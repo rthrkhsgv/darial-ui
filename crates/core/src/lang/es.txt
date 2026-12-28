@@ -325,6 +325,7 @@ Hidden from the bar = Ocultas de la barra
 Show again = Mostrar de nuevo
 What the pill opens = Qué abre la píldora
 Music = Música
+On the bar the wheel changes the player, a middle click pauses = En la barra, la rueda cambia de reproductor y su clic pausa
 Timer and focus = Temporizador y enfoque
 Remembers what you copied = Recuerda lo que copias
 Calendar = Calendario

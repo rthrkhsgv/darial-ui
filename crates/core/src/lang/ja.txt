@@ -325,6 +325,7 @@ Hidden from the bar = バーで非表示のアプリ
 Show again = 再び表示
 What the pill opens = ピルを開いたときの表示内容
 Music = 音楽
+On the bar the wheel changes the player, a middle click pauses = バーではホイールでプレーヤーを切り替え、ホイールクリックで一時停止
 Timer and focus = タイマーと集中
 Remembers what you copied = コピーしたものを覚えておきます
 Calendar = カレンダー

@@ -324,6 +324,7 @@ Hidden from the bar = 바에서 숨긴 항목
 Show again = 다시 표시
 What the pill opens = 캡슐에서 열 항목
 Music = 음악
+On the bar the wheel changes the player, a middle click pauses = 바에서 휠로 플레이어를 바꾸고 휠 클릭으로 일시정지
 Timer and focus = 타이머 및 집중 모드
 Remembers what you copied = 복사한 항목을 기억합니다.
 Calendar = 캘린더

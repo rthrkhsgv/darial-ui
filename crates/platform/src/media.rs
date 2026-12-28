@@ -68,8 +68,8 @@ pub enum Cmd {
     Next,
     Prev,
     Seek(f64),
-    /// Follow the next app that has something to play.
-    Other,
+    /// Follow another app that has something to play: the next one, or that many further.
+    Other(i32),
     Players,
     Preview(u64, Button),
 }
@@ -267,6 +267,23 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     })
 }
 
+fn playing(s: &Session) -> bool {
+    s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+}
+/// Some apps keep a player open that has nothing in it.
+fn titled(s: &Session) -> bool {
+    s.TryGetMediaPropertiesAsync().and_then(|a| a.join()).and_then(|p| p.Title()).is_ok_and(|t: windows::core::HSTRING| !t.is_empty())
+}
+/// `by` players further among those that have something, in either direction and around the end.
+fn step(at: usize, by: i32, filled: &[bool]) -> Option<usize> {
+    let (n, way) = (filled.len(), by.signum() as i64);
+    let mut i = at;
+    for _ in 0..by.unsigned_abs() {
+        i = (1..n as i64).map(|k| (i as i64 + way * k).rem_euclid(n as i64) as usize).find(|i| filled[*i])?;
+    }
+    (i != at).then_some(i)
+}
+
 /// Like `Track::is_clip`, for one that is not followed yet.
 fn is_clip(s: &Session) -> bool {
     let leads = || s.GetPlaybackInfo()?.Controls().and_then(|c| Ok(c.IsNextEnabled()? || c.IsPreviousEnabled()?));
@@ -290,7 +307,10 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
             Ok(())
         }));
         let mut watch: Option<Watch> = None;
-        let mut picked: Option<String> = None;
+        // The one the user has chosen, as it is and by name: a program can end it and start another.
+        let mut picked: Option<(Session, String)> = None;
+        let mut heard = 0;
+        let mut loud: Vec<u64> = vec![];
         let mut song = (String::new(), String::new(), None);
         let mut cover_retried = false;
         let mut last: Option<Track> = None;
@@ -319,22 +339,34 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
             }
             if matches!(cmd, Cmd::Sessions | Cmd::Players) {
                 let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
+                // What has just been started is what one listens to, unless the chosen one is playing itself.
+                let now: Vec<u64> = next.iter().filter(|p| p.playing).map(|p| p.key).collect();
+                let chosen = |k: &u64| picked.as_ref().is_some_and(|p| transports.iter().any(|t| t.key == *k && t.session == p.0));
+                if now.iter().any(|k| !loud.contains(k)) && !now.iter().any(chosen) {
+                    picked = None;
+                }
+                loud = now;
                 if players != next {
                     players = next;
                     post_players(players.clone());
                 }
             }
             let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
-            if cmd == Cmd::Other && all.len() > 1 {
-                let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
-                picked = Some(name(&all[(at + 1) % all.len()]));
+            if matches!(cmd, Cmd::Sessions | Cmd::Players | Cmd::Song | Cmd::Other(_)) {
+                heard = all.iter().filter(|s| titled(s)).count();
             }
-            if matches!(cmd, Cmd::Sessions | Cmd::Other | Cmd::Players) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| {
+            if let Cmd::Other(by) = cmd {
+                let at = watch.as_ref().and_then(|w| all.iter().position(|s| *s == w.session)).unwrap_or(0);
+                let filled: Vec<bool> = all.iter().map(titled).collect();
+                if let Some(s) = step(at, by, &filled).map(|i| &all[i]) {
+                    picked = Some((s.clone(), name(s)));
+                }
+            }
+            if matches!(cmd, Cmd::Sessions | Cmd::Other(_) | Cmd::Players) || watch.is_none() {
+                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| **s == p.0).or_else(|| all.iter().find(|s| name(s) == p.1)).cloned()).or_else(|| {
                     // Music that is paused comes before a clip that was just played somewhere.
                     let now = m.GetCurrentSession().ok()?;
-                    let playing = now.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
-                    let music = if !playing && is_clip(&now) { all.iter().find(|s| !is_clip(s)).cloned() } else { None };
+                    let music = if !playing(&now) && is_clip(&now) { all.iter().find(|s| !is_clip(s)).cloned() } else { None };
                     Some(music.unwrap_or(now))
                 });
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
@@ -376,9 +408,9 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 song = Default::default();
                 cover_retried = false;
             }
-            let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
+            let now = watch.as_ref().and_then(|w| read(&w.session, &song, heard).ok()).filter(|t| !t.title.is_empty());
             // Once it is over there is nothing to come back to.
-            let now = now.filter(|t| t.playing || !t.is_clip() || picked.as_ref() == Some(&t.app));
+            let now = now.filter(|t| t.playing || !t.is_clip() || picked.as_ref().is_some_and(|p| p.1 == t.app));
             if now != last {
                 last = now.clone();
                 post(now);
@@ -478,6 +510,14 @@ mod tests {
 #[cfg(test)]
 mod clips {
     use super::*;
+    #[test]
+    fn the_wheel_goes_round_and_skips_empty_players() {
+        let all = [true, false, true, true];
+        assert_eq!([step(0, 1, &all), step(2, 1, &all), step(3, 1, &all)], [Some(2), Some(3), Some(0)]);
+        assert_eq!([step(0, -1, &all), step(2, -1, &all), step(0, 2, &all)], [Some(3), Some(0), Some(3)]);
+        // Nowhere to go.
+        assert_eq!([step(0, 1, &[true]), step(0, 1, &[true, false]), step(0, 1, &[])], [None; 3]);
+    }
     #[test]
     fn a_clip_comes_from_nobody_and_leads_nowhere() {
         let track = |artist: &str, can_next: bool| Track {

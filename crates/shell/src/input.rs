@@ -508,6 +508,7 @@ impl App {
                         Act::App(id) if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.middle_click_closes => self.act(Act::CloseApp(id), at),
                         Act::App(id) => self.act(Act::NewWindow(id), at),
                         Act::Window(w) => self.act(Act::CloseWindow(w), at),
+                        _ if slot == Slot::Bar(Island::Pill) && self.is_island(n, slot) && self.st.pill() == Pill::Media => self.act(Act::Media(smooth_platform::media::Cmd::Toggle), at),
                         _ => {}
                     },
                 }
@@ -723,6 +724,19 @@ impl App {
         if bar {
             // Fine wheels send many small steps.
             self.turned = self.turned.saturating_add(turn.delta);
+            let music = slot == Slot::Bar(Island::Pill) && self.st.pill() == Pill::Media && self.st.track.as_ref().is_some_and(|t| t.sources > 1);
+            if music {
+                // On to another player. The volume is still on the island with the clock.
+                if self.turned.abs() >= 120 {
+                    let by = -self.turned.signum();
+                    self.turned = 0;
+                    if self.swiped.is_none_or(|t| t.elapsed() > Duration::from_millis(280)) {
+                        self.swiped = Some(Instant::now());
+                        let _ = self.to.media.send(smooth_platform::media::Cmd::Other(by));
+                    }
+                }
+                return;
+            }
             let steps = self.turned / 60;
             if steps != 0 {
                 self.turned -= steps * 60;

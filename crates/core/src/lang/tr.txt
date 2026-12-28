@@ -325,6 +325,7 @@ Hidden from the bar = Çubukta gizlenenler
 Show again = Yeniden göster
 What the pill opens = Kapsülde açılacaklar
 Music = Müzik
+On the bar the wheel changes the player, a middle click pauses = Çubukta tekerlek oynatıcıyı değiştirir, tekerleğe basmak duraklatır
 Timer and focus = Zamanlayıcı ve odaklanma
 Remembers what you copied = Kopyaladıklarınızı saklar
 Calendar = Takvim

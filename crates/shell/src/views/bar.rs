@@ -675,6 +675,12 @@ fn pill(f: &mut Flow, st: &State) {
                     Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
+                // With several players it matters whose this is.
+                if t.sources > 1 && st.cover.is_some() {
+                    let b = rect(r.right() - 11.0, r.bottom() - 11.0, 15.0, 15.0);
+                    ui.p.fill(b.inset(-1.5, -1.5), 6.0, c.solid);
+                    ui.picture(&IconRef::App(t.app.clone()), b);
+                }
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
@@ -697,6 +703,12 @@ fn pill(f: &mut Flow, st: &State) {
                 let col = music_color(st);
                 let gl = if t.playing { g::PLAY } else { g::PAUSE };
                 f.add(26.0, |ui, r| ui.p.icon(gl, r.center(26.0, 20.0), 14.0, col));
+            } else if !t.playing {
+                // It can go on right from here.
+                f.add(26.0, |ui, r| {
+                    ui.p.icon(g::PLAY, r.center(26.0, 20.0), 14.0, music_color(st));
+                    ui.spot(r.center(32.0, 32.0), tr("Play"), 16.0, Act::Media(smooth_platform::media::Cmd::Toggle));
+                });
             } else {
                 f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
             }

@@ -314,6 +314,7 @@ Hidden from the bar = Панелӕй ӕмбӕхст у
 Show again = Ногӕй равдисын
 What the pill opens = Капсулӕйы мидӕг цы ис
 Music = Музыкӕ
+On the bar the wheel changes the player, a middle click pauses = Панелыл цалх ивы плеер, йӕ ныххӕст та йӕ урӕды
 Timer and focus = Таймер ӕмӕ фокус
 Remembers what you copied = Халдихгонд ӕфснайы
 Calendar = Къӕлиндар

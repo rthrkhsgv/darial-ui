@@ -323,6 +323,7 @@ Hidden from the bar = Elrejtve a sávról
 Show again = Megjelenítés újra
 What the pill opens = Mit nyit meg a pirula
 Music = Zene
+On the bar the wheel changes the player, a middle click pauses = A sávon a görgő lejátszót vált, a rákattintás szüneteltet
 Timer and focus = Időzítő és fókusz
 Remembers what you copied = Emlékszik arra, amit másoltál
 Calendar = Naptár

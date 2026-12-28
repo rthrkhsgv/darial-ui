@@ -326,6 +326,7 @@ Hidden from the bar = Ẩn khỏi thanh
 Show again = Hiển thị lại
 What the pill opens = Mục mở từ nút trung tâm
 Music = Âm nhạc
+On the bar the wheel changes the player, a middle click pauses = Trên thanh, lăn chuột để đổi trình phát, nhấn con lăn để tạm dừng
 Timer and focus = Hẹn giờ và tập trung
 Remembers what you copied = Ghi nhớ những gì bạn đã sao chép
 Calendar = Lịch

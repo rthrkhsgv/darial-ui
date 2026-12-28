@@ -322,6 +322,7 @@ Hidden from the bar = Ukryte na pasku
 Show again = Pokaż znowu
 What the pill opens = Co otwiera pigułka
 Music = Muzyka
+On the bar the wheel changes the player, a middle click pauses = Na pasku kółko zmienia odtwarzacz, a jego kliknięcie wstrzymuje
 Timer and focus = Minutnik i skupienie
 Remembers what you copied = Pamięta, co kopiujesz
 Calendar = Kalendarz
