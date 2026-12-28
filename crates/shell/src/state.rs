@@ -826,6 +826,9 @@ impl State {
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
+    pub fn note(&self, id: u32) -> Option<&os::notify::Note> {
+        self.notes.iter().chain(self.toast.iter().map(|t| &t.note)).find(|n| n.id == id)
+    }
     pub fn unread(&self) -> usize {
         self.notes.len()
     }
@@ -856,6 +859,17 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
+    #[test]
+    fn a_stale_notification_click_cannot_open_a_different_toast() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let note = |id| os::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, link: None };
+        st.notes.push(note(1));
+        st.toast = Some(Toast { note: note(2), until: Instant::now(), to: To::Sender });
+        assert_eq!(st.note(1), Some(&note(1)));
+        assert_eq!(st.note(2), Some(&note(2)));
+        st.notes.clear();
+        assert_eq!(st.note(1), None);
     }
     #[test]
     fn a_holiday_lasts_all_day() {
