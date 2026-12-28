@@ -249,6 +249,7 @@ No tray icons = トレイアイコンはありません
 Pill = ピル
 Memory = メモリ
 Processor = CPU
+Graphics card = グラフィックス カード
 Disks = ディスク
 Screen time = 使用時間
 Wallpaper = 壁紙

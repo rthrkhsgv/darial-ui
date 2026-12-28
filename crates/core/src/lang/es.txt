@@ -249,6 +249,7 @@ No tray icons = No hay iconos activos en la bandeja
 Pill = Píldora
 Memory = Memoria
 Processor = Procesador
+Graphics card = Tarjeta gráfica
 Disks = Discos
 Screen time = Tiempo de pantalla
 Wallpaper = Fondo de pantalla

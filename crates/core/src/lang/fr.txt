@@ -247,6 +247,7 @@ No tray icons = Aucune icône dans la zone de notification
 Pill = Pilule
 Memory = Mémoire
 Processor = Processeur
+Graphics card = Carte graphique
 Disks = Disques
 Screen time = Temps d'écran
 Wallpaper = Fond d'écran

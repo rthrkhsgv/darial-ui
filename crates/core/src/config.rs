@@ -100,6 +100,7 @@ pub enum Island {
     Apps,
     Memory,
     Cpu,
+    Gpu,
     Disk,
     Network,
     Ai,
@@ -120,6 +121,7 @@ impl Island {
         Island::Apps,
         Island::Memory,
         Island::Cpu,
+        Island::Gpu,
         Island::Disk,
         Island::Network,
         Island::Ai,
@@ -763,6 +765,11 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn the_graphics_card_island_is_off_until_asked_for() {
+        assert!(!Config::parse("").bar.order.contains(&Island::Gpu));
+        assert!(Config::parse("[bar]\norder = [\"gpu\"]\n").bar.order.contains(&Island::Gpu));
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

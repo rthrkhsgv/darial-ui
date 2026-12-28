@@ -246,6 +246,7 @@ No tray icons = Нет значков трея
 Pill = Капсула
 Memory = Память
 Processor = Процессор
+Graphics card = Видеокарта
 Disks = Диски
 Screen time = Экранное время
 Wallpaper = Обои

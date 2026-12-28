@@ -250,6 +250,7 @@ No tray icons = Không có biểu tượng khay
 Pill = Nút trung tâm
 Memory = Bộ nhớ
 Processor = Bộ xử lý
+Graphics card = Card đồ họa
 Disks = Ổ đĩa
 Screen time = Thời gian sử dụng màn hình
 Wallpaper = Hình nền

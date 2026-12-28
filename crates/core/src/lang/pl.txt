@@ -246,6 +246,7 @@ No tray icons = Brak aktywnych ikon zasobnika
 Pill = Pigułka
 Memory = Pamięć
 Processor = Procesor
+Graphics card = Karta graficzna
 Disks = Dyski
 Screen time = Czas przed ekranem
 Wallpaper = Tapeta

@@ -249,6 +249,7 @@ No tray icons = Tepsi simgesi yok
 Pill = Kapsül
 Memory = Bellek
 Processor = İşlemci
+Graphics card = Ekran kartı
 Disks = Diskler
 Screen time = Ekran süresi
 Wallpaper = Duvar kâğıdı

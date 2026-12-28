@@ -247,6 +247,7 @@ No tray icons = Keine Tray-Symbole
 Pill = Pille
 Memory = Arbeitsspeicher
 Processor = Prozessor
+Graphics card = Grafikkarte
 Disks = Laufwerke
 Screen time = Bildschirmzeit
 Wallpaper = Hintergrundbild

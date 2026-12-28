@@ -250,6 +250,7 @@ No tray icons = Nenhum ícone na bandeja
 Pill = Pílula
 Memory = Memória
 Processor = Processador
+Graphics card = Placa de vídeo
 Disks = Discos
 Screen time = Tempo de tela
 Wallpaper = Papel de parede

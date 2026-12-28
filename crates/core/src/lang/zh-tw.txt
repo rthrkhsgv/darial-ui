@@ -249,6 +249,7 @@ No tray icons = 沒有系統匣圖示
 Pill = 膠囊列
 Memory = 記憶體
 Processor = 處理器
+Graphics card = 顯示卡
 Disks = 磁碟
 Screen time = 螢幕使用時間
 Wallpaper = 桌布

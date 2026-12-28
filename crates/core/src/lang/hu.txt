@@ -247,6 +247,7 @@ No tray icons = Nincsenek tálcaikonok
 Pill = Pirula
 Memory = Memória
 Processor = Processzor
+Graphics card = Videokártya
 Disks = Lemezek
 Screen time = Képernyőidő
 Wallpaper = Háttérkép
