@@ -58,8 +58,8 @@ pub enum Cmd {
     WifiPower(bool),
     BluetoothPower(bool),
     Connect(String, Option<String>),
-    /// See whether joining this network has worked; so many looks are left, and whether to forget on failure.
-    Check(String, u8, bool),
+    /// See whether joining this network has worked; so many looks are left, whether to forget on failure, and which attempt it was.
+    Check(String, u8, bool, u32),
     Disconnect,
 }
 
@@ -334,6 +334,28 @@ fn paired() -> Vec<Bluetooth> {
     out
 }
 
+/// Tells apart the attempts to join a network: the looks after an older one go on while there is a newer one.
+#[derive(Default)]
+struct Attempts {
+    count: u32,
+    /// What the last one was for.
+    ssid: String,
+}
+impl Attempts {
+    fn begin(&mut self, ssid: &str) -> u32 {
+        self.count += 1;
+        self.ssid = ssid.into();
+        self.count
+    }
+    fn latest(&self, n: u32) -> bool {
+        n == self.count
+    }
+    /// The same network was tried once more, maybe with the right password now.
+    fn repeated(&self, ssid: &str, n: u32) -> bool {
+        !self.latest(n) && ssid == self.ssid
+    }
+}
+
 pub fn start(post: Post<Net>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -357,6 +379,7 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut net = Net::default();
         let mut pending: Option<Scan> = None;
         let mut last = None;
+        let mut attempts = Attempts::default();
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan);
@@ -372,25 +395,31 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
                 Cmd::Connect(ssid, pw) => {
                     net.failed = None;
+                    let n = attempts.begin(&ssid);
                     match Wlan::open().and_then(|w| w.connect(&ssid, pw.as_deref())) {
-                        Some(forget_on_fail) => later(&own, 1500, Cmd::Check(ssid, 10, forget_on_fail)),
+                        Some(forget_on_fail) => later(&own, 1500, Cmd::Check(ssid, 10, forget_on_fail, n)),
                         None => net.failed = Some(ssid),
                     }
                     later(&own, 2500, Cmd::Scan);
                 }
-                Cmd::Check(ssid, left, forget_on_fail) => {
+                // Joining it once more has a password and looks of its own.
+                Cmd::Check(ssid, _, _, n) if attempts.repeated(&ssid, n) => {}
+                Cmd::Check(ssid, left, forget_on_fail, n) => {
                     if let Some(w) = Wlan::open() {
                         let on = w.list().is_ok_and(|l| l.iter().any(|w| w.ssid == ssid && w.connected));
                         if on {
                             later(&own, 0, Cmd::Scan);
                         } else if left > 0 {
-                            later(&own, 1500, Cmd::Check(ssid, left - 1, forget_on_fail));
+                            later(&own, 1500, Cmd::Check(ssid, left - 1, forget_on_fail, n));
                         } else {
                             // A wrong password must not stay, or nobody would be asked for the right one.
                             if forget_on_fail {
                                 w.forget(&ssid);
                             }
-                            net.failed = Some(ssid);
+                            // Nobody waits for it any more once another network was chosen.
+                            if attempts.latest(n) {
+                                net.failed = Some(ssid);
+                            }
                             later(&own, 0, Cmd::Scan);
                         }
                     }
@@ -441,6 +470,16 @@ fn later(tx: &Sender<Cmd>, ms: u64, c: Cmd) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_older_attempt_leaves_a_newer_one_alone() {
+        let mut a = Attempts::default();
+        let (home, cafe) = (a.begin("Home"), a.begin("Cafe"));
+        assert!(a.latest(cafe) && !a.latest(home), "nobody is told about the network that was left");
+        assert!(!a.repeated("Home", home), "but its wrong password goes");
+        let again = a.begin("Home");
+        assert!(a.repeated("Home", home) && !a.repeated("Home", again));
+        assert!(!a.repeated("Cafe", cafe));
+    }
     #[test]
     fn read_again_only_when_our_adapter_finishes_scanning() {
         let (tx, rx) = channel();
