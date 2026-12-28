@@ -44,7 +44,7 @@ fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
 
 #[test]
 fn tray_label_falls_back_to_app_name_when_tip_is_empty() {
-    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+    let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
     let mut st = State::new(Default::default(), look);
     let icon = |tip: &str, app: &str| {
         let mut i = smooth_platform::tray::Icon::default();
@@ -549,7 +549,7 @@ mod tests {
         use windows::Win32::System::WinRT::*;
         let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
         let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         st.net.devices = vec![
             smooth_platform::net::Bluetooth { name: "Headphones".into(), connected: false, battery: None, addr: 1, usage: "mic, audio".into() },

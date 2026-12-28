@@ -472,6 +472,7 @@ mod tests {
         assert_eq!(stream_of(&[b""], 10), None);
         assert_eq!(read_chunks(10, |_| Some(11), |_| true), None);
         assert_eq!(read_chunks(10, |_| Some(2), |_| false), None);
+    }
 }
 
 #[cfg(test)]

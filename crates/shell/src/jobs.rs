@@ -776,8 +776,6 @@ mod tests {
         assert_eq!(text, "c");
     }
     #[test]
-
-    #[test]
     fn the_newest_history_of_the_claude_app_comes_first() {
         let root = std::env::temp_dir().join(format!("smooth-claude-{}", std::process::id()));
         let (local, roaming) = (root.join("Local"), root.join("Roaming"));

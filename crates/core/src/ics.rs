@@ -316,11 +316,12 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
     };
     let (places, mut dates, mut months) = (numbers("BYSETPOS"), numbers("BYMONTHDAY"), numbers("BYMONTH"));
     // Without BYMONTH, days named in a yearly rule range over the entire year.
-    let year_days = get("FREQ") == Some("YEARLY") && get("BYMONTH").is_none() && (!by.is_empty() || !dates.is_empty()) && get("BYWEEKNO").is_none() && get("BYYEARDAY").is_none();
+    let freq = get("FREQ").unwrap_or("");
+    let year_days = freq == "YEARLY" && get("BYMONTH").is_none() && (!by.is_empty() || !dates.is_empty()) && get("BYWEEKNO").is_none() && get("BYYEARDAY").is_none();
     if year_days {
         months.extend(1..=12);
     }
-    if matches!(get("FREQ"), Some("MONTHLY" | "YEARLY")) && by.is_empty() && dates.is_empty() {
+    if matches!(freq, "MONTHLY" | "YEARLY") && by.is_empty() && dates.is_empty() {
         dates.push(d0.d as i64);
     }
     months.retain(|m| (1..=12).contains(m));

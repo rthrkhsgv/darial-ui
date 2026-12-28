@@ -858,7 +858,7 @@ mod tests {
     fn without_a_greeting_a_quiet_pill_is_a_circle() {
         use super::*;
         let fonts = smooth_compose::Gfx::fonts().unwrap();
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         let width = |st: &State| size(st, &fonts, Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 }, Island::Pill).0;
         assert!(width(&st) > PILL_H * 2.0);
