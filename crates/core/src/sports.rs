@@ -126,16 +126,26 @@ pub fn search_urls(q: &str, key: bool) -> Vec<String> {
         v.extend([format!("{WEB}/search?type=team&limit=20&query={q}"), format!("{WEB}/search?type=player&limit=8&query={q}")]);
     }
     if key {
-        let q = crate::search::encode(latin(q).first().map_or(q, |q| q));
+        // Of the same organisation one is called Team Spirit there and another only Spirit.
+        let q = crate::search::encode(&bare(latin(q).first().map_or(q, |q| q)));
         v.extend([format!("{PANDA}/teams?search[name]={q}&per_page=100"), format!("{PANDA}/players?search[name]={q}&per_page=20")]);
     }
     v
 }
+/// A name without what half of all teams are called, unless nothing else is in it.
+fn bare(name: &str) -> String {
+    let own = |w: &&str| !["team", "esports", "esport", "gaming", "club"].contains(&w.to_lowercase().as_str());
+    let left = name.split_whitespace().filter(own).collect::<Vec<_>>().join(" ");
+    if left.is_empty() {
+        name.trim().into()
+    } else {
+        left
+    }
+}
 /// How close a name is to what was typed; less is closer.
 fn far(name: &str, q: &str) -> usize {
-    let name = name.to_lowercase();
-    // What half of all teams are called says nothing.
-    let bare = name.split_whitespace().filter(|w| !["team", "esports", "gaming", "esport", "club"].contains(w)).collect::<Vec<_>>().join(" ");
+    let (name, q) = (name.to_lowercase(), bare(q));
+    let (bare, q) = (bare(&name), q.as_str());
     match () {
         _ if name == q || bare == q => 0,
         _ if bare.starts_with(&format!("{q} ")) => 1,
@@ -658,6 +668,11 @@ mod tests {
         let first: Vec<_> = a.iter().take(7).map(|f| f.team.id.as_str()).collect();
         assert_eq!(first, ["e:100", "e:101", "e:102", "e:103", "e:104", "0", "1"], "all games of the team, then the others");
         assert_eq!(a.len(), 25);
+        // One of them is only called Spirit.
+        let one = found(&format!("[{},{},{}]", team(1, "Spirit Academy", "Dota 2"), team(2, "Team Spirit", "Dota 2"), team(3, "Spirit", "Counter-Strike")));
+        assert_eq!(arrange(one, "Team Spirit").iter().map(|f| f.team.id.as_str()).collect::<Vec<_>>(), ["e:3", "e:2", "e:1"]);
+        assert!(search_urls("Team Spirit", true)[2].contains("search[name]=Spirit&"));
+        assert_eq!((bare("Team Liquid"), bare("team"), bare("Gaming Gladiators")), ("Liquid".into(), "team".into(), "Gladiators".into()));
     }
     #[test]
     fn esports_are_read() {
