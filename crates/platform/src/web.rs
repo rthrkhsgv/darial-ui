@@ -25,7 +25,24 @@ impl Drop for Handle {
 const LIMIT: usize = 8 << 20;
 
 pub fn get(url: &str) -> Result<String> {
-    fetch(url, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
+    ask(url, &Ask::default())
+}
+/// What is special about a request.
+#[derive(Default)]
+pub struct Ask<'a> {
+    /// Who asks; empty for just the name of the program.
+    pub agent: &'a str,
+    /// More headers, each with its line end, and what is sent. Such a request does not follow to another address, since a
+    /// key among the headers is meant for this one alone.
+    pub post: Option<(&'a str, &'a [u8])>,
+}
+pub fn ask(url: &str, how: &Ask) -> Result<String> {
+    request(url, how, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+/// The status with which a server refused; none if it was not reached.
+pub fn code(e: &Error) -> Option<u32> {
+    let c = e.code().0 as u32;
+    (c >> 16 == 0x8019).then_some(c & 0xffff)
 }
 /// The server has answered that there is no such thing.
 pub fn missing(e: &Error) -> bool {
@@ -36,7 +53,10 @@ fn status(code: u32) -> HRESULT {
 }
 
 /// Not more than about `limit` bytes. `so_far` hears how many there are.
-pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+pub fn fetch(url: &str, limit: usize, so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    request(url, &Ask::default(), limit, so_far)
+}
+fn request(url: &str, how: &Ask, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -53,13 +73,20 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         // SAFETY: the host pointer lies inside wide, which outlives this block.
         let after = u.lpszHostName.0.offset_from(wide.as_ptr()) as usize + u.dwHostNameLength as usize;
         let path = HSTRING::from_wide(&request_path(&wide[after..]));
-        let agent = HSTRING::from(concat!("DarialUI/", env!("CARGO_PKG_VERSION")));
+        let agent = HSTRING::from(if how.agent.is_empty() { concat!("DarialUI/", env!("CARGO_PKG_VERSION")) } else { how.agent });
         let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
         WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
         // No compression: with it, reading fails on some machines, and the documents are small.
         let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
-        let r = Handle::new(WinHttpOpenRequest(c.0, w!("GET"), &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
-        WinHttpSendRequest(r.0, None, None, 0, 0, 0)?;
+        let r = Handle::new(WinHttpOpenRequest(c.0, if how.post.is_some() { w!("POST") } else { w!("GET") }, &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
+        match how.post {
+            Some((head, body)) => {
+                WinHttpSetOption(Some(r.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes()))?;
+                let head: Vec<u16> = head.encode_utf16().collect();
+                WinHttpSendRequest(r.0, Some(&head), Some(body.as_ptr() as _), body.len() as u32, body.len() as u32, 0)?;
+            }
+            None => WinHttpSendRequest(r.0, None, None, 0, 0, 0)?,
+        }
         WinHttpReceiveResponse(r.0, std::ptr::null_mut())?;
         let (mut code, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;
@@ -114,6 +141,11 @@ mod tests {
     fn paths_stay_and_fragments_go() {
         assert_eq!(path("/a/b?x=1#frag"), "/a/b?x=1");
         assert_eq!(path(":443/cal.ics#top"), "/cal.ics");
+    }
+    #[test]
+    fn a_refusal_has_a_number() {
+        assert_eq!(code(&Error::from_hresult(status(403))), Some(403));
+        assert_eq!(code(&E_INVALIDARG.into()), None);
     }
     #[test]
     fn only_https_is_fetched() {

@@ -97,6 +97,14 @@ impl App {
         let gone = self.st.stash.push(k, util::now(), p);
         self.forget_pictures(gone);
     }
+    /// A key was copied to get here, and what was copied is kept in a file that anybody can read.
+    pub fn forget_key(&mut self, key: &str) {
+        let copies: Vec<u64> = self.st.stash.items.iter().filter(|i| matches!(&i.kind, StashKind::Text(t) if key.len() > 20 && t.contains(key))).map(|i| i.id).collect();
+        for id in copies {
+            let gone = self.st.stash.remove(id);
+            self.forget_pictures(gone);
+        }
+    }
     /// The list has changed, and these pictures are no longer in it.
     pub fn forget_pictures(&mut self, gone: Vec<String>) {
         let ours = file("stash");

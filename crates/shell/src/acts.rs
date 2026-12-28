@@ -511,6 +511,13 @@ impl App {
                 self.st.telegram = Default::default();
                 self.dirty |= topic::ALL;
             }
+            Act::YandexOff => {
+                crate::weather::forget();
+                self.st.yandex = crate::weather::state();
+                self.st.weather_at = 0;
+                self.later(Tick::Weather, 0);
+                self.dirty |= topic::ALL;
+            }
             Act::Backup => {
                 let link = self.link.clone();
                 let d = smooth_core::date::Date::of(self.st.now);
@@ -795,13 +802,14 @@ impl App {
                 self.set_field(None);
                 self.st.telegram_busy = true;
                 crate::telegram::connect(&self.link, &text);
-                // It was copied to get here, and what was copied is kept in a file that anybody can read.
-                let key = text.trim().to_string();
-                let copies: Vec<u64> = self.st.stash.items.iter().filter(|i| matches!(&i.kind, StashKind::Text(t) if key.len() > 20 && t.contains(&key))).map(|i| i.id).collect();
-                for id in copies {
-                    let gone = self.st.stash.remove(id);
-                    self.forget_pictures(gone);
-                }
+                self.forget_key(text.trim());
+            }
+            Field::Yandex => {
+                clear(self);
+                self.set_field(None);
+                self.st.yandex_busy = true;
+                crate::weather::connect(&self.link, &text, self.st.cfg.weather.town.as_ref());
+                self.forget_key(text.trim());
             }
             Field::Limits => {
                 // Explorer copies paths in quotes.

@@ -1,5 +1,6 @@
 //! Parsers for the few things that come from the network, and for Steam's own files.
 use crate::date::Date;
+use crate::forecast::Origin;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -9,6 +10,9 @@ pub struct Town {
     pub region: String,
     pub lat: f64,
     pub lon: f64,
+    /// `Europe/Moscow`; empty if it is not known.
+    #[serde(default)]
+    pub zone: String,
 }
 
 /// Open-Meteo's geocoding answer: every town of that name, so the user can pick.
@@ -21,7 +25,7 @@ pub fn towns(json: &str) -> Vec<Town> {
         .flatten()
         .filter_map(|t| {
             let region = [s(t, "admin1"), s(t, "country")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
-            Some(Town { name: s(t, "name"), region, lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()? })
+            Some(Town { name: s(t, "name"), region, lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()?, zone: s(t, "timezone") })
         })
         .collect()
 }
@@ -54,13 +58,17 @@ pub struct Weather {
     pub temp: f32,
     pub feels: f32,
     pub wind: f32,
-    pub humidity: f32,
+    /// Not everybody tells it.
+    pub humidity: Option<f32>,
     pub sky: Sky,
     pub day: bool,
     /// Local hour, temperature, sky, chance of rain.
     pub hours: Vec<(u8, f32, Sky, f32)>,
     /// Date, low, high, sky.
     pub days: Vec<(Date, f32, f32, Sky)>,
+    pub from: Origin,
+    /// Who knows the later days.
+    pub rest: Option<Origin>,
 }
 
 pub fn weather(json: &str) -> Option<Weather> {
@@ -88,11 +96,13 @@ pub fn weather(json: &str) -> Option<Weather> {
         temp: f(&c["temperature_2m"]),
         feels: f(&c["apparent_temperature"]),
         wind: f(&c["wind_speed_10m"]),
-        humidity: f(&c["relative_humidity_2m"]),
+        humidity: c["relative_humidity_2m"].as_f64().map(|h| h as f32),
         sky: sky(c["weather_code"].as_i64()?),
         day: c["is_day"].as_i64() != Some(0),
         hours,
         days,
+        from: Origin::OpenMeteo,
+        rest: None,
     })
 }
 

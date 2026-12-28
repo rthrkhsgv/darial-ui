@@ -95,6 +95,11 @@ impl City {
 }
 
 /// Ближайший город к точке на шаре; известные города перевешивают соседей.
+/// Seconds that the clocks at a place are ahead of Greenwich. Without the name of a time zone, those of the nearest city.
+pub fn shift(name: &str, lat: f64, lon: f64, unix: i64) -> i64 {
+    let near = || nearest(vec(lon as f32, lat as f32)).and_then(|c| zone(&c.zone));
+    zone(name).or_else(near).map_or((lon / 15.0).round() as i64 * 3600, |z| offset(z, unix))
+}
 pub fn nearest(v: [f32; 3]) -> Option<&'static City> {
     let far = |c: &City| dot3(v, vec(c.lon, c.lat)).clamp(-1.0, 1.0).acos().to_degrees() - if c.known { 1.6 } else { 0.0 };
     cities().iter().min_by(|a, b| far(a).total_cmp(&far(b)))
@@ -258,6 +263,8 @@ mod tests {
     fn a_touch_finds_a_city() {
         assert_eq!(nearest(vec(37.0, 55.0)).unwrap().zone, "Europe/Moscow");
         assert_eq!(nearest(vec(-0.5, 51.0)).unwrap().zone, "Europe/London");
+        // Vladikavkaz, and Zurich in summer.
+        assert_eq!((shift("", 43.02, 44.68, 1_798_445_400), shift("Europe/Zurich", 0.0, 0.0, 1_782_900_000)), (10800, 7200));
     }
     #[test]
     fn answers_are_read() {

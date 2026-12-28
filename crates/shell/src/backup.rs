@@ -153,8 +153,20 @@ mod tests {
         for good in ["config.toml", "notes/1/look.txt", "notes/2026-12-27 10.15/фото 1.png"] {
             assert!(allowed(good), "{good}");
         }
-        for bad in ["", "telegram.key", "../config.toml", "notes/../../x.txt", "notes/1/run.exe", "notes/1/a.txt:x", "C:/x.txt", "notes\\1\\a.txt", "notes/1/2/a.txt", "notes//a.txt", "notes/1/..txt"]
-        {
+        for bad in [
+            "",
+            "telegram.key",
+            "yandex.key",
+            "../config.toml",
+            "notes/../../x.txt",
+            "notes/1/run.exe",
+            "notes/1/a.txt:x",
+            "C:/x.txt",
+            "notes\\1\\a.txt",
+            "notes/1/2/a.txt",
+            "notes//a.txt",
+            "notes/1/..txt",
+        ] {
             assert!(!allowed(bad), "{bad}");
         }
         assert!(open(r#"{"kind":"darial-ui-backup","version":1,"files":{"config.toml":"QQ==","../x":"QQ=="}}"#).is_none());

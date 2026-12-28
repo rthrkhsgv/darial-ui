@@ -291,6 +291,7 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.telegram = crate::telegram::state();
+        st.yandex = crate::weather::state();
         if !st.cfg.look.cursor.is_empty() {
             let set = st.cfg.look.cursor.clone();
             std::thread::spawn(move || crate::cursors::refresh(&set));
@@ -740,8 +741,14 @@ impl App {
             }
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
-                    jobs::weather(&self.link, t);
-                    self.after(Tick::Weather, 30 * 60_000);
+                    // Every wake-up asks; the free requests are few and the weather is slow.
+                    let left = self.st.weather.as_ref().map_or(0, |w| crate::weather::lasts(w, &self.st.yandex) - (util::now() - self.st.weather_at));
+                    if (60..=3600).contains(&left) {
+                        self.after(Tick::Weather, left as u64 * 1000);
+                    } else {
+                        crate::weather::fetch(&self.link, t, self.st.cfg.weather.source);
+                        self.after(Tick::Weather, 30 * 60_000);
+                    }
                 }
             }
             Tick::Calendars => {
@@ -1200,14 +1207,32 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
-            Msg::Weather(w) => match w {
-                Some(w) => {
-                    st.weather = Some(w);
-                    self.dirty |= topic::WEATHER;
+            Msg::Weather(a) => {
+                if st.yandex != a.yandex {
+                    st.yandex = a.yandex;
+                    self.dirty |= topic::VIEW;
                 }
-                // Perhaps there is no network yet.
-                None => self.later(Tick::Weather, 60_000),
-            },
+                match a.weather {
+                    Some(w) => {
+                        (st.weather, st.weather_at) = (Some(w), util::now());
+                        self.dirty |= topic::WEATHER;
+                    }
+                    // Perhaps there is no network yet.
+                    None => self.later(Tick::Weather, 60_000),
+                }
+            }
+            Msg::Yandex(r) => {
+                st.yandex_busy = false;
+                self.dirty |= topic::ALL;
+                match r {
+                    Ok(y) => {
+                        st.yandex = y;
+                        st.weather_at = 0;
+                        self.later(Tick::Weather, 0);
+                    }
+                    Err(e) => self.say(tr("Yandex Weather"), e),
+                }
+            }
             Msg::Towns(v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -2495,6 +2520,10 @@ impl App {
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
+        }
+        if was.weather.source != now.weather.source {
+            self.st.weather_at = 0;
+            self.later(Tick::Weather, 0);
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

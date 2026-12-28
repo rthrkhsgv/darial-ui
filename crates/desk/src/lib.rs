@@ -17,6 +17,8 @@ pub mod tiles;
 mod win;
 mod world;
 
+pub use world::places::shift;
+
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Foundation::*;

@@ -27,7 +27,7 @@ struct Kept {
 fn file() -> PathBuf {
     data_dir().join("telegram.key")
 }
-fn crypt(data: &[u8], lock: bool) -> Option<Vec<u8>> {
+pub fn crypt(data: &[u8], lock: bool) -> Option<Vec<u8>> {
     let from = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe {

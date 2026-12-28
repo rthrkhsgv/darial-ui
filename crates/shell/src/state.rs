@@ -122,6 +122,8 @@ pub enum Field {
     Team,
     /// The key of a Telegram bot.
     Bot,
+    /// The key of Yandex Weather.
+    Yandex,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -229,6 +231,7 @@ pub enum Act {
     BotCheck,
     BotTest,
     BotOff,
+    YandexOff,
     Backup,
     Restore,
     /// Something about the tiles on the desktop.
@@ -445,6 +448,11 @@ pub struct State {
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     /// What the calendar on the desktop keeps, as it is in its file, and when that was written.
+    pub yandex: crate::weather::Yandex,
+    /// When the weather came.
+    pub weather_at: i64,
+    /// A key is being tried.
+    pub yandex_busy: bool,
     pub telegram: crate::telegram::State,
     pub telegram_busy: bool,
     pub desk: (String, Option<std::time::SystemTime>),
@@ -557,6 +565,9 @@ impl State {
             weather: None,
             towns: vec![],
             events: vec![],
+            yandex: Default::default(),
+            weather_at: 0,
+            yandex_busy: false,
             telegram: Default::default(),
             telegram_busy: false,
             desk: Default::default(),

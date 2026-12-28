@@ -350,7 +350,6 @@ Open a result as administrator = Apri risultato come amministratore
 While a window that runs as administrator is in front, Windows keeps these keys to itself. = Quando una finestra con privilegi di amministratore è in primo piano, Windows mantiene questi tasti.
 Remove = Rimuovi
 Town = Città
-Weather comes from Open-Meteo once you choose one = I dati meteo arrivano da Open-Meteo dopo aver scelto una città
 Search for a town = Cerca una città
 Choose = Scegli
 Units = Unità

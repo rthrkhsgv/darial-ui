@@ -351,7 +351,6 @@ Open a result as administrator = Otevřít výsledek jako správce
 While a window that runs as administrator is in front, Windows keeps these keys to itself. = Když je v popředí okno spuštěné jako správce, nechává si Windows tyto klávesy pro sebe.
 Remove = Odebrat
 Town = Město
-Weather comes from Open-Meteo once you choose one = Počasí pochází z Open-Meteo, jakmile vyberete místo
 Search for a town = Hledat město
 Choose = Vybrat
 Units = Jednotky

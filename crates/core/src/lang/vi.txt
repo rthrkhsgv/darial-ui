@@ -354,7 +354,6 @@ Open a result as administrator = Mở kết quả với quyền quản trị vi�
 While a window that runs as administrator is in front, Windows keeps these keys to itself. = Khi cửa sổ chạy với quyền quản trị viên ở phía trước, Windows giữ các phím này cho riêng mình.
 Remove = Xóa
 Town = Thành phố
-Weather comes from Open-Meteo once you choose one = Thời tiết lấy từ Open-Meteo sau khi bạn chọn thành phố
 Search for a town = Tìm thành phố
 Choose = Chọn
 Units = Đơn vị

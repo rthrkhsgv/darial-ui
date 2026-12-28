@@ -24,6 +24,7 @@ mod ui;
 mod uia;
 mod update;
 mod views;
+mod weather;
 mod win;
 
 use smooth_platform::{taskbar, util};

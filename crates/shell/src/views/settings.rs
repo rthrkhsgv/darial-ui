@@ -5,6 +5,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
+use smooth_core::forecast::{Origin, Source};
 use smooth_core::i18n::{plural, tr};
 use smooth_core::release::Version;
 use smooth_core::usage::seats;
@@ -511,13 +512,32 @@ fn rows(l: &mut List, p: Page) {
             match &cfg.weather.town {
                 Some(t) => l.button(&t.name, &t.region, tr("Remove"), Act::Set(Rc::new(|c| c.weather.town = None))),
                 None => {
-                    l.field(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), Field::Town, tr("Search for a town"));
+                    l.field(tr("Town"), tr("The weather is fetched once you choose one"), Field::Town, tr("Search for a town"));
                     for t in st.towns.iter().take(6) {
                         l.button(&t.name, &t.region, tr("Choose"), Act::Town(t.clone()));
                     }
                 }
             }
             l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
+            let y = &st.yandex;
+            let from = st.weather.as_ref().filter(|_| cfg.weather.town.is_some()).map(|w| if w.from == Origin::Yandex { tr("Yandex") } else { w.from.name() });
+            let now = from.map_or(String::new(), |n| tr("Now: {}").replace("{}", n));
+            l.pick(
+                tr("Source"),
+                &now,
+                picks!(cfg.weather.source, weather.source; tr("Automatic") => Source::Auto, "Open-Meteo" => Source::OpenMeteo, "Yr" => Source::Yr, tr("Yandex") => Source::Yandex),
+            );
+            l.note(tr("If one does not answer, another one does"));
+            if st.yandex_busy {
+                let _ = l.row(tr("Asking Yandex…"), "", 0.0);
+            } else if y.key {
+                let sub = y.trouble.map_or_else(|| tr("Requests today: {} of 30. It is asked once an hour").replace("{}", &y.used.to_string()), str::to_string);
+                l.button(tr("Yandex Weather"), &sub, tr("Disconnect"), Act::YandexOff);
+            } else {
+                l.note(tr("Yandex gives its forecast to a key of your own: free, for personal use, 30 requests a day. Open its page, sign in, agree to the terms and put the key here."));
+                l.button(tr("Yandex Weather"), tr("Gives out keys, free of charge"), tr("Open"), Act::Url("https://yandex.ru/pogoda/b2b/console/smarthome".into()));
+                l.field(tr("Key of Yandex Weather"), tr("Stays on this computer, encrypted by Windows"), Field::Yandex, "xxxxxxxx-xxxx-…");
+            }
             l.section(tr("News"));
             for ch in &cfg.news.channels {
                 let failed = st.news_failed.contains(&ch.name);
@@ -599,7 +619,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Login codes are forgotten when Darial UI closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("Only what you switch on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
+            l.note(tr("Only what you switch on: weather (Open-Meteo, Yr or Yandex), calendars at the addresses you add, public contributions from GitHub, news from t.me, rates (jsDelivr, Kraken), matches (ESPN, fnl.pro). Web searches open in your browser."));
             l.note(tr("Also holidays (Nager.Date, isdayoff.ru), cities and forecasts (Open-Meteo) and reminders through your Telegram bot, if you use them."));
             if smooth_core::release::OURS {
                 l.note(tr("GitHub is asked for new versions a few times a day. You can switch that off under About."));
@@ -631,7 +651,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             let _ = l.row(tr("Created by"), tr("rthrkhsgv and Claude, the AI by Anthropic"), 0.0);
             l.button(tr("Based on Smooth"), tr("By fursonek and contributors, GPL 3.0 licence"), tr("Open page"), Act::Url("https://github.com/fursonek/smooth".into()));
-            l.note(tr("Weather and cities: Open-Meteo. Holidays: Nager.Date and isdayoff.ru. Map: Natural Earth. Names of cities: Unicode CLDR."));
+            l.note(tr("Weather: Open-Meteo, MET Norway (CC BY 4.0) and Yandex Weather. Cities: Open-Meteo. Holidays: Nager.Date and isdayoff.ru. Map: Natural Earth. Names of cities: Unicode CLDR."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
