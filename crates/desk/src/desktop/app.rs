@@ -6,7 +6,7 @@ use super::shell::{self, Id, Item};
 use crate::draw::{behind, Fit};
 use crate::grid::{Grid, Place, Screen};
 use crate::say::tr;
-use crate::tiles::{self, Art, Fonts, Glass, State};
+use crate::tiles::{self, Art, Fonts, Glass, Scale, State};
 use crate::win::*;
 use image::RgbaImage;
 use smooth_shapes::color::{accent, rgb, Color};
@@ -66,7 +66,7 @@ struct Icon {
 }
 struct Display {
     rect: RECT,
-    k: f32,
+    scale: Scale,
     wall: Option<(RgbaImage, Fit, [u8; 3])>,
     accent: Color,
 }
@@ -115,8 +115,8 @@ fn held(k: VIRTUAL_KEY) -> bool {
 fn fonts() -> Fonts {
     let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let mut f = Fonts(vec![]);
-    // Китайские имена и значки берутся из запасных.
-    for (n, i) in [("segoeui.ttf", 0), ("arial.ttf", 0), ("tahoma.ttf", 0), ("msyh.ttc", 0), ("simsun.ttc", 0), ("seguisym.ttf", 0)] {
+    // У переменного шрифта Windows 11 есть вид для мелких надписей. Китайские имена и значки берутся из запасных.
+    for (n, i) in [("SegUIVar.ttf", 0), ("segoeui.ttf", 0), ("arial.ttf", 0), ("tahoma.ttf", 0), ("msyh.ttc", 0), ("simsun.ttc", 0), ("seguisym.ttf", 0)] {
         if let Ok(b) = std::fs::read(dir.join(n)) {
             f.add(b, i);
         }
@@ -143,9 +143,10 @@ impl App {
         let mut screens = vec![];
         self.displays.clear();
         for m in all {
-            let (i, k) = (monitor(m), scale_of(m) * self.set.size as f32 / 100.0);
+            let (i, scale) = (monitor(m), Scale::new(scale_of(m), self.set.size as f32 / 100.0));
+            let k = scale.tile;
             let (w, edge) = (i.rcWork, (8.0 * k) as i32);
-            let cell = tiles::size(k);
+            let cell = tiles::size(scale);
             screens.push(Screen { area: (w.left + edge, w.top + edge, w.right - w.left - 2 * edge, w.bottom - w.top - 2 * edge), cell: (cell.0 as i32, cell.1 as i32) });
             let (path, fit, back) = wallpaper_of(i.rcMonitor);
             let image = path.as_ref().and_then(|p| open(p).or_else(|| open(&PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper").to_string_lossy())));
@@ -160,7 +161,7 @@ impl App {
             });
             let image = image.or_else(|| path.is_none().then(|| RgbaImage::from_pixel(1, 1, image::Rgba([back[0], back[1], back[2], 255]))));
             let hue = image.as_ref().and_then(|i| accent(i)).unwrap_or(rgb(0x7aa2f7));
-            self.displays.push(Display { rect: i.rcMonitor, k, wall: image.map(|i| (i, fit, back)), accent: hue });
+            self.displays.push(Display { rect: i.rcMonitor, scale, wall: image.map(|i| (i, fit, back)), accent: hue });
         }
         self.grid = Grid(screens);
     }
@@ -227,13 +228,13 @@ impl App {
         let i = &self.icons[n];
         let (x, y) = self.grid.corner(i.place);
         let Some(d) = self.displays.get(i.place.screen) else { return };
-        let (w, h) = tiles::size(d.k);
+        let (w, h) = tiles::size(d.scale);
         let r = place(i.win);
         let moved = (r.left, r.top) != (x, y) || (r.right - r.left, r.bottom - r.top) != (w as i32, h as i32);
         if moved || i.glass.is_none() {
             let screen = ((d.rect.right - d.rect.left).max(1) as u32, (d.rect.bottom - d.rect.top).max(1) as u32);
             let b = d.wall.as_ref().map(|(i, fit, back)| behind(i, *fit, *back, screen, (x - d.rect.left, y - d.rect.top), (w, h)));
-            let glass = Glass::new(d.k, b.as_ref(), d.accent);
+            let glass = Glass::new(d.scale, b.as_ref(), d.accent);
             self.icons[n].glass = Some(glass);
         }
         let win = self.icons[n].win;
@@ -258,7 +259,7 @@ impl App {
         self.icons.iter().position(|i| i.win == h)
     }
     pub fn scale(&self) -> f32 {
-        self.displays.first().map_or(1.0, |d| d.k)
+        self.displays.first().map_or(1.0, |d| d.scale.tile)
     }
     pub fn accent(&self) -> Color {
         self.displays.first().map_or(rgb(0x7aa2f7), |d| d.accent)
@@ -328,9 +329,9 @@ impl App {
     fn under(&self, p: POINT, except: &[usize]) -> Option<usize> {
         (0..self.icons.len()).filter(|n| !except.contains(n)).find(|n| {
             let r = place(self.icons[*n].win);
-            let k = self.displays.get(self.icons[*n].place.screen).map_or(1.0, |d| d.k);
-            let side = ((tiles::CELL.0 - tiles::TILE) / 2.0 * k) as i32;
-            p.x >= r.left + side && p.x < r.right - side && p.y >= r.top + (8.0 * k) as i32 && p.y < r.bottom - (40.0 * k) as i32
+            let scale = self.displays.get(self.icons[*n].place.screen).map_or(Scale::new(1.0, 1.0), |d| d.scale);
+            let (k, side) = (scale.tile, scale.side() as i32);
+            p.x >= r.left + side && p.x < r.right - side && p.y >= r.top + (8.0 * k) as i32 && p.y < r.top + (82.0 * k) as i32
         })
     }
     fn ids(&self, list: &[usize]) -> Vec<Id> {
@@ -460,7 +461,7 @@ fn press(h: HWND) {
 fn moving(h: HWND) {
     let at = cursor();
     let away = with(|a| {
-        let k = a.displays.first().map_or(1.0, |d| d.k);
+        let k = a.displays.first().map_or(1.0, |d| d.scale.tile);
         let d = a.drag.as_mut()?;
         let (dx, dy) = (at.x - d.from.x, at.y - d.from.y);
         if d.list.is_empty() || !d.moved && ((dx * dx + dy * dy) as f32) < (6.0 * k) * (6.0 * k) {
@@ -790,18 +791,18 @@ fn rename() {
     let Some(Some((n, host, r, k, text))) = with(|a| {
         let n = *a.selected().first()?;
         let i = &a.icons[n];
-        let k = a.displays.get(i.place.screen)?.k;
+        let k = a.displays.get(i.place.screen)?.scale;
         i.item.rename.then_some(())?;
         Some((n, a.host, place(i.win), k, shell::name_of(&a.desk, i.item.id.get(), SHGDNF(SHGDN_INFOLDER.0 | SHGDN_FOREDITING.0))?))
     }) else {
         return;
     };
     unsafe {
-        let (w, h) = (r.right - r.left + (40.0 * k) as i32, (26.0 * k) as i32);
-        let y = r.top + (84.0 * k) as i32;
+        let (w, h) = (r.right - r.left + (40.0 * k.text) as i32, (26.0 * k.text) as i32);
+        let y = r.top + (84.0 * k.tile) as i32;
         let style = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0 | WS_VISIBLE.0 | (ES_AUTOHSCROLL | ES_CENTER) as u32);
-        let Ok(e) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("EDIT"), &HSTRING::from(&text), style, r.left - (20.0 * k) as i32, y, w, h, Some(host), None, None, None) else { return };
-        let font = CreateFontW((-13.0 * k) as i32, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+        let Ok(e) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("EDIT"), &HSTRING::from(&text), style, r.left - (20.0 * k.text) as i32, y, w, h, Some(host), None, None, None) else { return };
+        let font = CreateFontW((-13.0 * k.text) as i32, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
         SendMessageW(e, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
         // Расширение обычно оставляют прежним, поэтому выделяется только имя.
         let end = text.rfind('.').filter(|i| *i > 0).map_or(-1, |i| text[..i].encode_utf16().count() as isize);

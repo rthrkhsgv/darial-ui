@@ -1,24 +1,49 @@
 //! Плитки рабочего стола: тёмное стекло, внутри значок, снизу имя. Здесь нет ничего от Windows.
 use crate::draw::{blur, paint, px, rounded, tint};
-use ab_glyph::{point, Font, FontVec, ScaleFont};
+use ab_glyph::{point, Font, FontVec, ScaleFont, VariableFont};
 use image::RgbaImage;
 use smooth_shapes::color::{rgb, Color, Palette};
 use tiny_skia::*;
 
 /// Размеры при масштабе 1.
-pub const CELL: (f32, f32) = (104.0, 122.0);
+const WIDE: f32 = 104.0;
 pub const TILE: f32 = 66.0;
 const TOP: f32 = 11.0;
 const ROUND: f32 = 17.0;
 const LABEL: f32 = 12.5;
 const LINE: f32 = 16.0;
+const THICK: f32 = 0.7;
 const LABEL_TOP: f32 = TOP + TILE + 7.0;
+
+/// Во сколько раз крупнее обычного. У маленьких плиток имена не мельчают: их бы никто не прочёл.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scale {
+    pub tile: f32,
+    pub text: f32,
+}
+impl Scale {
+    /// Масштаб экрана и размер, выбранный в меню.
+    pub fn new(screen: f32, chosen: f32) -> Scale {
+        Scale { tile: screen * chosen, text: screen * chosen.max(1.0) }
+    }
+    /// Высота строки в целых точках, чтобы обе строки были одинаково чёткими.
+    fn line(self) -> f32 {
+        (LINE * self.text).round()
+    }
+    /// От края ячейки до плитки.
+    pub fn side(self) -> f32 {
+        (WIDE - TILE) / 2.0 * self.tile
+    }
+}
 
 /// Шрифты по порядку: если буквы нет в первом, она берётся из следующего.
 pub struct Fonts(pub Vec<FontVec>);
 impl Fonts {
     pub fn add(&mut self, bytes: Vec<u8>, index: u32) {
-        if let Ok(f) = FontVec::try_from_vec_and_index(bytes, index) {
+        if let Ok(mut f) = FontVec::try_from_vec_and_index(bytes, index) {
+            // Мелкое имя поверх обоев должно быть чуть плотнее обычного текста.
+            f.set_variation(b"wght", 480.0);
+            f.set_variation(b"opsz", 9.0);
             self.0.push(f);
         }
     }
@@ -66,7 +91,16 @@ impl Fonts {
         }
         out
     }
-    fn draw(&self, p: &mut Pixmap, s: &str, mut x: f32, base: f32, size: f32, col: Color) {
+    /// Ближайший кегль, при котором строчные буквы занимают целое число точек. Иначе верх и низ каждой буквы размыты.
+    pub fn crisp(&self, size: f32) -> f32 {
+        let Some(f) = self.0.first() else { return size };
+        let tall = f.outline_glyph(f.glyph_id('x').with_scale(px(f, 100.0))).map_or(0.5, |o| (-o.px_bounds().min.y) / 100.0);
+        let tall = if (0.3..0.8).contains(&tall) { tall } else { 0.5 };
+        (tall * size).round().max(1.0) / tall
+    }
+    /// `thick` меньше единицы делает края плотнее: светлые буквы на тёмном без этого кажутся тоньше, чем они есть.
+    #[allow(clippy::too_many_arguments)]
+    fn draw(&self, p: &mut Pixmap, s: &str, mut x: f32, base: f32, size: f32, col: Color, thick: f32) {
         let (w, h) = (p.width() as i32, p.height() as i32);
         for c in s.chars() {
             let Some(f) = self.of(c) else { return };
@@ -79,7 +113,7 @@ impl Fonts {
                     if gx < 0 || gy < 0 || gx >= w || gy >= h {
                         return;
                     }
-                    let a = (cover * col.a).clamp(0.0, 1.0);
+                    let a = (cover.clamp(0.0, 1.0).powf(thick) * col.a).clamp(0.0, 1.0);
                     let i = ((gy * w + gx) * 4) as usize;
                     for (d, c) in p.data_mut()[i..i + 4].iter_mut().zip([col.r, col.g, col.b, 1.0]) {
                         *d = (c * 255.0 * a + *d as f32 * (1.0 - a)).round() as u8;
@@ -142,21 +176,21 @@ pub struct State {
     pub label: bool,
 }
 
-pub fn size(k: f32) -> (u32, u32) {
-    ((CELL.0 * k).round() as u32, (CELL.1 * k).round() as u32)
+pub fn size(k: Scale) -> (u32, u32) {
+    ((WIDE * k.tile).round() as u32, ((LABEL_TOP + 6.0) * k.tile + 2.0 * k.line()).round() as u32)
 }
 
 /// Пустая плитка: тень, стекло и блик. `behind` — обои ровно под всей ячейкой.
 pub struct Glass {
     base: Pixmap,
-    k: f32,
+    scale: Scale,
     accent: Color,
 }
 impl Glass {
-    pub fn new(k: f32, behind: Option<&RgbaImage>, accent: Color) -> Glass {
-        let (w, h) = size(k);
+    pub fn new(scale: Scale, behind: Option<&RgbaImage>, accent: Color) -> Glass {
+        let ((w, h), k) = (size(scale), scale.tile);
         let mut base = Pixmap::new(w, h).expect("размер больше нуля");
-        let (x, y, s) = ((CELL.0 - TILE) / 2.0 * k, TOP * k, TILE * k);
+        let (x, y, s) = (scale.side(), TOP * k, TILE * k);
         let shape = rounded(x, y, s, s, ROUND * k);
         base.fill_path(&shape, &paint(Color::BLACK.alpha(0.42)), FillRule::Winding, Transform::from_translate(0.0, 3.0 * k), None);
         blur(base.data_mut(), w as usize, h as usize, (3.0 * k) as usize);
@@ -181,14 +215,14 @@ impl Glass {
         if let Some(shader) = gradient(y, y + s, &[(0.0, Color::WHITE.alpha(0.13)), (0.5, Color::WHITE.alpha(0.03)), (1.0, Color::WHITE.alpha(0.0))]) {
             base.fill_path(&shape, &Paint { shader, anti_alias: true, ..Default::default() }, FillRule::Winding, Transform::identity(), None);
         }
-        Glass { base, k, accent }
+        Glass { base, scale, accent }
     }
 
     pub fn show(&self, fonts: &Fonts, art: &Art, name: &str, st: State) -> Pixmap {
-        let k = self.k;
+        let k = self.scale.tile;
         let (w, h) = (self.base.width(), self.base.height());
         let mut p = Pixmap::new(w, h).expect("размер больше нуля");
-        let (x, y, s) = ((CELL.0 - TILE) / 2.0 * k, TOP * k, TILE * k);
+        let (x, y, s) = (self.scale.side(), TOP * k, TILE * k);
         // Растёт под указателем и поддаётся под пальцем.
         let grow = if st.down { 0.96 } else { 1.0 + 0.055 * st.hover };
         let (cx, cy) = (x + s / 2.0, y + s / 2.0);
@@ -240,7 +274,7 @@ impl Glass {
             p.data_mut().iter_mut().for_each(|v| *v = (*v as u32 * 45 / 100) as u8);
         }
         // Совсем прозрачные точки Windows пропускает насквозь, и щелчок между буквами ушёл бы в обои.
-        let (l, r, b) = ((x - 6.0 * k) as u32, (x + s + 6.0 * k) as u32, ((LABEL_TOP + 2.0 * LINE) * k) as u32);
+        let (l, r, b) = ((x - 6.0 * k) as u32, (x + s + 6.0 * k) as u32, (LABEL_TOP * k + 2.0 * self.scale.line()) as u32);
         for row in y as u32..b.min(h) {
             for q in &mut p.pixels_mut()[(row * w + l) as usize..(row * w + r.min(w)) as usize] {
                 if q.alpha() == 0 {
@@ -252,30 +286,31 @@ impl Glass {
     }
 
     fn label(&self, p: &mut Pixmap, fonts: &Fonts, name: &str, on: bool, show: f32) {
-        let k = self.k;
-        let size = LABEL * k;
-        let lines = fonts.lines(name, size, (CELL.0 - 10.0) * k);
-        let mid = CELL.0 / 2.0 * k;
+        let (k, line) = (self.scale.text, self.scale.line());
+        let top = LABEL_TOP * self.scale.tile;
+        let size = fonts.crisp(LABEL * k);
+        let lines = fonts.lines(name, size, WIDE * self.scale.tile - 6.0 * k);
+        let mid = WIDE / 2.0 * self.scale.tile;
         let wide = lines.iter().map(|l| fonts.width(l, size)).fold(0.0, f32::max);
         if on && wide > 0.0 {
-            let (w, h) = (wide + 12.0 * k, lines.len() as f32 * LINE * k + 4.0 * k);
-            p.fill_path(&rounded(mid - w / 2.0, (LABEL_TOP - 1.0) * k, w, h, 7.0 * k), &paint(self.accent.alpha(0.42)), FillRule::Winding, Transform::identity(), None);
+            let (w, h) = ((wide + 12.0 * k).min(mid * 2.0), lines.len() as f32 * line + 4.0 * k);
+            p.fill_path(&rounded(mid - w / 2.0, top - k, w, h, 7.0 * k), &paint(self.accent.alpha(0.42)), FillRule::Winding, Transform::identity(), None);
         }
+        let place = |i: usize, l: &str| (mid - fonts.width(l, size) / 2.0, (top + 12.5 * k).round() + i as f32 * line);
         // Имя должно читаться на любых обоях: под буквами мягкая тень.
-        let place = |i: usize, l: &str| (mid - fonts.width(l, size) / 2.0, (LABEL_TOP + 12.5 + i as f32 * LINE) * k);
         let mut shade = Pixmap::new(p.width(), p.height()).expect("размер больше нуля");
         for (i, l) in lines.iter().enumerate() {
             let (x, y) = place(i, l);
-            fonts.draw(&mut shade, l, x, y + 0.6 * k, size, Color::BLACK.alpha(show));
+            fonts.draw(&mut shade, l, x, y + 0.6 * k, size, Color::BLACK.alpha(show), 1.0);
         }
         let (w, h) = (p.width() as usize, p.height() as usize);
-        blur(shade.data_mut(), w, h, (1.0 * k).max(1.0) as usize);
+        blur(shade.data_mut(), w, h, k.max(1.0) as usize);
         for _ in 0..2 {
             p.draw_pixmap(0, 0, shade.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         }
         for (i, l) in lines.iter().enumerate() {
             let (x, y) = place(i, l);
-            fonts.draw(p, l, x, y, size, Color::WHITE.alpha(0.96 * show));
+            fonts.draw(p, l, x, y, size, Color::WHITE.alpha(show), THICK);
         }
     }
 }
@@ -349,9 +384,43 @@ mod tests {
         assert!(f.lines("Очень длинное имя документа который", 12.5, 94.0)[1].ends_with('…'));
     }
     #[test]
+    fn small_tiles_have_readable_names() {
+        let f = fonts();
+        assert_eq!((size(Scale::new(1.0, 1.0)), size(Scale::new(1.0, 0.8)).0), ((104, 122), 83));
+        for screen in [1.0, 1.25, 1.5, 2.0] {
+            let (small, normal) = (Scale::new(screen, 0.8), Scale::new(screen, 1.0));
+            assert_eq!(small.text, normal.text);
+            // Две строки помещаются в ячейку.
+            assert!(size(small).1 as f32 >= LABEL_TOP * small.tile + 2.0 * small.line() + 4.0 * small.tile);
+            let s = f.crisp(LABEL * screen);
+            assert!((s / (LABEL * screen) - 1.0).abs() < 0.09, "{s}");
+            assert!((f.crisp(s) - s).abs() < 0.01);
+        }
+    }
+    /// Посмотреть глазами: `TILES=куда.png`, шрифт — `FACE=файл.ttf`.
+    #[test]
+    #[ignore = "рисует картинку"]
+    fn picture() {
+        let mut f = Fonts(vec![]);
+        f.add(std::fs::read(std::env::var("FACE").unwrap()).unwrap(), 0);
+        let names = ["Панель управления", "Рабочие файлы", "Этот компьютер", "Яндекс Музыка", "Фотографии с моря", "Приложения"];
+        let mut all = Pixmap::new(660, 260).unwrap();
+        all.fill(tiny_skia::Color::BLACK);
+        for (row, chosen) in [0.8, 1.0].into_iter().enumerate() {
+            let scale = Scale::new(1.0, chosen);
+            for (n, name) in names.iter().enumerate() {
+                let p = Glass::new(scale, None, rgb(0x7aa2f7)).show(&f, &Art::Folder, name, State { label: true, ..Default::default() });
+                all.draw_pixmap((n * p.width() as usize) as i32, row as i32 * 120, p.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            }
+        }
+        all.save_png(std::env::var("TILES").unwrap()).unwrap();
+    }
+    #[test]
     fn clicks_do_not_fall_through() {
-        for k in [1.0, 1.25, 2.0] {
-            let p = Glass::new(k, None, rgb(0x7aa2f7)).show(&fonts(), &Art::Folder, "Имя", State { label: true, ..Default::default() });
+        for (screen, chosen) in [(1.0, 1.0), (1.0, 0.8), (1.25, 1.0), (1.5, 0.8), (2.0, 1.5)] {
+            let scale = Scale::new(screen, chosen);
+            let k = scale.tile;
+            let p = Glass::new(scale, None, rgb(0x7aa2f7)).show(&fonts(), &Art::Folder, "Имя", State { label: true, ..Default::default() });
             let at = |x: f32, y: f32| p.pixel((x * k) as u32, (y * k) as u32).unwrap().alpha();
             assert!(at(52.0, 44.0) > 200 && at(52.0, 86.0) > 0 && at(22.0, 100.0) > 0);
             assert_eq!(at(2.0, 118.0), 0, "угол ячейки принадлежит рабочему столу");

@@ -25,6 +25,7 @@ The first version under its own name, built on Smooth 0.6.
 - A backup of settings, notes, calendar and cities in one file.
 - The planet and the calendar follow the pointer at once, however many cities there are.
 - The weather moves: sun, moon and stars, clouds, rain, snow, fog and lightning behind the forecast, aslant when it blows. The graphics card does it, and only while the panel is open.
+- Names under small tiles keep a readable size, and are drawn sharper at every size.
 - Three sources of weather: Open-Meteo, Yr of the Norwegian Meteorological Institute, and Yandex with a free key of your own. The panel shows what each says. Automatic finds out whom to believe in your town: what they said is held against what the nearest airport measures, for now and for each of the next days apart. The planet shows the same weather as the bar, and finds out whom to believe for each of its cities.
 - Signs for Wi-Fi, sound and the battery that can be read on the bar and follow every change, and a larger main panel when the interface is small.
 - The first start asks for the language and for what should lie on the desktop.
