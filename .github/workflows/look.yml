@@ -22,24 +22,24 @@ jobs:
         run: |
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern bool SystemParametersInfo(int a,int b,string c,int d);}'
+          Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);[DllImport("user32.dll",EntryPoint="SystemParametersInfoW")]public static extern bool Spi(int a,int b,IntPtr c,int d);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern bool SystemParametersInfo(int a,int b,string c,int d);}'
           Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' EnableTransparency 1 -Type DWord
           [Environment]::OSVersion.Version
           mkdir out | Out-Null
           function shot($n) { $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen(0,0,0,0,$m.Size); $m.Save("$pwd\out\$n.png") }
           $d="$env:LOCALAPPDATA\DarialUI"; mkdir $d -Force | Out-Null
           [W]::ShowWindow([W]::FindWindow('CASCADIA_HOSTING_WINDOW_CLASS',$null),6) | Out-Null
+          "animations: $([W]::Spi(0x1043,0,[IntPtr]1,3))" | Add-Content out\log.txt
+          "x=1180`ny=120`nsize=130`nlocked=0" | Set-Content "$d\world.txt"
           foreach ($w in 'a','b') {
             [W]::SystemParametersInfo(20,0,"$pwd\.github\look\$w.jpg",3)
-            "[general]`nwelcomed = true`nlanguage = `"ru`"`n[look]`nglass = `"liquid`"`ntheme = `"dark`"`n[desktop]`ntiles = true`nclock = true`nworld = true`ncalendar = true`n" | Set-Content "$d\config.toml"
+            "[general]`nwelcomed = true`nlanguage = `"ru`"`n[look]`nglass = `"liquid`"`ntheme = `"dark`"`n[desktop]`ntiles = true`nclock = true`nworld = true`ncalendar = true`nadopted = true`n" | Set-Content "$d\config.toml"
             Start-Process target\release\darial-ui.exe; Start-Sleep 25
             (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 4; shot "$w-desk"
+            $cpu=(Get-Process darial-ui | Measure-Object CPU -Sum).Sum; Start-Sleep 10; shot "$w-later"
+            "ten seconds of turning cost $((Get-Process darial-ui | Measure-Object CPU -Sum).Sum - $cpu) s of processor" | Add-Content out\log.txt
             Start-Process target\release\darial-ui.exe; Start-Sleep 5; shot "$w-settings"
             Get-Process | Where-Object Name -like 'darial*' | Format-Table Id,CPU,WorkingSet | Tee-Object -Append out\log.txt
-            foreach ($q in 'tiles','clock') {
-              $x=Start-Process target\release\darial-ui.exe "--$q $PID" -PassThru -RedirectStandardError "out\$w-$q.txt"; Start-Sleep 6
-              "$q exited: $($x.HasExited) code $($x.ExitCode)" | Add-Content out\log.txt; shot "$w-$q"
-            }
             target\release\darial-ui.exe --quit | Out-Null; Start-Sleep 5
           }
           Get-ChildItem $d
@@ -48,5 +48,5 @@ jobs:
           [Environment]::OSVersion.Version | Out-String | Add-Content out\log.txt
           Get-ChildItem "$env:LOCALAPPDATA\DarialUI" | Out-String | Add-Content out\log.txt
           git config user.name look; git config user.email look@users.noreply.github.com
-          mkdir .github\look\out -Force | Out-Null; Copy-Item out\* .github\look\out -Force
+          Remove-Item .github\look\out -Recurse -Force -ErrorAction Ignore; mkdir .github\look\out -Force | Out-Null; Copy-Item out\* .github\look\out -Force
           git add .github/look/out; git commit -m "Pictures [skip ci]"; git push origin HEAD:liquid-look
