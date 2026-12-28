@@ -1,9 +1,14 @@
 //! Things the user keeps: to-dos, own events, screen time. Plain JSON files, written atomically.
 use crate::date::Date;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Files that were there but could be neither read nor moved out of the way.
+static UNREAD: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
 
 /// The text of a file, or `None` if there is no such file. What the program cannot read it would
 /// replace with the next save, so a file that is busy is tried again, and one that is not proper
@@ -25,7 +30,7 @@ pub fn read(path: &Path) -> Option<String> {
                 }
                 let b = b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b);
                 if std::str::from_utf8(b).is_err() {
-                    let _ = std::fs::copy(path, path.with_extension("bad"));
+                    let _ = keep_bad(path, true);
                 }
                 return Some(String::from_utf8_lossy(b).into_owned());
             }
@@ -33,17 +38,56 @@ pub fn read(path: &Path) -> Option<String> {
             Err(_) => {}
         }
     }
-    let _ = std::fs::rename(path, path.with_extension("bad"));
+    // Whoever holds it from being read mostly holds it from being moved as well. Then that is left for the next save.
+    if keep_bad(path, false).is_err() {
+        UNREAD.lock().unwrap().push(path.into());
+    }
     None
 }
+/// Puts a file aside as `.bad`, with the time of now: a file keeps its old one when it is copied or renamed,
+/// and how long ago this happened matters.
+fn keep_bad(path: &Path, copy: bool) -> std::io::Result<()> {
+    let bad = path.with_extension("bad");
+    if copy {
+        std::fs::copy(path, &bad)?;
+    } else {
+        std::fs::rename(path, &bad)?;
+    }
+    let _ = std::fs::File::options().write(true).open(&bad).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    Ok(())
+}
 
-/// Reads a file, or gives the default. A file that makes no sense is kept as `.bad`.
+/// Reads a file, or gives the default. A file that makes no sense is kept as `.bad`, also when most of it does:
+/// of a list only the entries are left out that nobody can read.
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
     let Some(text) = read(path) else { return T::default() };
-    serde_json::from_str(&text).unwrap_or_else(|_| {
-        let _ = std::fs::rename(path, path.with_extension("bad"));
-        T::default()
-    })
+    if let Ok(all) = serde_json::from_str(&text) {
+        return all;
+    }
+    let rest = serde_json::from_str(&text).ok().and_then(sound);
+    let _ = keep_bad(path, rest.is_some());
+    rest.unwrap_or_default()
+}
+/// What there is without the entries that do not fit, in the list itself or in the lists of an object.
+fn sound<T: DeserializeOwned>(mut all: Value) -> Option<T> {
+    let fits = |v: Value| serde_json::from_value::<T>(v).is_ok();
+    match &mut all {
+        Value::Array(list) => list.retain(|x| fits(Value::Array(vec![x.clone()]))),
+        Value::Object(o) => {
+            // Each entry is tried alone, next to what is no list.
+            let mut rest = o.clone();
+            rest.values_mut().filter_map(Value::as_array_mut).for_each(Vec::clear);
+            for (key, list) in o.iter_mut().filter_map(|(k, v)| Some((k, v.as_array_mut()?))) {
+                list.retain(|x| {
+                    let mut one = rest.clone();
+                    one.insert(key.clone(), Value::Array(vec![x.clone()]));
+                    fits(Value::Object(one))
+                });
+            }
+        }
+        _ => {}
+    }
+    serde_json::from_value(all).ok()
 }
 
 pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
@@ -72,7 +116,16 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     // Or a power cut could leave the new name with nothing behind it.
     let written = f.write_all(bytes).and_then(|_| f.sync_all());
     drop(f);
-    let result = written.and_then(|_| std::fs::rename(&tmp, path));
+    let result = written.and_then(|_| {
+        let mut unread = UNREAD.lock().unwrap();
+        if unread.iter().any(|p| p == path) {
+            match keep_bad(path, false) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => unread.retain(|p| p != path),
+            }
+        }
+        std::fs::rename(&tmp, path)
+    });
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -102,6 +155,7 @@ impl KeptTimer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Todo {
     pub text: String,
+    #[serde(default)]
     pub done: bool,
     pub day: Date,
 }
@@ -180,6 +234,42 @@ mod tests {
         assert_eq!(load::<Vec<Todo>>(&p).len(), 1);
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(p.with_extension("bad"));
+    }
+    #[test]
+    fn a_busy_file_is_not_replaced() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let p = std::env::temp_dir().join(format!("smooth-busy-{}.json", std::process::id()));
+        let bad = p.with_extension("bad");
+        std::fs::write(&p, "[1,2,3]").unwrap();
+        // As a backup or a virus scanner may hold it: nobody else can read it or move it.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
+        assert!(load::<Vec<i32>>(&p).is_empty());
+        assert!(save(&p, &vec![4]).is_err() && !bad.exists());
+        drop(held);
+        save(&p, &vec![4]).unwrap();
+        assert_eq!((std::fs::read_to_string(&bad).unwrap().as_str(), load::<Vec<i32>>(&p)), ("[1,2,3]", vec![4]));
+        // Only once: from here on it is our own.
+        save(&p, &vec![5]).unwrap();
+        assert_eq!(std::fs::read_to_string(&bad).unwrap(), "[1,2,3]");
+        let _ = (std::fs::remove_file(&p), std::fs::remove_file(&bad), std::fs::remove_file(p.with_extension("tmp")));
+    }
+    #[test]
+    fn one_bad_entry_does_not_cost_the_list() {
+        let p = std::env::temp_dir().join(format!("smooth-entry-{}.json", std::process::id()));
+        let bad = p.with_extension("bad");
+        let day = r#"{"y":2026,"m":12,"d":24}"#;
+        std::fs::write(&p, format!(r#"[{{"text":"a","done":true,"day":{day}}},{{"text":"no day"}},{{"text":"b","day":{day}}},7]"#)).unwrap();
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 86400);
+        std::fs::File::options().write(true).open(&p).unwrap().set_modified(long_ago).unwrap();
+        let v: Vec<Todo> = load(&p);
+        assert_eq!(v.iter().map(|t| (t.text.as_str(), t.done)).collect::<Vec<_>>(), [("a", true), ("b", false)]);
+        assert!(p.exists() && bad.exists(), "what was left out is still somewhere");
+        assert!(bad.metadata().unwrap().modified().unwrap() > long_ago + std::time::Duration::from_secs(86400), "it was put there now");
+        std::fs::write(&p, r##"{"items":[{"id":1,"at":5,"pinned":true,"kind":{"Text":"a"}},{"id":2,"at":6,"pinned":false},{"id":3,"kind":{"Text":"c"}}]}"##).unwrap();
+        let s: crate::stash::Stash = load(&p);
+        assert_eq!(s.items.iter().map(|i| (i.id, i.pinned)).collect::<Vec<_>>(), [(1, true), (3, false)]);
+        let _ = std::fs::remove_file(&p);
+        let _ = std::fs::remove_file(&bad);
     }
     #[test]
     fn reads_what_editors_write() {

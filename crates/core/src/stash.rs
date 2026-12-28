@@ -3,7 +3,9 @@ use crate::color::Color;
 use crate::i18n::tr;
 use crate::search::fold;
 use serde::{Deserialize, Serialize, Serializer};
-use std::time::{Duration, Instant};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
 /// The clipboard can report the same capture more than once. Use the stash's
 /// content identity, never a global cooldown that would swallow different shots.
@@ -50,7 +52,9 @@ pub struct Picture {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StashItem {
     pub id: u64,
+    #[serde(default)]
     pub at: i64,
+    #[serde(default)]
     pub pinned: bool,
     pub kind: StashKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -149,6 +153,33 @@ impl StashItem {
     }
 }
 
+/// How long a picture that is on no list stays. The list may have been lost, and somebody may bring it back.
+const STRAY: Duration = Duration::from_secs(30 * 86400);
+
+/// The names in the paths of a list, to compare folders with. Not whole paths: everything may have been moved.
+pub fn names(items: &[StashItem]) -> HashSet<String> {
+    let paths = items.iter().flat_map(|i| match &i.kind {
+        StashKind::Image(p) => std::slice::from_ref(p),
+        StashKind::Files(f) => f,
+        _ => &[],
+    });
+    paths.flat_map(|p| p.split(['\\', '/'])).map(str::to_lowercase).collect()
+}
+/// Pictures in the stash folder `dir` that are on no list, each a file or the folder it has for itself.
+/// `lost` is where a list goes that could not be read.
+pub fn strays(dir: &Path, names: &HashSet<String>, lost: &Path, now: SystemTime) -> Vec<PathBuf> {
+    let old = |p: &Path| p.metadata().and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|d| d > STRAY);
+    if lost.exists() && !old(lost) {
+        return vec![];
+    }
+    let ours = |name: &str| {
+        let sum = name.strip_suffix(".png").unwrap_or(name);
+        sum.len() == 16 && sum.bytes().all(|b| b.is_ascii_hexdigit()) && !names.contains(name)
+    };
+    let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    all.filter(|e| ours(&e.file_name().to_string_lossy().to_lowercase())).map(|e| e.path()).filter(|p| old(p)).collect()
+}
+
 /// Is this file a picture, by its name?
 pub fn is_picture(path: &str) -> bool {
     let end = path.rsplit(['\\', '/']).next().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
@@ -186,6 +217,7 @@ pub fn is_shot(program: &str, keys: Option<u64>) -> bool {
 pub struct Stash {
     #[serde(serialize_with = "lasting")]
     pub items: Vec<StashItem>,
+    #[serde(default)]
     next: u64,
 }
 
@@ -207,7 +239,8 @@ impl Stash {
         let mut new = match self.items.iter().position(|x| x.kind == kind) {
             Some(i) => self.items.remove(i),
             None => {
-                self.next += 1;
+                // The number may be missing in the file, and two things must not have the same.
+                self.next = self.items.iter().map(|i| i.id).fold(self.next, u64::max) + 1;
                 StashItem { id: self.next, at, pinned: false, kind, picture: None }
             }
         };
@@ -279,6 +312,39 @@ fn images(v: &[StashItem]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_picture_on_no_list_goes_after_a_while() {
+        let dir = std::env::temp_dir().join(format!("smooth-strays-{}", std::process::id()));
+        let (known, stray) = ("0123456789abcdef", "fedcba9876543210");
+        for f in [known, stray, "holiday"] {
+            std::fs::create_dir_all(dir.join(f)).unwrap();
+        }
+        for f in ["00000000000000aa.png", "notes.txt"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        let mut s = Stash::default();
+        // The folder has another name by now.
+        s.push(StashKind::Image(format!(r"D:\Old\stash\{}\Picture.png", known.to_uppercase())), 1, None);
+        let (names, lost) = (names(&s.items), dir.join("stash.bad"));
+        let gone = |days: u64| {
+            let mut v: Vec<_> = strays(&dir, &names, &lost, SystemTime::now() + Duration::from_secs(days * 86400)).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+            v.sort();
+            v
+        };
+        assert!(gone(29).is_empty());
+        assert_eq!(gone(31), ["00000000000000aa.png", stray]);
+        // The list was lost only now, whatever the age of the pictures.
+        std::fs::File::create(&lost).unwrap().set_modified(SystemTime::now() + Duration::from_secs(20 * 86400)).unwrap();
+        assert!(gone(31).is_empty());
+        assert_eq!(gone(51).len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn a_number_is_never_given_twice() {
+        let mut s: Stash = serde_json::from_str(r#"{"items":[{"id":7,"kind":{"Text":"a"}}]}"#).unwrap();
+        s.push(StashKind::Text("b".into()), 1, None);
+        assert_eq!(s.items.iter().map(|i| i.id).collect::<Vec<_>>(), [8, 7]);
+    }
     #[test]
     fn one_flight_per_capture_not_one_per_clipboard_message() {
         let mut offers = ShotOffers::default();
