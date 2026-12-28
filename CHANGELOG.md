@@ -55,6 +55,7 @@ find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui
 - The Win key opens our Start in full-screen programs too, and Ctrl+Esc does as well.
 - The settings can be moved by any place between their controls, also to another screen, and stay where they were put. They
   have a look of their own: a slab with the pages over the Darial gorge, and one card for each section.
+- The button in the quick settings that holds notifications back says so: Do not disturb. It never touched the sound.
 - Steam opens its window at once when it sits in the notification area, and not its menu first.
 - A click outside closes Alt+Tab. Minimised windows have their picture in the previews.
 - Icons in the tray that were missing after the start, and black ones on dark glass.

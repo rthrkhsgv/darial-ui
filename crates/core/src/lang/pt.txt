@@ -146,7 +146,6 @@ Power = Energia
 Brightness = Brilho
 Volume = Volume
 Volume mixer = Mixer de volume
-Quiet = Silêncio
 Dark = Escuro
 Light = Claro
 Screenshot = Captura de tela

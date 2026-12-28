@@ -145,7 +145,6 @@ Power = Energía
 Brightness = Brillo
 Volume = Volumen
 Volume mixer = Mezclador de volumen
-Quiet = No molestar
 Dark = Oscuro
 Light = Claro
 Screenshot = Captura

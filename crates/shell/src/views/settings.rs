@@ -487,7 +487,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();
-                l.button(&st.app_name(id), tr("Muted"), tr("Unmute"), Act::Set(Rc::new(move |c| c.alerts.muted.retain(|x| *x != k))));
+                l.button(&st.app_name(id), tr("Hidden"), tr("Show again"), Act::Set(Rc::new(move |c| c.alerts.muted.retain(|x| *x != k))));
             }
             if st.notes_denied {
                 l.button(tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"), tr("Open settings"), Act::Url("ms-settings:privacy-notifications".into()));

@@ -143,7 +143,6 @@ Power = Alimentation
 Brightness = Luminosité
 Volume = Volume
 Volume mixer = Mixeur de volume
-Quiet = Silencieux
 Dark = Sombre
 Light = Clair
 Screenshot = Capture d'écran

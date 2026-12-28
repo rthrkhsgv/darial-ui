@@ -143,7 +143,6 @@ Power = Energie
 Brightness = Helligkeit
 Volume = Lautstärke
 Volume mixer = Lautstärkemixer
-Quiet = Ruhe
 Dark = Dunkel
 Light = Hell
 Screenshot = Screenshot

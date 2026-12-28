@@ -145,7 +145,6 @@ Power = 电源
 Brightness = 亮度
 Volume = 音量
 Volume mixer = 音量混合器
-Quiet = 勿扰
 Dark = 深色
 Light = 浅色
 Screenshot = 截图

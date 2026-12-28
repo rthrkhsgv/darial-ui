@@ -142,7 +142,6 @@ Power = Zasilanie
 Brightness = Jasność
 Volume = Głośność
 Volume mixer = Mikser głośności
-Quiet = Cisza
 Dark = Ciemny
 Light = Jasny
 Screenshot = Zrzut ekranu

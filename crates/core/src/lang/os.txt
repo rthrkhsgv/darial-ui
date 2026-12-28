@@ -143,7 +143,6 @@ Power = Ток
 Brightness = Рухс
 Volume = Зӕлы тых
 Volume mixer = Программӕты зӕл
-Quiet = Ӕнӕ зӕлӕй
 Dark = Талынг
 Light = Рухс
 Screenshot = Экраны ист

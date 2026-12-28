@@ -143,7 +143,6 @@ Power = კვება
 Brightness = სიკაშკაშე
 Volume = ხმის სიმაღლე
 Volume mixer = ხმის მიქსერი
-Quiet = ჩუმად
 Dark = მუქი
 Light = ღია
 Screenshot = ეკრანის სურათი

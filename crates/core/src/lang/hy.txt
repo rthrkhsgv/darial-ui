@@ -143,7 +143,6 @@ Power = Սնուցում
 Brightness = Պայծառություն
 Volume = Ձայնի ուժգնություն
 Volume mixer = Ձայնի խառնիչ
-Quiet = Լուռ
 Dark = Մուգ
 Light = Բաց
 Screenshot = Էկրանի պատկեր
