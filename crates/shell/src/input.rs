@@ -393,7 +393,8 @@ impl App {
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
-                self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
+                let menu = if let Slot::Bar(i) = slot { Menu::Island(i) } else { Menu::Bar };
+                self.open_menu(What::Menu(menu), self.screens[n].m.id, x, y);
             } else {
                 self.set_field(self.home_field());
                 if let (Slot::Bar(i), Button::Left, true) = (slot, button, self.is_island(n, slot)) {
@@ -498,7 +499,7 @@ impl App {
                             self.dirty |= topic::SEARCH;
                         }
                         let act = match (&spot.alt, slot) {
-                            (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
+                            (Act::None, Slot::Bar(i)) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Island(i))),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
                                 let pid = smooth_platform::tray::owner_pid(icon);
@@ -513,7 +514,11 @@ impl App {
                         Act::App(id) if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.middle_click_closes => self.act(Act::CloseApp(id), at),
                         Act::App(id) => self.act(Act::NewWindow(id), at),
                         Act::Window(w) => self.act(Act::CloseWindow(w), at),
-                        _ if slot == Slot::Bar(Island::Pill) && self.is_island(n, slot) && self.st.pill() == Pill::Media => self.act(Act::Media(smooth_platform::media::Cmd::Toggle), at),
+                        act if self.is_island(n, slot) && self.st.cfg.bar.gestures => {
+                            if let Slot::Bar(i) = slot {
+                                self.middle(i, act, spot.detail, at);
+                            }
+                        }
                         _ => {}
                     },
                 }
@@ -729,7 +734,7 @@ impl App {
             // The pill has another width while it shows the volume, so the pointer may be beside it now.
             return self.louder(turn);
         }
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         let card = self.screens[n].surface(slot).and_then(|s| Some(s.page.out.music?.offset(s.rect.x, s.rect.y))).is_some_and(|r| r.contains(x, y));
         // With the right button held it is the volume anywhere on the bar, and over the music in the home panel.
@@ -742,10 +747,20 @@ impl App {
             }
             return self.louder(turn);
         }
-        let on_pill = slot == Slot::Bar(Island::Pill) && bar && self.st.pill_below() == Pill::Media;
+        let gestures = self.st.cfg.bar.gestures;
+        let on_pill = gestures && slot == Slot::Bar(Island::Pill) && bar && self.st.pill_below() == Pill::Media;
         if self.players() && (card || on_pill) {
             // On to another player. The volume is still on the island with the clock.
-            return self.swipe(turn);
+            if let Some(by) = self.notch(turn) {
+                self.swiped = Some(Instant::now());
+                let _ = self.to.media.send(smooth_platform::media::Cmd::Other(by));
+            }
+            return;
+        }
+        if let (Slot::Bar(i), true) = (slot, gestures && self.is_island(n, slot)) {
+            if self.leaf(n, i, place, turn) {
+                return;
+            }
         }
         if bar {
             return self.louder(turn);
@@ -760,18 +775,81 @@ impl App {
     fn players(&self) -> bool {
         self.st.track.as_ref().is_some_and(|t| t.sources > 1)
     }
-    /// The wheel over the music: one notch, one player.
-    fn swipe(&mut self, turn: win::Wheel) {
+    /// One notch of the wheel is one step, however fast it is turned. Down is on.
+    fn notch(&mut self, turn: win::Wheel) -> Option<i32> {
         self.turned = self.turned.saturating_add(turn.delta);
         if self.turned.abs() < 120 {
-            return;
+            return None;
         }
         let by = -self.turned.signum();
         self.turned = 0;
-        if self.swiped.is_none_or(|t| t.elapsed() > Duration::from_millis(280)) {
-            self.swiped = Some(Instant::now());
-            let _ = self.to.media.send(smooth_platform::media::Cmd::Other(by));
+        let ready = self.notched.is_none_or(|t| t.elapsed() > Duration::from_millis(220));
+        ready.then(|| {
+            self.notched = Some(Instant::now());
+            by
+        })
+    }
+    /// The wheel over an island goes through what there is of its kind. Whether it does anything here.
+    fn leaf(&mut self, n: usize, i: Island, place: Option<Place>, turn: win::Wheel) -> bool {
+        let spot = place.and_then(|p| self.screens[n].spot(Slot::Bar(i), p)).map(|(s, r)| (s.act.clone(), r));
+        match (i, spot) {
+            (Island::Status, Some((Act::Layout, from))) => {
+                if self.notch(turn).is_some() {
+                    self.act(Act::Layout, At { monitor: self.screens[n].m.id, slot: Slot::Bar(i), from, x: from.cx(), y: from.cy() });
+                }
+            }
+            (Island::Apps, Some((Act::App(id), from))) => {
+                let mut all = self.st.tasks_on(self.screens[n].m.id).iter().find(|t| t.id == id).map_or(vec![], |t| t.windows.clone());
+                if all.is_empty() {
+                    return true;
+                }
+                if let Some(by) = self.notch(turn) {
+                    // In an order that stays while they come to the front one after the other.
+                    all.sort_unstable();
+                    let last = self.rolled.take().filter(|r| r.0 == id && r.2.elapsed() < Duration::from_secs(2)).map(|r| r.1);
+                    let at = last.filter(|k| *k < all.len()).or_else(|| all.iter().position(|w| *w == self.st.active));
+                    let next = at.map_or(0, |k| (k as i32 + by).rem_euclid(all.len() as i32) as usize);
+                    self.rolled = Some((id, next, Instant::now()));
+                    self.act(Act::Window(all[next]), At { monitor: self.screens[n].m.id, slot: Slot::Bar(i), from, x: from.cx(), y: from.cy() });
+                }
+            }
+            (Island::Matches | Island::Rates | Island::Disk | Island::News, _) => {
+                let pages = crate::views::bar::pages(&self.st, i);
+                if let (Some(by), true) = (self.notch(turn), pages > 1) {
+                    let to = (self.st.flip(i) + by).rem_euclid(pages as i32);
+                    self.st.flips.retain(|f| f.0 != i);
+                    if to != 0 {
+                        self.st.flips.push((i, to, Instant::now() + Duration::from_secs(12)));
+                    }
+                    self.dirty |= crate::views::topics(&What::Island(i));
+                }
+            }
+            _ => return false,
         }
+        true
+    }
+    /// The button of the wheel, on an island.
+    fn middle(&mut self, i: Island, act: Act, detail: String, at: At) {
+        let act = match i {
+            Island::Pill if self.st.pill_below() == Pill::Media => Act::Media(smooth_platform::media::Cmd::Toggle),
+            Island::Memory | Island::Cpu | Island::Gpu | Island::Network => Act::Url("taskmgr.exe".into()),
+            Island::Disk => match self.st.disk() {
+                Some(d) => Act::Url(format!("{}:\\", d.letter)),
+                None => return,
+            },
+            // The one under the pointer, as a number that other programs can read.
+            Island::Rates => match detail.split_whitespace().next() {
+                Some(n) => Act::Copy(n.into()),
+                None => return,
+            },
+            Island::News => return self.news_read(),
+            Island::Status if matches!(act, Act::Toggle(What::Quick(_))) => {
+                self.act(Act::Mute, at);
+                return self.volume_shown();
+            }
+            _ => return,
+        };
+        self.act(act, at);
     }
     fn louder(&mut self, turn: win::Wheel) {
         // Fine wheels send many small steps.

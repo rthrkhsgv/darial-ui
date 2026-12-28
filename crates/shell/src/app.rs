@@ -220,6 +220,10 @@ pub struct App {
     pub turned: i32,
     /// The wheel changes the volume until the right button is let go, wherever the pointer gets to meanwhile.
     pub loud: bool,
+    /// When the wheel last did something in steps.
+    pub notched: Option<Instant>,
+    /// The app whose windows it goes through, and which one is next.
+    pub rolled: Option<(String, usize, Instant)>,
     /// When the wheel last changed the player: a quick turn is one step.
     pub swiped: Option<Instant>,
     pub grab: crate::input::Grab,
@@ -371,6 +375,8 @@ impl App {
             key_used: false,
             turned: 0,
             loud: false,
+            notched: None,
+            rolled: None,
             swiped: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
@@ -625,7 +631,15 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.media_until, self.st.media_icon, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [
+            self.st.volume_until,
+            self.st.media_until,
+            self.st.media_icon,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.flips.iter().map(|f| f.2).min(),
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -698,6 +712,16 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
+                // Not from under the pointer.
+                let over = self.hover.map(|h| h.1);
+                for f in self.st.flips.iter_mut().filter(|f| f.2 <= now) {
+                    if over == Some(Slot::Bar(f.0)) {
+                        f.2 = now + Duration::from_secs(4);
+                    } else {
+                        self.dirty |= crate::views::topics(&What::Island(f.0));
+                    }
+                }
+                self.st.flips.retain(|f| f.2 > now);
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
                 }
@@ -2319,9 +2343,7 @@ impl App {
             }
             What::Widget(Island::News) => {
                 self.st.news_before = self.st.news.seen;
-                self.st.news.seen = util::now();
-                self.dirty |= topic::NEWS;
-                let _ = store::save(&file("news.json"), &self.st.news);
+                self.news_read();
                 self.at(Tick::News, Instant::now());
             }
             What::Widget(Island::ScreenTime) => {
@@ -2343,6 +2365,11 @@ impl App {
             }
             _ => {}
         }
+    }
+    pub fn news_read(&mut self) {
+        self.st.news.seen = util::now();
+        self.dirty |= topic::NEWS;
+        let _ = store::save(&file("news.json"), &self.st.news);
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {

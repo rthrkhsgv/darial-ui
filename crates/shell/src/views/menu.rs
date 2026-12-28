@@ -154,10 +154,28 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 i(g::POWER, tr("Shut down or sign out"), Act::Open(What::Menu(Menu::Power))),
             ]
         }
-        Menu::Bar => {
+        Menu::Bar | Menu::Island(_) => {
             let mut v = vec![];
+            if let Menu::Island(k) = m {
+                use smooth_core::config::Island;
+                let page = match k {
+                    Island::Pill => Page::Home,
+                    Island::Ai => Page::Ai,
+                    Island::Github | Island::News | Island::Rates | Island::Matches => Page::Feeds,
+                    Island::Status => Page::General,
+                    Island::Wallpaper => Page::Look,
+                    _ => Page::Bar,
+                };
+                v.push(Some(Item { glyph: HEAD, label: super::settings::island_name(*k).into(), act: Act::None, bad: false, font: None, pic: None }));
+                v.push(i(g::SETTINGS, tr("Set up this island"), Act::Open(What::Settings(page))));
+                if !k.fixed() {
+                    let k = *k;
+                    v.push(i(g::HIDE, tr("Hide from the bar"), Act::Set(std::rc::Rc::new(move |c| c.bar.order.retain(|x| *x != k)))));
+                }
+                v.push(None);
+            }
             if st.update.newer().is_some() {
-                v = vec![i(g::DOWNLOAD, tr("Update Darial UI"), Act::Open(What::Update)), None];
+                v.extend([i(g::DOWNLOAD, tr("Update Darial UI"), Act::Open(What::Update)), None]);
             }
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),

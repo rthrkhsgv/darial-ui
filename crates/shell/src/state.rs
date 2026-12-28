@@ -70,6 +70,8 @@ pub enum Menu {
     /// A folder of apps in Start.
     Folder(String),
     Bar,
+    /// The same, and first what concerns this island.
+    Island(Island),
     /// The tools of Windows, behind a right click on Start.
     System,
     Power,
@@ -96,13 +98,15 @@ pub enum Page {
     Search,
     Alerts,
     Keys,
+    Mouse,
     Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Desktop, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] =
+        [Page::General, Page::Look, Page::Bar, Page::Desktop, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Mouse, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -484,6 +488,8 @@ pub struct State {
     pub volume_until: Option<Instant>,
     pub media_until: Option<Instant>,
     pub media_icon: Option<Instant>,
+    /// How far the wheel has gone on an island, and until when: it comes back by itself.
+    pub flips: Vec<(Island, i32, Instant)>,
     /// The screen on which the pointer is over the pill. The music shows its buttons then.
     pub over_pill: Option<isize>,
     pub tray: Vec<os::tray::Icon>,
@@ -623,6 +629,7 @@ impl State {
             media_until: None,
             media_icon: None,
             over_pill: None,
+            flips: vec![],
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -790,6 +797,15 @@ impl State {
         } else {
             own
         }
+    }
+    /// How far the wheel has gone on this island; 0 is what it always shows.
+    pub fn flip(&self, i: Island) -> i32 {
+        self.flips.iter().find(|f| f.0 == i && f.2 > Instant::now()).map_or(0, |f| f.1)
+    }
+    /// The disk on the bar.
+    pub fn disk(&self) -> Option<&os::stats::Disk> {
+        let d = &self.stats.disks;
+        d.get(self.flip(Island::Disk).rem_euclid(d.len().max(1) as i32) as usize)
     }
     pub fn pill(&self) -> Pill {
         if self.volume_until.is_some_and(|t| t > Instant::now()) {

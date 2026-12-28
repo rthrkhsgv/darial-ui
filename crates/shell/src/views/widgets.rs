@@ -520,6 +520,10 @@ fn streak(st: &State, today: Date) -> u64 {
 pub fn unread(st: &State) -> usize {
     news_shown(st, None).filter(|p| p.at > st.news.seen).count()
 }
+/// All news of the chosen channels, the newest first.
+pub fn headlines(st: &State) -> impl Iterator<Item = &smooth_core::news::Post> {
+    news_shown(st, None)
+}
 fn news_shown<'a>(st: &'a State, topic: Option<&'a str>) -> impl Iterator<Item = &'a smooth_core::news::Post> {
     smooth_core::news::shown(&st.news.posts, &st.cfg.news.channels, st.cfg.news.hide_ads, topic)
 }

@@ -76,7 +76,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
-        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.alt = Act::Open(What::Menu(Menu::Island(i)));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
@@ -96,7 +96,7 @@ fn detail(st: &State, i: Island) -> String {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
         Island::Gpu => s.gpu.map_or(String::new(), percent),
-        Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
+        Island::Disk => st.disk().map_or(String::new(), |d| match st.cfg.bar.disk {
             DiskShows::Free => format!("{}: {}", d.letter, tr("{} free").replace("{}", &bytes(d.free))),
             DiskShows::Activity => format!("{}: {}", d.letter, tr("{} active").replace("{}", &percent(d.busy))),
         }),
@@ -108,7 +108,7 @@ fn detail(st: &State, i: Island) -> String {
         }
         Island::News => super::widgets::unread(st).to_string(),
         Island::Rates => rates_on_bar(st).map(|r| format!("{} {}", r.code, smooth_core::rates::money(r.value, &r.quote))).collect::<Vec<_>>().join(", "),
-        Island::Matches => smooth_core::matches::main(&st.games, utc(st)).map_or(String::new(), |g| match g.score() {
+        Island::Matches => game(st).map_or(String::new(), |g| match g.score() {
             Some((h, a)) => format!("{} {h} : {a} {}", g.home.name, g.away.name),
             None => format!("{} – {}, {}", g.home.name, g.away.name, super::widgets::kick_off(st, g)),
         }),
@@ -159,10 +159,37 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     }
 }
 
-/// The rates on the bar.
+/// The rates on the bar: the chosen ones, or after turning the wheel the next ones of the others.
 fn rates_on_bar(st: &State) -> impl Iterator<Item = smooth_core::rates::Rate> + '_ {
     let c = &st.cfg.rates;
-    c.codes.iter().filter(|x| c.bar.contains(x)).filter_map(|x| st.rates.rate(x, c.base())).take(4)
+    let page = st.flip(Island::Rates).max(0) as usize;
+    let size = chosen_rates(st).clamp(1, 4);
+    let (skip, on) = if page == 0 { (0, true) } else { ((page - 1) * size, false) };
+    let all = c.codes.iter().filter(move |x| c.bar.contains(x) == on).filter_map(|x| st.rates.rate(x, c.base()));
+    all.skip(skip).take(if on { 4 } else { size })
+}
+fn chosen_rates(st: &State) -> usize {
+    st.cfg.rates.codes.iter().filter(|x| st.cfg.rates.bar.contains(x)).count()
+}
+/// The match on the bar.
+fn game(st: &State) -> Option<&smooth_core::matches::Game> {
+    let main = smooth_core::matches::main(&st.games, utc(st))?;
+    let at = st.games.iter().position(|g| std::ptr::eq(g, main))? as i32;
+    st.games.get((at + st.flip(Island::Matches)).rem_euclid(st.games.len() as i32) as usize)
+}
+/// How many different things the wheel finds on an island.
+pub fn pages(st: &State, i: Island) -> usize {
+    match i {
+        Island::Matches => st.games.len(),
+        Island::Disk => st.stats.disks.len(),
+        Island::News => 1 + super::widgets::headlines(st).count().min(20),
+        Island::Rates => {
+            let c = &st.cfg.rates;
+            let others = c.codes.iter().filter(|x| !c.bar.contains(x) && st.rates.rate(x, c.base()).is_some()).count();
+            1 + others.div_ceil(chosen_rates(st).clamp(1, 4))
+        }
+        _ => 1,
+    }
 }
 
 /// The AI accounts on the bar, each with the limit that stands for it.
@@ -284,7 +311,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let r = rect(from, 4.0, f.x - from, f.h - 8.0);
                 if let Some(ui) = &mut f.ui {
                     let s = ui.spot(r, label, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.alt = Act::Open(What::Menu(Menu::Island(i)));
                     s.detail = detail;
                 }
             };
@@ -369,12 +396,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.sized(&reading(st.stats.gpu), "88%", 13.0, 600, c.text);
         }
         Island::Disk => {
-            let d = st.stats.disks.first().cloned().unwrap_or_default();
+            let d = st.disk().cloned().unwrap_or_default();
+            let other = st.flip(i) != 0;
             match st.cfg.bar.disk {
                 DiskShows::Free => {
                     let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
                     gauge(f, v, g::DISK);
                     f.gap(8.0);
+                    if other {
+                        f.text(&format!("{}:", d.letter), 13.0, 600, c.accent);
+                        f.gap(5.0);
+                    }
                     f.text(&bytes(d.free), 13.0, 600, c.text);
                     f.gap(5.0);
                     f.text(tr("free"), 12.5, 400, c.dim);
@@ -382,6 +414,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
                     f.gap(8.0);
+                    if other {
+                        f.text(&format!("{}:", d.letter), 13.0, 600, c.accent);
+                        f.gap(5.0);
+                    }
                     f.sized(&percent(d.busy), "88%", 13.0, 600, c.text);
                 }
             }
@@ -446,7 +482,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let n = super::widgets::unread(st);
             f.icon(g::NEWS, 15.0, if n > 0 { c.accent } else { c.dim });
             f.gap(8.0);
-            if n > 0 {
+            let head = (st.flip(i) as usize).checked_sub(1).and_then(|k| super::widgets::headlines(st).nth(k));
+            if let Some(p) = head {
+                let first = p.text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").to_string();
+                // All of them equally wide, so that the island stays under the pointer.
+                f.add(250.0, |ui, r| {
+                    ui.text(&first, rect(r.x, r.cy() - 17.0, r.w, 18.0), 12.5, 600, c.text);
+                    ui.text(&p.name, rect(r.x, r.cy(), r.w, 16.0), 11.0, 400, c.dim);
+                });
+            } else if n > 0 {
                 f.text(&if n > 99 { "99+".to_string() } else { n.to_string() }, 13.0, 600, c.text);
             } else {
                 f.text(tr("News"), 12.5, 400, c.dim);
@@ -457,6 +501,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             for r in rates_on_bar(st) {
                 f.gap(if any { 12.0 } else { 0.0 });
                 any = true;
+                let from = f.x;
                 let sign = if r.code == "USD" || r.code == "EUR" || r.code == "BTC" { smooth_core::rates::symbol(&r.code) } else { None };
                 let name = if r.units > 1 { format!("{} {}", r.units, r.code) } else { sign.unwrap_or(&r.code).to_string() };
                 f.text(&name, 12.5, 600, c.accent);
@@ -466,6 +511,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(3.0);
                     f.text(if d > 0.0 { "↑" } else { "↓" }, 12.0, 600, if d > 0.0 { c.good } else { c.bad });
                 }
+                let place = rect(from - 6.0, 4.0, f.x - from + 12.0, f.h - 8.0);
+                if let Some(ui) = &mut f.ui {
+                    // Each for itself, so that the right one is copied.
+                    let s = ui.spot(place, &r.code, 16.0, Act::Toggle(What::Widget(i)));
+                    s.alt = Act::Open(What::Menu(Menu::Island(i)));
+                    s.detail = format!("{} {}", smooth_core::rates::number(r.value).replace(['\u{202f}', '\u{a0}', ' '], ""), r.quote);
+                }
             }
             if !any {
                 f.icon(g::MONEY, 15.0, c.dim);
@@ -473,7 +525,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.text(tr("Rates"), 12.5, 400, c.dim);
             }
         }
-        Island::Matches => match smooth_core::matches::main(&st.games, utc(st)) {
+        Island::Matches => match game(st) {
             Some(m) => {
                 f.add(20.0, |ui, r| super::widgets::crest(ui, &m.home, r.center(20.0, 20.0)));
                 f.gap(7.0);
@@ -906,6 +958,42 @@ mod tests {
         assert_eq!(width(&st), PILL_H);
         st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
         assert!(width(&st) > PILL_H * 2.0);
+    }
+
+    /// The wheel goes around through everything of a kind, and back to what is always there.
+    #[test]
+    fn the_wheel_finds_the_others() {
+        use super::*;
+
+        let look = smooth_platform::util::SystemLook { dark: true, apps_dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let turn = |st: &mut State, i, n| st.flips = vec![(i, n, std::time::Instant::now() + std::time::Duration::from_secs(60))];
+        assert!([Island::Disk, Island::Matches].iter().all(|i| pages(&st, *i) == 0) && game(&st).is_none());
+        assert_eq!((pages(&st, Island::Rates), rates_on_bar(&st).count()), (1, 0));
+
+        st.cfg.rates.base = "USD".into();
+        st.cfg.rates.codes = ["EUR", "CNY", "GBP", "TRY", "GEL"].map(String::from).to_vec();
+        st.cfg.rates.bar = ["EUR", "GBP"].map(String::from).to_vec();
+        st.rates.table = [("USD", 1.0), ("EUR", 0.9), ("CNY", 7.1), ("GBP", 0.8), ("TRY", 40.0), ("GEL", 2.7)].map(|x| (x.0.to_string(), x.1)).into();
+        let codes = |st: &State| rates_on_bar(st).map(|r| r.code).collect::<Vec<_>>();
+        assert_eq!((pages(&st, Island::Rates), codes(&st)), (3, vec!["EUR".to_string(), "GBP".into()]));
+        turn(&mut st, Island::Rates, 1);
+        assert_eq!(codes(&st), ["CNY", "TRY"]);
+        turn(&mut st, Island::Rates, 2);
+        assert_eq!(codes(&st), ["GEL"]);
+
+        let disk = |letter| smooth_platform::stats::Disk { letter, label: String::new(), free: 1, total: 2, busy: 0.0 };
+        st.stats.disks = vec![disk('C'), disk('D')];
+        let letter = |st: &State| st.disk().map(|d| d.letter);
+        assert_eq!((pages(&st, Island::Disk), letter(&st)), (2, Some('C')));
+        turn(&mut st, Island::Disk, 1);
+        assert_eq!(letter(&st), Some('D'));
+        // One was pulled out meanwhile.
+        st.stats.disks.pop();
+        assert_eq!(letter(&st), Some('C'));
+        // Its time is up.
+        st.flips[0].2 = std::time::Instant::now();
+        assert_eq!(st.flip(Island::Disk), 0);
     }
 
     #[test]

@@ -36,6 +36,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
+        Page::Mouse => (g::MOUSE, tr("Mouse")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
@@ -63,7 +64,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
         if APART.contains(&x) {
             nav.cut_top(10.0);
         }
-        let r = nav.cut_top(36.0).inset(0.0, 1.0);
+        let r = nav.cut_top(34.0).inset(0.0, 1.0);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
@@ -130,7 +131,7 @@ fn gorge(ui: &Ui, r: Rect) {
     let far = [(0.0, 50.0), (0.13, 72.0), (0.21, 60.0), (0.36, 96.0), (0.43, 80.0), (0.50, 86.0), (0.64, 50.0), (0.78, 78.0), (0.88, 64.0), (1.0, 86.0)];
     let near = [(0.0, 64.0), (0.10, 50.0), (0.19, 56.0), (0.34, 26.0), (0.46, 14.0), (0.55, 20.0), (0.67, 42.0), (0.76, 34.0), (0.90, 58.0), (1.0, 48.0)];
     for (line, a) in [(far, 0.10), (near, 0.16)] {
-        let all: Vec<_> = line.iter().map(|(x, y)| (r.x + r.w * x, r.bottom() - y)).chain(foot.iter().copied()).collect();
+        let all: Vec<_> = line.iter().map(|(x, y)| (r.x + r.w * x, r.bottom() - y * 0.88)).chain(foot.iter().copied()).collect();
         // Hardly any outline: it would show where it lies over the inside.
         ui.p.lines(&all, true, 0.01, c.accent.alpha(a));
     }
@@ -531,6 +532,39 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
+        }
+        Page::Mouse => {
+            l.section(tr("Islands"));
+            l.toggle(tr("Wheel and clicks on the islands"), tr("Switched off, the wheel only changes the volume"), cfg.bar.gestures, |c| c.bar.gestures ^= true);
+            let wheel = |s: &str| tr("Wheel: {}").replace("{}", s);
+            let press = |s: &str| tr("Press on the wheel: {}").replace("{}", s);
+            let both = |a: &str, b: &str| format!("{} · {}", wheel(a), press(b));
+            let apps = if cfg.bar.middle_click_closes { tr("Close all windows") } else { tr("New window") };
+            let manager = press(tr("Task Manager"));
+            let all = [
+                (Island::Pill, tr("Music"), both(tr("another player"), tr("pause"))),
+                (Island::Apps, tr("Apps"), both(tr("the windows of the app"), apps)),
+                (Island::Matches, tr("Matches"), wheel(tr("other matches"))),
+                (Island::Rates, tr("Rates"), both(tr("other currencies"), tr("copy the rate"))),
+                (Island::News, tr("News"), both(tr("headlines, one by one"), tr("mark all as read"))),
+                (Island::Disk, tr("Disks"), both(tr("other disks"), tr("open the disk"))),
+                (Island::Memory, tr("Memory"), manager.clone()),
+                (Island::Cpu, tr("Processor"), manager.clone()),
+                (Island::Gpu, tr("Graphics card"), manager.clone()),
+                (Island::Network, tr("Network"), manager),
+                (Island::Status, tr("Keyboard layout"), wheel(tr("the next language"))),
+                (Island::Status, tr("Quick settings"), both(tr("volume"), tr("sound off and on"))),
+            ];
+            if cfg.bar.gestures {
+                // Those that are on the bar.
+                for (_, name, what) in all.into_iter().filter(|x| cfg.bar.order.contains(&x.0)) {
+                    let _ = l.row(name, &what, 0.0);
+                }
+            }
+            l.section(tr("On every island"));
+            let _ = l.row(tr("Right button"), tr("Menu of the island: set it up, hide it, everything else"), 0.0);
+            let _ = l.row(tr("Right button and wheel"), tr("Volume, whatever is playing"), 0.0);
+            l.note(tr("Drag islands along the bar to arrange them."));
         }
         Page::Ai => {
             l.section(tr("Where the numbers come from"));

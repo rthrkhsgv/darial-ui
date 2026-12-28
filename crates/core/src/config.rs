@@ -223,6 +223,8 @@ pub struct Bar {
     pub icon_size: f32,
     pub magnify: bool,
     pub middle_click_closes: bool,
+    /// The wheel and its button do something on each island. Without it the wheel is the volume.
+    pub gestures: bool,
     pub labels: bool,
     /// The numbers programs put on their icons, such as unread messages.
     pub badges: bool,
@@ -505,6 +507,7 @@ impl Default for Bar {
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,
+            gestures: true,
             labels: true,
             badges: true,
             disk: DiskShows::Free,

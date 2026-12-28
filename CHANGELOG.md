@@ -60,6 +60,9 @@ find helps to finish it. Please [tell us](https://github.com/rthrkhsgv/darial-ui
 - A sum in Start shows its result alone, without files whose names hold the same digits.
 - Several players at once: the wheel over the music on the bar or in the home panel goes from one to the next, a middle click pauses, and what is
   paused has a button to go on. With the right button held the wheel is the volume anywhere on the bar. A small icon says which app plays.
+- The wheel and its button on every island: windows of an app, other matches, currencies, disks and headlines, the keyboard
+  layout, the task manager, sound off. What does what is under Settings, Mouse, and can be switched off there.
+- A right click on an island has its own menu: set it up, or hide it.
 - Back, pause and on right in the pill: they appear under the pointer.
 - The pill can stay hidden when another song begins: Settings, Home panel.
 - No white line under a maximised Telegram any more.

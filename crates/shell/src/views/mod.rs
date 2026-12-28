@@ -154,7 +154,7 @@ pub fn key(st: &State, w: &What) -> Key {
             },
             String::new(),
         ),
-        What::Island(i) => (format!("{i:?}"), String::new()),
+        What::Island(i) => (format!("{i:?}{}", st.flip(*i)), String::new()),
         What::Widget(I::News) => ("news".into(), format!("{:?}", st.news_topic)),
         What::Widget(I::Matches) => ("matches".into(), st.played.to_string()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
