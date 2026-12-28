@@ -20,6 +20,8 @@ fn fnl(id: &str) -> Option<(u32, u32)> {
 pub struct Team {
     pub id: String,
     pub name: String,
+    /// The game or the league, or the club of a player: the same name may stand for several.
+    pub at: String,
 }
 /// A team or somebody who can be chosen, and where they play: `eng.1`, `NBA`, or the team of a player.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -169,7 +171,7 @@ pub fn found(json: &str, url: &str, q: &str) -> Vec<Found> {
         let name = words(&t["teamTitle"]);
         let id = format!("fnl-{league}-{}", t["teamId"].as_u64()?);
         name.to_lowercase().contains(&q).then(|| Found {
-            team: Team { id, name },
+            team: Team { id, name, ..Default::default() },
             league: FNL_LEAGUES.iter().find(|l| l.0 == league).map_or("", |l| l.2).into(),
             sport: "soccer".into(),
             ..Default::default()
@@ -416,6 +418,11 @@ mod tests {
         // Names.
         assert_eq!((search_urls("Алан", false).len(), search_urls("Chelsea", false).len()), (5, 2));
         let f = found(r#"[{"teamId":299,"teamTitle":"Алания"},{"teamId":275,"teamTitle":"Амкар-Пермь"}]"#, &search_urls("алан", false)[1], " алан");
-        assert_eq!(f, [Found { team: Team { id: "fnl-200-299".into(), name: "Алания".into() }, league: "Вторая лига А".into(), sport: "soccer".into(), ..Default::default() }]);
+        assert_eq!(
+            f,
+            [Found {
+                team: Team { id: "fnl-200-299".into(), name: "Алания".into(), ..Default::default() }, league: "Вторая лига А".into(), sport: "soccer".into(), ..Default::default()
+            }]
+        );
     }
 }

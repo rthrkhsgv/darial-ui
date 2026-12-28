@@ -566,12 +566,12 @@ pub fn teams(link: &Link, name: &str) {
                     Some(page) => crate::esports::get(page).and_then(|j| smooth_core::sports::team_of(&j, &f)),
                     None => Some(f),
                 };
-                if let Some(f) = f.filter(|f| !all.iter().any(|x| x.team == f.team)) {
+                if let Some(f) = f.filter(|f| !all.iter().any(|x| x.team.id == f.team.id && x.team.name == f.team.name)) {
                     all.push(f);
                 }
             }
         }
-        link.send(Msg::Teams(all));
+        link.send(Msg::Teams(smooth_core::sports::arrange(all, &name)));
     });
 }
 /// The pages of the channels, one after the other.

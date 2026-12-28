@@ -665,7 +665,7 @@ impl Config {
             self.bar.order.push(Island::Rates);
         }
         if !std::mem::replace(&mut self.matches.local, true) && self.news.channels.iter().any(|c| c.name == "newsvladikavkaz") {
-            self.matches.teams.push(crate::matches::Team { id: "fnl-200-299".into(), name: "Алания".into() });
+            self.matches.teams.push(crate::matches::Team { id: "fnl-200-299".into(), name: "Алания".into(), ..Default::default() });
             if !self.bar.order.contains(&Island::Matches) {
                 self.bar.order.push(Island::Matches);
             }
@@ -675,7 +675,7 @@ impl Config {
         }
         for (channel, id, name) in [("tg_chelsea_news", "363", "Chelsea"), ("amfans", "1068", "Atlético Madrid")] {
             if self.news.channels.iter().any(|c| c.name == channel) && !self.matches.teams.iter().any(|t| t.id == id) {
-                self.matches.teams.push(crate::matches::Team { id: id.into(), name: name.into() });
+                self.matches.teams.push(crate::matches::Team { id: id.into(), name: name.into(), ..Default::default() });
             }
         }
         if !self.matches.teams.is_empty() && !self.bar.order.contains(&Island::Matches) {

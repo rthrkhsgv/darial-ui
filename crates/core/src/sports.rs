@@ -123,13 +123,45 @@ pub fn search_urls(q: &str, key: bool) -> Vec<String> {
     let mut v = vec![];
     for q in latin(q) {
         let q = crate::search::encode(&q);
-        v.extend([format!("{WEB}/search?type=team&limit=8&query={q}"), format!("{WEB}/search?type=player&limit=6&query={q}")]);
+        v.extend([format!("{WEB}/search?type=team&limit=20&query={q}"), format!("{WEB}/search?type=player&limit=8&query={q}")]);
     }
     if key {
         let q = crate::search::encode(latin(q).first().map_or(q, |q| q));
-        v.extend([format!("{PANDA}/teams?search[name]={q}&per_page=6"), format!("{PANDA}/players?search[name]={q}&per_page=4")]);
+        v.extend([format!("{PANDA}/teams?search[name]={q}&per_page=100"), format!("{PANDA}/players?search[name]={q}&per_page=20")]);
     }
     v
+}
+/// How close a name is to what was typed; less is closer.
+fn far(name: &str, q: &str) -> usize {
+    let name = name.to_lowercase();
+    // What half of all teams are called says nothing.
+    let bare = name.split_whitespace().filter(|w| !["team", "esports", "gaming", "esport", "club"].contains(w)).collect::<Vec<_>>().join(" ");
+    match () {
+        _ if name == q || bare == q => 0,
+        _ if bare.starts_with(&format!("{q} ")) => 1,
+        _ if name.split_whitespace().any(|w| w == q) => 2,
+        _ if name.starts_with(q) => 3,
+        _ if name.contains(q) => 4,
+        _ => 5,
+    }
+}
+/// The closest first, and not so many of one sport or game that the others find no room.
+pub fn arrange(mut all: Vec<Found>, q: &str) -> Vec<Found> {
+    let typed = q.trim().to_lowercase();
+    let known: Vec<_> = latin(q).iter().map(|q| q.to_lowercase()).chain([typed]).collect();
+    let far = |f: &Found| known.iter().map(|q| far(&f.team.name, q)).min().unwrap_or(9);
+    // Of one kind the third and those after it stand behind all others.
+    all.sort_by_key(|f| (far(f), f.team.name.chars().count()));
+    let mut seen = std::collections::BTreeMap::<(String, String), usize>::new();
+    let mut out: Vec<(usize, Found)> = vec![];
+    for f in all {
+        let kind = (f.sport.clone(), if f.sport == "esports" { f.slug.clone() } else { String::new() });
+        let n = seen.entry(kind).or_default();
+        *n += 1;
+        out.push((far(&f).min(3) / 3 + (*n - 1) / 2, f));
+    }
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
 }
 /// Somebody who plays for a team is followed through it. If the search does not say which, this page does.
 pub fn asks_team(sport: &str, league: &str, id: &str) -> Option<String> {
@@ -139,7 +171,7 @@ pub fn team_of(json: &str, f: &Found) -> Option<Found> {
     let v: Value = serde_json::from_str(json).ok()?;
     let t = &v["athlete"]["team"];
     let (id, name) = (words(&t["id"]), words(&t["displayName"]));
-    plain(&id).then(|| Found { team: Team { id: team_id(&f.sport, &f.slug, &id), name: f.team.name.clone() }, league: name, look: None, ..f.clone() })
+    plain(&id).then(|| Found { team: Team { id: team_id(&f.sport, &f.slug, &id), name: f.team.name.clone(), at: name.clone() }, league: name, look: None, ..f.clone() })
 }
 fn team_id(sport: &str, league: &str, id: &str) -> String {
     if sport == "soccer" {
@@ -181,7 +213,7 @@ fn item(t: &Value) -> Option<Found> {
     if name.is_empty() || !plain(&sport) || !plain(&slug) {
         return None;
     }
-    let one = |id: String, league: String, look| Some(Found { team: Team { id, name: name.clone() }, league, sport: sport.clone(), slug: slug.clone(), look });
+    let one = |id: String, league: String, look| Some(Found { team: Team { id, name: name.clone(), at: league.clone() }, league, sport: sport.clone(), slug: slug.clone(), look });
     if !person {
         let id = number(t, "t");
         let league = if sport == "soccer" { slug.clone() } else { league_name(&slug) };
@@ -207,7 +239,8 @@ fn gamer(t: &Value) -> Option<Found> {
     let game = words(&t["current_videogame"]["name"]);
     let league = of.map_or(game.clone(), |of| format!("{} · {game}", words(&of["name"])));
     let name = words(&t["name"]);
-    (!name.is_empty()).then(|| Found { team: Team { id: format!("e:{id}"), name }, league, sport: "esports".into(), ..Default::default() })
+    // Whoever has played nothing for years is in no game.
+    (!name.is_empty() && !game.is_empty()).then(|| Found { team: Team { id: format!("e:{id}"), name, at: game.clone() }, league, sport: "esports".into(), slug: game, ..Default::default() })
 }
 
 /// Names as they are written in Russian and what the source calls them, when it is more than other letters.
@@ -477,7 +510,7 @@ mod tests {
     use super::*;
     use crate::matches::board_url;
     fn team(id: &str) -> Team {
-        Team { id: id.into(), name: "Us".into() }
+        Team { id: id.into(), name: "Us".into(), ..Default::default() }
     }
     /// Cut down from real answers.
     fn event(name: &str, more: &str) -> String {
@@ -610,6 +643,21 @@ mod tests {
             r#"[{"id":5,"name":"Spirit","current_videogame":{"name":"Dota 2"}},{"id":7,"name":"donk","current_videogame":{"name":"Counter-Strike"},"current_team":{"id":5,"name":"Spirit"}},{"id":8,"name":"free","current_team":null}]"#,
         );
         assert_eq!(e.iter().map(|f| (f.team.id.as_str(), f.league.as_str())).collect::<Vec<_>>(), [("e:5", "Dota 2"), ("e:5", "Spirit · Counter-Strike")]);
+    }
+    /// One organisation has a team in every game, each with a number of its own.
+    #[test]
+    fn every_game_finds_room() {
+        let games = ["Dota 2", "Counter-Strike", "Valorant", "PUBG", "Mobile Legends"];
+        let team = |id: usize, name: &str, game: &str| format!(r#"{{"id":{id},"name":"{name}","current_videogame":{{"name":"{game}"}}}}"#);
+        let mut all: Vec<_> = (0..12).map(|n| team(n, &format!("Spirited {n}"), "Dota 2")).collect();
+        all.extend(games.iter().enumerate().map(|(n, g)| team(100 + n, "Team Spirit", g)));
+        all.push(r#"{"id":900,"name":"Spirit","current_videogame":null}"#.into());
+        let mut f: Vec<_> = (0..8).map(|n| Found { team: Team { id: n.to_string(), name: format!("Spirit of {n}"), ..Default::default() }, sport: "soccer".into(), ..Default::default() }).collect();
+        f.extend(found(&format!("[{}]", all.join(","))));
+        let a = arrange(f, " Spirit");
+        let first: Vec<_> = a.iter().take(7).map(|f| f.team.id.as_str()).collect();
+        assert_eq!(first, ["e:100", "e:101", "e:102", "e:103", "e:104", "0", "1"], "all games of the team, then the others");
+        assert_eq!(a.len(), 25);
     }
     #[test]
     fn esports_are_read() {
