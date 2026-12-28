@@ -356,6 +356,7 @@ impl Overlay {
         let first = self.bar.is_empty();
         let unseen = std::mem::take(&mut self.unseen);
 
+        let mut shut = false;
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
             let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
@@ -364,6 +365,7 @@ impl Overlay {
                     let (_, mut s) = old.remove(k);
                     let held = shown.held.is_some_and(|h| h.0 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
+                    shut |= !matches!(s.what, What::Island(_)) && matches!(what, What::Island(_));
                     // Growing swings a little, going back does not.
                     let spring = match panel {
                         _ if held || unseen => None,
@@ -398,6 +400,9 @@ impl Overlay {
                     self.bar.push((*i, s));
                 }
             }
+        }
+        if shut {
+            self.freshen();
         }
         for (i, s) in old {
             s.glass.pop_out(motion.popover())?;
@@ -934,6 +939,14 @@ impl Overlay {
         win::visible(self.input, !gone);
     }
 
+    /// What was open is gone, but the blur of the islands may still be the one from before.
+    fn freshen(&self) {
+        if matches!(self.style.backdrop, Backdrop::Live) {
+            for (_, s) in &self.bar {
+                let _ = s.glass.freshen();
+            }
+        }
+    }
     /// Finish what was scheduled. Returns when to look again.
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
         let mut next: Option<Instant> = None;
@@ -945,6 +958,7 @@ impl Overlay {
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             soon(s.tick(now));
         }
+        let before = self.leaving.len();
         self.leaving.retain_mut(|(s, c)| {
             let t = s.tick(now);
             soon(t);
@@ -959,6 +973,9 @@ impl Overlay {
             }
             keep
         });
+        if self.leaving.len() < before {
+            self.freshen();
+        }
         if self.thumbs_at.is_some_and(|t| now >= t) {
             self.thumbs_at = None;
             self.thumbs_for.clear();
