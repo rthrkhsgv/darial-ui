@@ -2,6 +2,15 @@
 
 /// The words in it, one entry for each piece of text that is not empty.
 pub fn lines(xml: &str) -> Vec<String> {
+    texts(xml).into_iter().filter(|(_, source)| !source).map(|(t, _)| t).collect()
+}
+/// Where it comes from, if it says so apart from the message. Browsers put the address of the website there.
+pub fn source(xml: &str) -> Option<String> {
+    let (t, _) = texts(xml).into_iter().find(|(_, source)| *source)?;
+    Some(t.strip_prefix("www.").unwrap_or(&t).to_string())
+}
+/// Each piece of text, and whether it is the source.
+fn texts(xml: &str) -> Vec<(String, bool)> {
     let mut out = vec![];
     // Buttons and fields come after the visible part.
     let mut rest = xml;
@@ -23,7 +32,8 @@ pub fn lines(xml: &str) -> Vec<String> {
         let words = text.trim();
         if !words.is_empty() {
             // However a file ends its lines, XML has only one way.
-            out.push(words.replace("\r\n", "\n"));
+            let source = attr(tag, "placement").is_some_and(|p| p.eq_ignore_ascii_case("attribution"));
+            out.push((words.replace("\r\n", "\n"), source));
         }
     }
     out
@@ -177,6 +187,22 @@ mod tests {
         for x in ["", "<text", "<text>", "<text>ą", "<texts>a</texts>", "<text a=\"", "<toast><visual/></toast>", "&", "<text>&</text"] {
             assert!(lines(x).iter().all(|l| l == "&"), "{x}");
         }
+    }
+    /// As Chromium writes them.
+    #[test]
+    fn keeps_the_website_apart_from_the_message() {
+        let of =
+            |site: &str| format!(r#"<toast><visual><binding template="ToastGeneric"><text>Instagram</text><text>Yoo</text><text placement="Attribution">{site}</text></binding></visual></toast>"#);
+        assert_eq!(lines(&of("www.instagram.com")), ["Instagram", "Yoo"]);
+        assert_eq!(source(&of("www.instagram.com")).as_deref(), Some("instagram.com"));
+        assert_eq!(source(&of("example.com:8080")).as_deref(), Some("example.com:8080"));
+        assert_eq!(source(&of("")), None);
+        // Other programs name a source this way too.
+        let sms = "<text placement = 'Attribution'>Via SMS</text><text>a</text>";
+        assert_eq!((lines(sms), source(sms).as_deref()), (vec!["a".to_string()], Some("Via SMS")));
+        assert_eq!(lines(r#"<text hint-placement="attribution">a</text><text placement="">b</text>"#), ["a", "b"]);
+        // What a website writes itself is no source.
+        assert_eq!(source("<toast><visual><text>a</text><text>placement=\"attribution\"</text></visual></toast>"), None);
     }
     #[test]
     fn literal_tags_do_not_end_a_notification() {
