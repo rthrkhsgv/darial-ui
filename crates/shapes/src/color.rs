@@ -118,6 +118,12 @@ pub fn readable(mut out: Color) -> Color {
     out
 }
 
+/// How bright the rims of clear glass are above something this light, 0 – 1, and how much white fog is in the glass.
+/// In the dark there is little light to catch: full rims would be nothing but lines, and the glass itself unseen.
+pub fn in_the_dark(light: f32) -> (f32, f32) {
+    (0.38 + 0.62 * (light / 0.35).clamp(0.0, 1.0), 0.07 * (1.0 - (light / 0.25).clamp(0.0, 1.0)))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub dark: bool,

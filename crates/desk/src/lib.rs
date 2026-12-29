@@ -21,7 +21,7 @@ pub use days::Day;
 pub use globe::light;
 pub use world::places::{shift, Ahead, Air, Date, Hour, Local};
 
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Threading::*;
@@ -42,6 +42,8 @@ pub(crate) const REST: u32 = WM_APP + 40;
 /// Другое стекло: жидкое ли, и крутится ли планета сама.
 pub(crate) const GLASS: u32 = WM_APP + 41;
 pub(crate) static TURNS: AtomicBool = AtomicBool::new(false);
+/// Десятых градуса в секунду.
+pub(crate) static SPEED: AtomicU32 = AtomicU32::new(80);
 pub(crate) static BY_USER: AtomicBool = AtomicBool::new(false);
 
 impl Part {
@@ -94,11 +96,11 @@ impl Part {
         }
     }
     /// Сменилось стекло. `liquid` — насколько затемнено жидкое, `None` — обычное.
-    pub fn glass(self, liquid: Option<f32>, turns: bool) {
+    pub fn glass(self, liquid: Option<f32>, turns: bool, speed: f32) {
         if let Some(h) = self.window() {
             let v = liquid.map_or(0, |v| (v * 100.0).round() as usize + 1);
             unsafe {
-                let _ = PostMessageW(Some(h), GLASS, WPARAM(v), LPARAM(turns as isize));
+                let _ = PostMessageW(Some(h), GLASS, WPARAM(v), LPARAM(turns as isize | ((speed * 10.0) as isize) << 1));
             }
         }
     }
@@ -156,6 +158,7 @@ impl Part {
 /// Запомнить, какое теперь стекло. `true` — стекло и правда другое.
 pub(crate) fn dress(w: WPARAM, l: LPARAM) -> bool {
     TURNS.store(l.0 & 1 == 1, Relaxed);
+    SPEED.store((l.0 >> 1) as u32, Relaxed);
     sheet::set_liquid(w.0.checked_sub(1).map(|v| v as f32 / 100.0))
 }
 

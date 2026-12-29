@@ -374,6 +374,8 @@ pub struct Desktop {
     pub world: bool,
     /// It turns by itself, slowly.
     pub world_turns: bool,
+    /// Degrees in a second: 2 – 30.
+    pub world_speed: f32,
     pub calendar: bool,
     /// They used to be programs of their own. Whoever had them keeps them, once.
     pub adopted: bool,
@@ -384,7 +386,7 @@ pub struct Desktop {
 }
 impl Default for Desktop {
     fn default() -> Self {
-        Self { tiles: false, clock: false, notes: false, world: false, world_turns: true, calendar: false, adopted: false, folders: true, folders_clear: 4 }
+        Self { tiles: false, clock: false, notes: false, world: false, world_turns: true, world_speed: 8.0, calendar: false, adopted: false, folders: true, folders_clear: 4 }
     }
 }
 
@@ -635,6 +637,7 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        self.desktop.world_speed = if self.desktop.world_speed.is_finite() { self.desktop.world_speed.clamp(2.0, 30.0) } else { 8.0 };
         self.look.veil = if self.look.veil.is_finite() { self.look.veil.clamp(0.0, 0.85) } else { 0.24 };
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.look.shadow = if self.look.shadow.is_finite() { self.look.shadow.clamp(0.0, 1.0) } else { 1.0 };

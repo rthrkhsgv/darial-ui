@@ -383,6 +383,12 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Planet on the desktop"), tr("Turn it, click a place: the city, its time and weather"), cfg.desktop.world, |c| c.desktop.world ^= true);
             if cfg.desktop.world {
                 l.toggle(tr("Turns by itself"), tr("Slowly; it stands still under the pointer and when windows cover it"), cfg.desktop.world_turns, |c| c.desktop.world_turns ^= true);
+                if cfg.desktop.world_turns {
+                    if let Some(q) = l.row(tr("Speed"), "", 230.0) {
+                        let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
+                        l.ui.slider(r, (cfg.desktop.world_speed - 2.0) / 28.0, None, tr("Speed"), Slide::Planet);
+                    }
+                }
             }
             l.section(tr("Notes"));
             l.toggle(tr("Notes on the desktop"), tr("Text, and photos with Ctrl+V"), cfg.desktop.notes, |c| c.desktop.notes ^= true);

@@ -6,6 +6,7 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
+use smooth_compose::glass::Clear;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
@@ -197,6 +198,14 @@ pub struct Overlay {
     hide_at: Option<Instant>,
 }
 
+/// How light a picture is between two heights, all of them 0 – 1.
+fn light(b: &Bitmap, from: f32, to: f32) -> f32 {
+    let row = |v: f32| (v * b.h as f32) as usize * b.w as usize * 4;
+    let part = b.bgra.get(row(from)..row(to)).unwrap_or(&[]);
+    let (sum, n) = part.chunks_exact(4).step_by(61).fold((0, 0), |(s, n), p| (s + p[0] as usize + p[1] as usize + p[2] as usize, n + 1));
+    sum as f32 / (n.max(1) * 765) as f32
+}
+
 impl Overlay {
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
         let (show, input) = win::pair(m.x, m.y, m.w, m.h)?;
@@ -302,10 +311,14 @@ impl Overlay {
         };
         // Only where no window gets under the bar is the wallpaper all there is to see through it.
         let over = |b: Backdrop, alone: bool| if liquid.is_some() && live && !alone { Backdrop::Live } else { b };
-        let make = |b: Backdrop, liquid: Option<f32>| GlassStyle::new(&self.gfx, b, self.scale, Self::shadow(st), liquid);
-        self.bar_style = make(over(backdrop.clone(), st.cfg.keeps_clear()), liquid)?;
+        // The bar catches the light of the edge it lies on.
+        let strip = layout::STRIP / (self.m.h as f32 / self.scale).max(1.0);
+        let along = if st.cfg.bar.edge == Edge::Top { (0.0, strip) } else { (1.0 - strip, 1.0) };
+        let light = |from: f32, to: f32| wall.map_or(0.15, |b| light(b, from, to));
+        let make = |b: Backdrop, liquid: Option<Clear>| GlassStyle::new(&self.gfx, b, self.scale, Self::shadow(st), liquid);
+        self.bar_style = make(over(backdrop.clone(), st.cfg.keeps_clear()), liquid.map(|veil| Clear { veil, light: light(along.0, along.1) }))?;
         // Panels are full of words, and anything can be behind them.
-        self.style = make(over(backdrop, false), liquid.map(|v| (v + 0.22).min(0.9)))?;
+        self.style = make(over(backdrop, false), liquid.map(|v| Clear { veil: (v + 0.22).min(0.9), light: light(0.0, 1.0).min(0.2) }))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for (_, s) in &mut self.bar {
             s.redo(&cx, &self.bar_style)?;

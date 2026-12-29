@@ -56,6 +56,7 @@ pub fn help() {
         },
         liquid: (cfg.look.glass == Glass::Liquid && sys.transparency).then_some(cfg.look.veil),
         turns: cfg.desktop.world_turns,
+        speed: cfg.desktop.world_speed,
         font: font_file(&cfg.look.font),
         half: !sys.h24,
         fahrenheit: cfg.weather.units == Units::Fahrenheit,

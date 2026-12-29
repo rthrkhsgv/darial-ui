@@ -32,6 +32,19 @@ fn bends() -> &'static [f32; 256] {
         })
     })
 }
+/// Насколько светло под стеклом, 0–1. Хватает одной точки из полусотни.
+fn light(src: &Pixmap, r: [f32; 4]) -> f32 {
+    let (w, h) = (src.width() as usize, src.height() as usize);
+    let (mut sum, mut n) = (0, 0);
+    for y in (r[1].max(0.0) as usize..((r[1] + r[3]) as usize).min(h)).step_by(7) {
+        for x in (r[0].max(0.0) as usize..((r[0] + r[2]) as usize).min(w)).step_by(7) {
+            let i = (y * w + x) * 4;
+            sum += src.data()[i..i + 3].iter().map(|v| *v as usize).sum::<usize>();
+            n += 1;
+        }
+    }
+    sum as f32 / (n.max(1) * 765) as f32
+}
 /// Линза: у краёв обои загибаются, как в толстом стекле, и чуть расслаиваются на цвета; свет ложится наискосок.
 /// `src` — обои под всей картинкой `p`, уже размытые, сколько нужно. `veil` — чем стекло подкрашено.
 pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32, veil: Color) {
@@ -43,6 +56,7 @@ pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32
     let (cx, cy, round) = (r[0] + hw, r[1] + hh, round.min(hw).min(hh));
     let bezel = (22.0 * k).min(hw).min(hh).max(1.0);
     let (bends, from) = (bends(), src.data());
+    let (shine, fog) = smooth_shapes::color::in_the_dark(light(src, r));
     let tone = [veil.r * 255.0, veil.g * 255.0, veil.b * 255.0];
     let take = |x: f32, y: f32, c: usize| {
         let (x, y) = ((x - 0.5).clamp(0.0, (w - 1) as f32), (y - 0.5).clamp(0.0, (h - 1) as f32));
@@ -77,7 +91,8 @@ pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32
             let lit = -(nx * 0.55 + ny * 0.835);
             let (front, back) = (lit.max(0.0).powi(2), (-lit).max(0.0).powi(2));
             let edge = (1.0 - (deep - 0.75 * k).abs() / (0.85 * k)).max(0.0);
-            let white = (edge * (0.16 + 0.80 * front + 0.50 * back) + (1.0 - u).powi(3) * (0.05 + 0.20 * front + 0.12 * back) + 0.02).min(0.95);
+            let white = (edge * (0.16 + 0.80 * front + 0.50 * back) + (1.0 - u).powi(3) * (0.05 + 0.20 * front + 0.12 * back) + 0.02) * shine;
+            let white = (white + fog).min(0.95);
             let i = ((y * w + x) * 4) as usize;
             let mut rgb = if bend > 0.0 { [(0, 0.92), (1, 1.0), (2, 1.08)].map(|(c, m)| take(fx - nx * bend * m, fy - ny * bend * m, c)) } else { [0, 1, 2].map(|c| from[i + c] as f32) };
             // Сквозь стекло цвета чуть сочнее.

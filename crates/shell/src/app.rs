@@ -2903,9 +2903,10 @@ impl App {
         }
         let clear = self.st.look.transparency;
         let liquid = |c: &Config| (c.look.glass == Glass::Liquid && clear).then_some(c.look.veil);
-        if (liquid(&was), was.desktop.world_turns) != (liquid(&now), now.desktop.world_turns) {
+        let planet = |c: &Config| (c.desktop.world_turns, c.desktop.world_speed);
+        if (liquid(&was), planet(&was)) != (liquid(&now), planet(&now)) {
             for p in Part::ALL.into_iter().filter(|p| self.running[*p as usize].0) {
-                p.glass(liquid(&now), now.desktop.world_turns);
+                p.glass(liquid(&now), now.desktop.world_turns, now.desktop.world_speed);
             }
         }
         if was.look.glass == Glass::Liquid && was.keeps_clear() != now.keeps_clear() {

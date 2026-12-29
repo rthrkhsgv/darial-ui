@@ -649,6 +649,7 @@ impl App {
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Veil => self.set(|c| c.look.veil = 0.85 * v),
+            Slide::Planet => self.set(|c| c.desktop.world_speed = 2.0 + 28.0 * v),
             Slide::TileVeil => self.act_tiles(smooth_desk::Wish::Veil((v * 90.0).round() as u32)),
             Slide::Shadow => self.set(|c| c.look.shadow = v),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),

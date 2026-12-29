@@ -37,9 +37,8 @@ const BACK: usize = 4;
 const ASK: usize = 5;
 /// Подождать и начать крутиться самой.
 const WAIT: usize = 7;
-/// Градусов в секунду и как часто рисовать, когда планета крутится сама: оборот за две минуты.
-const DRIFT: f32 = 3.0;
-const FRAME: u32 = 66;
+/// Как часто рисовать, когда планета крутится сама.
+const FRAME: u32 = 40;
 
 const NET: usize = 1;
 const SOLID: usize = 2;
@@ -695,7 +694,7 @@ impl Widget for World {
                     Motion::Drift(since, v) => {
                         let dt = since.elapsed().as_secs_f32().min(0.2);
                         // Под указателем замирает, иначе в город не попасть.
-                        let to = if self.over == Spot::Ball || self.search.is_some() || !drifts() { 0.0 } else { DRIFT };
+                        let to = if self.over == Spot::Ball || self.search.is_some() || !drifts() { 0.0 } else { crate::SPEED.load(std::sync::atomic::Ordering::Relaxed) as f32 / 10.0 };
                         let v = v + (to - v) * (1.0 - (-3.0 * dt).exp());
                         self.turn.lon = globe::wrap(self.turn.lon - v * dt);
                         self.look = (self.look + 1) % 20;
@@ -980,6 +979,7 @@ mod tests {
             turn: || {},
             liquid: std::env::var("LIQUID").ok().and_then(|v| v.parse().ok()),
             turns: false,
+            speed: 8.0,
             font: None,
             half: false,
             fahrenheit: false,
