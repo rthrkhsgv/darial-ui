@@ -183,7 +183,7 @@ impl Glass {
                 }
                 blur(glass.data_mut(), w as usize, h as usize, if liquid.is_some() { (2.5 * scale) as usize } else { (11.0 * scale) as usize });
                 if let Some(v) = liquid {
-                    crate::sheet::lens(&mut base, &glass, [m, m, cw, ch], radius, scale, palette.solid.alpha(v));
+                    crate::sheet::lens(&mut base, &glass, [m, m, cw, ch], radius, scale, palette.solid.alpha(v), true);
                 }
                 let veil = palette.solid.alpha(if palette.dark { 0.46 } else { 0.52 });
                 glass.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32).unwrap(), &paint(veil), Transform::identity(), None);

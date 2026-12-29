@@ -46,8 +46,8 @@ fn light(src: &Pixmap, r: [f32; 4]) -> f32 {
     sum as f32 / (n.max(1) * 765) as f32
 }
 /// Линза: у краёв обои загибаются, как в толстом стекле, и чуть расслаиваются на цвета; свет ложится наискосок.
-/// `src` — обои под всей картинкой `p`, уже размытые, сколько нужно. `veil` — чем стекло подкрашено.
-pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32, veil: Color) {
+/// `src` — обои под всей картинкой `p`, уже размытые, сколько нужно. `veil` — чем стекло подкрашено; `words` — на нём пишут, так что подкрасить можно и сильнее.
+pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32, veil: Color, words: bool) {
     let (w, h) = (p.width() as i32, p.height() as i32);
     if (src.width() as i32, src.height() as i32) != (w, h) {
         return;
@@ -56,7 +56,9 @@ pub(crate) fn lens(p: &mut Pixmap, src: &Pixmap, r: [f32; 4], round: f32, k: f32
     let (cx, cy, round) = (r[0] + hw, r[1] + hh, round.min(hw).min(hh));
     let bezel = (22.0 * k).min(hw).min(hh).max(1.0);
     let (bends, from) = (bends(), src.data());
-    let (shine, fog) = smooth_shapes::color::in_the_dark(light(src, r));
+    let behind = light(src, r);
+    let (shine, fog) = smooth_shapes::color::in_the_dark(behind);
+    let veil = if words { veil.alpha(smooth_shapes::color::legible(veil.luminance() < 0.5, behind, veil.a)) } else { veil };
     let tone = [veil.r * 255.0, veil.g * 255.0, veil.b * 255.0];
     let take = |x: f32, y: f32, c: usize| {
         let (x, y) = ((x - 0.5).clamp(0.0, (w - 1) as f32), (y - 0.5).clamp(0.0, (h - 1) as f32));
@@ -227,7 +229,7 @@ impl Frost {
         let shape = rounded(r[0], r[1], r[2], r[3], round);
         self.shadow(p, &shape, 0.30);
         if let Some(v) = self.liquid {
-            return lens(p, &self.glass, r, round, k, tone.map_or(self.palette.solid.alpha(v), |c| c.alpha(v.max(0.34))));
+            return lens(p, &self.glass, r, round, k, tone.map_or(self.palette.solid.alpha(v), |c| c.alpha(v.max(0.34))), true);
         }
         let Some((mut g, x, y)) = Self::around(p, &shape, 1.0) else { return };
         let at = Transform::from_translate(-x as f32, -y as f32);

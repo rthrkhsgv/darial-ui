@@ -222,7 +222,7 @@ impl Glass {
         hole.blend_mode = BlendMode::DestinationOut;
         base.fill_path(&shape, &hole, FillRule::Winding, Transform::identity(), None);
         if liquid.is_some() {
-            crate::sheet::lens(&mut base, &glass, [x, y, s, s], ROUND * k, k, rgb(0x14161d).alpha(veil));
+            crate::sheet::lens(&mut base, &glass, [x, y, s, s], ROUND * k, k, rgb(0x14161d).alpha(veil), false);
             return Glass { base, scale, accent, bare: false, liquid: true };
         }
         let fill = Paint { shader: Pattern::new(glass.as_ref(), SpreadMode::Pad, FilterQuality::Nearest, 1.0, Transform::identity()), anti_alias: true, ..Default::default() };
