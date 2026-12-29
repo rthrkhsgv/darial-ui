@@ -5,7 +5,7 @@
 use crate::effect::Effect;
 use crate::gfx::Gfx;
 use smooth_motion::{Animated, Spring};
-use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::color::{in_the_dark, Color, Palette};
 use smooth_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -45,7 +45,13 @@ pub struct GlassStyle {
     pub shadow_reach: f32,
     pub scale: f32,
     /// Clear glass with bright edges: how much it is coloured, instead of what the palette says.
-    pub liquid: Option<f32>,
+    pub liquid: Option<Clear>,
+}
+#[derive(Clone, Copy)]
+pub struct Clear {
+    pub veil: f32,
+    /// How light it is behind the glass, 0 – 1.
+    pub light: f32,
 }
 
 /// The edge of a lens is made of rings, each a little further in and bending a little less.
@@ -60,7 +66,7 @@ fn bend(u: f32) -> f32 {
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, liquid: Option<f32>) -> Result<GlassStyle> {
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, liquid: Option<Clear>) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
@@ -274,7 +280,14 @@ impl Glass {
         }
         // Without its rings it is still glass.
         let _ = self.lens(s);
-        let colours = s.liquid.map_or(p.tint, |v| (p.tint.0.alpha(v), p.tint.1.alpha((v + 0.06).min(0.97))));
+        let (shine, fog) = s.liquid.map_or((1.0, 0.0), |c| in_the_dark(c.light));
+        // White fog above the colour, as one colour.
+        let misty = |c: Color, a: f32| {
+            let all = 1.0 - (1.0 - a) * (1.0 - fog);
+            let mix = |v: f32| (v * a * (1.0 - fog) + fog) / all.max(0.001);
+            Color { r: mix(c.r), g: mix(c.g), b: mix(c.b), a: all }
+        };
+        let colours = s.liquid.map_or(p.tint, |c| (misty(p.tint.0, c.veil), misty(p.tint.1, (c.veil + 0.06).min(0.97))));
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
@@ -290,8 +303,8 @@ impl Glass {
         let line = |n: u32| self.rim.Shapes()?.GetAt(n)?.cast::<CompositionSpriteShape>();
         if s.liquid.is_some() {
             // Light falls from the upper left and comes back from the lower right.
-            line(0)?.SetStrokeBrush(&self.slant(&[(0.0, 0.88), (0.22, 0.42), (0.5, 0.16), (0.78, 0.26), (1.0, 0.62)])?)?;
-            line(1)?.SetStrokeBrush(&self.slant(&[(0.0, 0.16), (0.3, 0.05), (0.7, 0.03), (1.0, 0.11)])?)?;
+            line(0)?.SetStrokeBrush(&self.slant(shine, &[(0.0, 0.88), (0.22, 0.42), (0.5, 0.16), (0.78, 0.26), (1.0, 0.62)])?)?;
+            line(1)?.SetStrokeBrush(&self.slant(shine, &[(0.0, 0.16), (0.3, 0.05), (0.7, 0.03), (1.0, 0.11)])?)?;
         } else {
             line(0)?.SetStrokeBrush(&rim)?;
             line(1)?.SetStrokeBrush(None)?;
@@ -304,13 +317,13 @@ impl Glass {
     }
 
     /// White from corner to corner, as places and strengths.
-    fn slant(&self, stops: &[(f32, f32)]) -> Result<CompositionLinearGradientBrush> {
+    fn slant(&self, shine: f32, stops: &[(f32, f32)]) -> Result<CompositionLinearGradientBrush> {
         let c = &self.gfx.compositor;
         let b = c.CreateLinearGradientBrush()?;
         b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         b.SetEndPoint(Vector2 { X: 1.0, Y: 1.0 })?;
         for (at, a) in stops {
-            b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(Color::WHITE.alpha(*a)))?)?;
+            b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(Color::WHITE.alpha(*a * shine)))?)?;
         }
         Ok(b)
     }

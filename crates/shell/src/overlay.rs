@@ -6,9 +6,11 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
+use smooth_compose::glass::Clear;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use smooth_core::color::legible;
 use smooth_core::config::{Edge, Glass, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -152,8 +154,11 @@ pub struct Overlay {
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
-    /// For the islands of the bar.
-    bar_style: GlassStyle,
+    /// For the islands of the bar: what is on them now, and what they are over windows or without any.
+    bar_style: Rc<GlassStyle>,
+    bar_styles: [Rc<GlassStyle>; 2],
+    /// No window is under the bar.
+    clear_below: bool,
     wall: Option<Layer>,
     lens: Lens,
     thumbs: Thumbs,
@@ -197,6 +202,24 @@ pub struct Overlay {
     hide_at: Option<Instant>,
 }
 
+/// How light a picture is between two heights, all of them 0 – 1: altogether, and the darkest and the lightest of its parts.
+fn light(b: &Bitmap, from: f32, to: f32) -> (f32, f32, f32) {
+    const PARTS: usize = 16;
+    let (w, rows) = (b.w as usize, (from * b.h as f32) as usize..((to * b.h as f32) as usize).min(b.h as usize));
+    let mut sums = [(0, 0); PARTS];
+    for y in rows.step_by(3) {
+        for x in (0..w).step_by(5) {
+            let p = &b.bgra[(y * w + x) * 4..][..3];
+            let s = &mut sums[x * PARTS / w];
+            *s = (s.0 + p.iter().map(|v| *v as usize).sum::<usize>(), s.1 + 765);
+        }
+    }
+    let part = |(sum, of): (usize, usize)| sum as f32 / of.max(1) as f32;
+    let all = part(sums.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)));
+    let each = sums.iter().filter(|s| s.1 > 0).map(|s| part(*s));
+    (all, each.clone().fold(all, f32::min), each.fold(all, f32::max))
+}
+
 impl Overlay {
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
         let (show, input) = win::pair(m.x, m.y, m.w, m.h)?;
@@ -218,6 +241,7 @@ impl Overlay {
         root.Children()?.InsertAtTop(&touch.visual)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
+        let plain = Rc::new(GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), None)?);
         let o = Overlay {
             ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale },
             m: m.clone(),
@@ -231,7 +255,9 @@ impl Overlay {
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), None)?,
-            bar_style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), None)?,
+            bar_style: plain.clone(),
+            bar_styles: [plain.clone(), plain],
+            clear_below: st.cfg.keeps_clear(),
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -302,10 +328,19 @@ impl Overlay {
         };
         // Only where no window gets under the bar is the wallpaper all there is to see through it.
         let over = |b: Backdrop, alone: bool| if liquid.is_some() && live && !alone { Backdrop::Live } else { b };
-        let make = |b: Backdrop, liquid: Option<f32>| GlassStyle::new(&self.gfx, b, self.scale, Self::shadow(st), liquid);
-        self.bar_style = make(over(backdrop.clone(), st.cfg.keeps_clear()), liquid)?;
+        // A window can be all white or all black, and what is written on the glass has to be read there too.
+        let dense = |v: f32| Clear { veil: (v + 0.22).clamp(0.68, 0.95), light: 0.1 };
+        // The bar catches the light of the edge it lies on.
+        let strip = layout::STRIP / (self.m.h as f32 / self.scale).max(1.0);
+        let along = if st.cfg.bar.edge == Edge::Top { (0.0, strip) } else { (1.0 - strip, 1.0) };
+        let light = |from: f32, to: f32| wall.map_or((0.15, 0.15, 0.15), |b| light(b, from, to));
+        let (all, low, high) = light(along.0, along.1);
+        let sheer = |v: f32| Clear { veil: legible(st.pal.dark, if st.pal.dark { high } else { low }, v), light: all };
+        let make = |b: Backdrop, liquid: Option<Clear>| GlassStyle::new(&self.gfx, b, self.scale, Self::shadow(st), liquid);
+        self.bar_styles = [Rc::new(make(over(backdrop.clone(), false), liquid.map(dense))?), Rc::new(make(backdrop.clone(), liquid.map(sheer))?)];
+        self.bar_style = self.bar_styles[self.clear_below as usize].clone();
         // Panels are full of words, and anything can be behind them.
-        self.style = make(over(backdrop, false), liquid.map(|v| (v + 0.22).min(0.9)))?;
+        self.style = make(over(backdrop, false), liquid.map(dense))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for (_, s) in &mut self.bar {
             s.redo(&cx, &self.bar_style)?;
@@ -315,6 +350,18 @@ impl Overlay {
         }
         self.target = None;
         Ok(())
+    }
+
+    /// Whether windows are under the bar: clear glass shows the wallpaper only where there are none.
+    pub fn below(&mut self, st: &State, motion: Motion, clear: bool) {
+        if std::mem::replace(&mut self.clear_below, clear) == clear || st.cfg.look.glass != Glass::Liquid {
+            return;
+        }
+        self.bar_style = self.bar_styles[clear as usize].clone();
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        for (_, s) in &mut self.bar {
+            let _ = s.redo(&cx, &self.bar_style);
+        }
     }
 
     /// Keep maximised windows off the bar.

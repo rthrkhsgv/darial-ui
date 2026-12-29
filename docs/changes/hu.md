@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Új
+
+- Folyékony üveg: átlátszó, a széleinél meghajlítja a háttérképet, és fényes a pereme. A beállításokban: „Megjelenés → Háttér → Folyékony”; a sávra, a panelekre, a widgetekre és a csempékre is érvényes.
+- A bolygó lassan magától forog. A mutató alatt megáll, és akkor is, ha ablakok takarják. Kikapcsolható.
+- Az asztali csempék egészen a tiszta üvegig világosíthatók, vagy az ikonok üveg nélkül, közvetlenül a háttérképen is lehetnek.
+
 ## 1.0.0-beta.3
 
 ### Új

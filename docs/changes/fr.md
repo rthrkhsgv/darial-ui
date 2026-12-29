@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Nouveau
+
+- Verre liquide : transparent, il courbe le fond d’écran sur les bords et a des contours lumineux. Dans les réglages, « Apparence → Arrière-plan → Liquide » ; pour la barre, les panneaux, les widgets et les tuiles.
+- La planète tourne lentement toute seule. Elle s’arrête sous le pointeur et quand des fenêtres la couvrent. On peut le désactiver.
+- Les tuiles du bureau peuvent s’éclaircir jusqu’au verre transparent, ou les icônes rester sans verre, sur le fond d’écran.
+
 ## 1.0.0-beta.3
 
 ### Nouveau

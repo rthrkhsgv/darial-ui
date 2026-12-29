@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Mới
+
+- Kính lỏng: trong suốt, bẻ cong hình nền ở mép và có viền sáng. Trong cài đặt, “Giao diện → Nền → Lỏng”; áp dụng cho thanh, các bảng, widget và ô.
+- Hành tinh tự quay chậm rãi. Nó dừng lại dưới con trỏ và khi bị cửa sổ che. Có thể tắt.
+- Các ô trên màn hình nền có thể làm sáng tới kính trong suốt, hoặc để biểu tượng nằm ngay trên hình nền không có kính.
+
 ## 1.0.0-beta.3
 
 ### Mới

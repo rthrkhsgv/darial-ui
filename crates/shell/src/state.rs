@@ -159,6 +159,7 @@ pub enum Slide {
     Shadow,
     Veil,
     TileVeil,
+    Planet,
     IconSize,
 }
 

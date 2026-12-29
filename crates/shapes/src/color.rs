@@ -118,6 +118,19 @@ pub fn readable(mut out: Color) -> Color {
     out
 }
 
+/// How bright the rims of clear glass are above something this light, 0 – 1, and how much white fog is in the glass.
+/// In the dark there is little light to catch: full rims would be nothing but lines, and the glass itself unseen.
+pub fn in_the_dark(light: f32) -> (f32, f32) {
+    (0.38 + 0.62 * (light / 0.35).clamp(0.0, 1.0), 0.07 * (1.0 - (light / 0.25).clamp(0.0, 1.0)))
+}
+
+/// How much clear glass has to be coloured for words on it to be read: at least `veil`, and more the further what is
+/// behind it, 0 – 1, is from the colour of the glass. White words need it dark, dark ones light.
+pub fn legible(dark: bool, behind: f32, veil: f32) -> f32 {
+    let need = if dark { 1.0 - 0.42 / behind.max(0.42) } else { (0.62 - behind).max(0.0) / (1.0 - behind).max(0.38) };
+    veil.max(need)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub dark: bool,
@@ -243,5 +256,16 @@ mod tests {
                 assert!(p.on_accent.contrast(p.accent) > 3.0, "hue {h} dark {dark}: {}", p.on_accent.contrast(p.accent));
             }
         }
+    }
+    #[test]
+    fn words_on_clear_glass_can_be_read_on_anything() {
+        for n in 0..=20 {
+            let behind = n as f32 / 20.0;
+            let a = legible(true, behind, 0.1);
+            assert!(behind * (1.0 - a) <= 0.421 && (0.1..0.7).contains(&a), "dark on {behind}: {a}");
+            let a = legible(false, behind, 0.1);
+            assert!(behind * (1.0 - a) + a >= 0.619 && (0.1..0.7).contains(&a), "light on {behind}: {a}");
+        }
+        assert_eq!(legible(true, 0.2, 0.24), 0.24, "nothing is added where it is dark already");
     }
 }

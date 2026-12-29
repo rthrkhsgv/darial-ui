@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Nuevo
+
+- Cristal líquido: transparente, curva el fondo en los bordes y tiene contornos brillantes. En los ajustes, «Apariencia → Fondo → Líquido»; vale para la barra, los paneles, los widgets y los mosaicos.
+- El planeta gira solo, despacio. Se detiene bajo el puntero y cuando lo tapan ventanas. Se puede desactivar.
+- Los mosaicos del escritorio se pueden aclarar hasta el cristal transparente, o dejar los iconos sin cristal, sobre el fondo.
+
 ## 1.0.0-beta.3
 
 ### Nuevo

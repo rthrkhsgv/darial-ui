@@ -249,6 +249,9 @@ mod tests {
         assert!(all.iter().all(|v| Version::parse(&v.to_string()) == Some(*v)));
         let [old, beta, second, _, whole, next] = all;
         assert!(second.suits(beta) && whole.suits(beta) && !beta.suits(whole) && !beta.suits(second));
+        // The one after 1.0 beta 3 is called 1.0.4 beta.
+        let (third, fourth) = (Version::parse("1.0.0-beta.3").unwrap(), Version::parse("1.0.4-beta").unwrap());
+        assert!(fourth.suits(third) && !third.suits(fourth) && fourth.name() == "1.0.4 beta");
         assert!(!next.suits(whole) && !beta.suits(old) && whole.suits(old));
     }
     #[test]

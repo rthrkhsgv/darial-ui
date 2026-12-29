@@ -14,7 +14,7 @@ desktop. It is one native program written in Rust. No browser engine, no backgro
 glass and the care for your taskbar are theirs. Darial UI is a changed version of Smooth 0.6 under the same licence, and is not
 connected with its authors. Please do not send them reports about this version.
 
-> **This is 1.0 beta.** It has been used on a single computer so far, so expect rough edges. Want a careful look first?
+> **This is a beta.** It has been used on a single computer so far, so expect rough edges. Want a careful look first?
 > `Darial.UI.exe --try` starts it next to the normal taskbar and takes no keys. To go back at any time, quit it: right-click the bar,
 > *Quit*. **Found a bug? [Tell us](../../issues/new/choose)**, in English or Russian.
 
@@ -22,13 +22,14 @@ connected with its authors. Please do not send them reports about this version.
 
 **On the desktop** (*Settings → Desktop*):
 
-- **Planet.** A round globe of glass. Drag to spin it, click it: the nearest city, its time and weather. A star keeps the city
+- **Planet.** A round globe of glass. It turns slowly by itself. Drag to spin it, click it: the nearest city, its time and weather. A star keeps the city
   on the desktop, the magnifier finds any other. Turn the wheel over it to see what time it will be there later. Night falls
   where it is night. Click the card of a city for the forecast by hours and days.
 - **Calendar.** Click a day and add something to do, an event, an alarm or a birthday, right there: `18:30 Dinner`,
   `Mum 1970`. Repeats, holidays of your country, moved working days in Russia, the moon, what comes next,
   and the events of the calendars you have added. Reminders can also come to Telegram, through a bot of your own.
 - **Clock** with digits or hands, **notes** with text and photos, **tiles** of glass instead of icons.
+- **Liquid glass** for all of it and the bar: clear, bending the wallpaper at its edges. *Settings → Appearance → Background*.
 
 **On the bar:** rates of currencies and coins, matches with live scores (football, basketball, ice hockey, tennis, fights, Formula 1 and, with a free key, esports; teams, athletes or whole tournaments), news from public Telegram channels. Islands
 can be moved from the settings too.

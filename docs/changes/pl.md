@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Nowe
+
+- Płynne szkło: przezroczyste, przy krawędziach wygina tapetę i ma jasne brzegi. W ustawieniach: „Wygląd → Tło → Płynne”; obejmuje pasek, panele, widżety i kafelki.
+- Planeta powoli obraca się sama. Staje pod wskaźnikiem i gdy zasłonią ją okna. Można to wyłączyć.
+- Kafelki na pulpicie można rozjaśnić aż do czystego szkła albo zostawić ikony bez szkła, wprost na tapecie.
+
 ## 1.0.0-beta.3
 
 ### Nowe

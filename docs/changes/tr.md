@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Yeni
+
+- Sıvı cam: saydam, kenarlarda duvar kâğıdını büker ve parlak kenarları vardır. Ayarlarda “Görünüm → Arka plan → Sıvı”; çubuk, paneller, araçlar ve döşemeler için geçerlidir.
+- Gezegen yavaşça kendi kendine döner. İmlecin altında ve pencereler örttüğünde durur. Kapatılabilir.
+- Masaüstündeki döşemeler tamamen saydam cama kadar açılabilir ya da simgeler camsız, doğrudan duvar kâğıdında durabilir.
+
 ## 1.0.0-beta.3
 
 ### Yeni

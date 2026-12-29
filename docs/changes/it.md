@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Nuovo
+
+- Vetro liquido: trasparente, piega lo sfondo ai bordi e ha contorni luminosi. Nelle impostazioni, «Aspetto → Sfondo → Liquido»; vale per la barra, i pannelli, i widget e i riquadri.
+- Il pianeta gira lentamente da solo. Si ferma sotto il puntatore e quando le finestre lo coprono. Si può disattivare.
+- I riquadri sul desktop si possono schiarire fino al vetro trasparente, oppure le icone possono stare senza vetro sullo sfondo.
+
 ## 1.0.0-beta.3
 
 ### Nuovo

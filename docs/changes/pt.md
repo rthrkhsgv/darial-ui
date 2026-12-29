@@ -1,5 +1,13 @@
 # Darial UI
 
+## 1.0.4-beta
+
+### Novo
+
+- Vidro líquido: transparente, curva o papel de parede nas bordas e tem contornos brilhantes. Nas configurações, “Aparência → Fundo → Líquido”; vale para a barra, os painéis, os widgets e os blocos.
+- O planeta gira sozinho, devagar. Para sob o ponteiro e quando janelas o cobrem. Dá para desativar.
+- Os blocos da área de trabalho podem ser clareados até o vidro transparente, ou os ícones podem ficar sem vidro, direto no papel de parede.
+
 ## 1.0.0-beta.3
 
 ### Novo

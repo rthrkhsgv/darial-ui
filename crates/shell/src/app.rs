@@ -1842,7 +1842,7 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         // A hidden bar at the top has to hear of the window in front being maximised, to leave it its buttons.
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.hide == Hide::Always && c.bar.edge == Edge::Top, Relaxed);
+        wins::FOLLOW.store(c.look.glass == Glass::Liquid || c.bar.hide == Hide::Covered || c.bar.hide == Hide::Always && c.bar.edge == Edge::Top, Relaxed);
         let on = c.keeps_clear() && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -2006,12 +2006,15 @@ impl App {
         let mut seams = vec![];
         self.reached.clear();
         let desktop = wins::desktop_occlusion();
+        let mut under = vec![];
         let behind_desktop = |h, m: &util::Monitor| desktop.as_ref().is_some_and(|d| d.hides(h, m));
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && !behind_desktop(w.hwnd, &s.m) && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
+            let reached = (self.st.cfg.bar.hide == Hide::Covered || self.st.cfg.look.glass == Glass::Liquid) && self.st.wins.iter().any(reaches);
+            if reached && self.st.cfg.bar.hide == Hide::Covered {
                 self.reached.push(s.m.id);
             }
+            under.push(reached);
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized && !behind_desktop(w.hwnd, &s.m)).map(|w| w.hwnd);
             // On a light window a white line is not seen.
@@ -2021,6 +2024,9 @@ impl App {
             if [Some(front), top].into_iter().flatten().any(|h| !behind_desktop(h, &s.m) && wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
             }
+        }
+        for (s, under) in self.screens.iter_mut().zip(under) {
+            s.below(&self.st, self.motion, !under);
         }
         self.seams.retain(|m, _| seams.iter().any(|s| s.0 == *m));
         for (m, at) in seams {
@@ -2903,13 +2909,15 @@ impl App {
         }
         let clear = self.st.look.transparency;
         let liquid = |c: &Config| (c.look.glass == Glass::Liquid && clear).then_some(c.look.veil);
-        if (liquid(&was), was.desktop.world_turns) != (liquid(&now), now.desktop.world_turns) {
+        let planet = |c: &Config| (c.desktop.world_turns, c.desktop.world_speed);
+        if (liquid(&was), planet(&was)) != (liquid(&now), planet(&now)) {
             for p in Part::ALL.into_iter().filter(|p| self.running[*p as usize].0) {
-                p.glass(liquid(&now), now.desktop.world_turns);
+                p.glass(liquid(&now), now.desktop.world_turns, now.desktop.world_speed);
             }
         }
-        if was.look.glass == Glass::Liquid && was.keeps_clear() != now.keeps_clear() {
-            self.after(Tick::Restyle, 25);
+        if was.look.glass != now.look.glass {
+            self.reserve();
+            self.after(Tick::Look, 60);
         }
         if was.desktop != now.desktop {
             self.running.iter_mut().for_each(|r| r.1 = 0);
