@@ -19,7 +19,7 @@ body:
     attributes:
       label: Version of Darial UI · Версия Darial UI
       description: Settings → About · Настройки → О программе
-      placeholder: 1.0 beta
+      placeholder: 1.0.4 beta
     validations:
       required: true
   - type: input

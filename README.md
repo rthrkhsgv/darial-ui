@@ -14,7 +14,7 @@ desktop. It is one native program written in Rust. No browser engine, no backgro
 glass and the care for your taskbar are theirs. Darial UI is a changed version of Smooth 0.6 under the same licence, and is not
 connected with its authors. Please do not send them reports about this version.
 
-> **This is 1.0 beta.** It has been used on a single computer so far, so expect rough edges. Want a careful look first?
+> **This is a beta.** It has been used on a single computer so far, so expect rough edges. Want a careful look first?
 > `Darial.UI.exe --try` starts it next to the normal taskbar and takes no keys. To go back at any time, quit it: right-click the bar,
 > *Quit*. **Found a bug? [Tell us](../../issues/new/choose)**, in English or Russian.
 
